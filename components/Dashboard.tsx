@@ -26,6 +26,7 @@ import { isDepot } from '@/lib/balances';
 import { useFints } from './FintsProvider';
 import { AccountHero } from './AccountPanel';
 import { AccountsOverview } from './overview/AccountsOverview';
+import { AiNoteLine } from './overview/AiNoteLine';
 import { MonthFigures } from './overview/MonthFigures';
 import { Transactions } from './Transactions';
 import { Portfolio } from './Portfolio';
@@ -37,14 +38,17 @@ import { TransferSheet } from './TransferSheet';
 import { AddBankSheet } from './AddBank';
 import { ShareAccount } from './ShareAccount';
 import { LinkedUnlockDialog } from './settings/LinkedUnlock';
+import { CreateProfileDialog } from './settings/ProfileSettings';
 import { BackgroundDialog } from './settings/BackgroundChecks';
 import { AlertWatch } from './settings/BackgroundAlerts';
-import { NewInSix } from './NewInSix';
 import { SyncDialog } from './settings/Sync';
 import { ForgetDeviceDialog, LogoutConfirmDialog } from './shell/ProfileMenu';
 import { SplitRequests } from './transactions/SplitRequests';
 import { Inbox } from './Inbox';
 import { CommandPalette } from './CommandPalette';
+import { AskPanel, AskReader, AskThreadScreen } from './insights/AskThread';
+import { ApiHost } from './api/ApiHost';
+import { AiReady } from './insights/ai/AiReady';
 import { SessionGuard } from './SessionGuard';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { IconButton, cx } from './ui';
@@ -160,16 +164,17 @@ function FramedDashboard() {
       data-frame
       data-side-open={sidebarOpen || undefined}
       className="flex h-dvh flex-col bg-[var(--frame-canvas)]"
-      // Folded, the rail is 96px, room for a label as long as "Einstellungen" (as the classic rail).
-      style={{ '--frame-side': sidebarOpen ? '272px' : '96px' } as CSSProperties}
+      // Folded, the rail is 96px, room for a label as long as "Einstellungen" (as the classic rail). Open on
+      // Einstellungen it is 320px: each page's row carries a line of what is on it (owner's pick B, 2026-11-14).
+      style={{ '--frame-side': sidebarOpen ? (tab === 'settings' ? '320px' : '272px') : '96px' } as CSSProperties}
     >
       <header className="shrink-0">
         <TitleBar sidebarOpen={sidebarOpen} onMenu={toggleSidebar} />
       </header>
       <div className="flex min-h-0 flex-1">
         <Sidebar open={sidebarOpen} actions={actions} />
-        <div data-frame-sheet className="mr-4 mb-4 min-w-0 flex-1 overflow-hidden rounded-[16px] bg-[var(--frame-sheet)]">
-          <div ref={scrollRef} data-scroll-root className="relative h-full overflow-y-auto overscroll-contain">
+        <div data-frame-sheet className="mr-4 mb-4 flex min-w-0 flex-1 overflow-hidden rounded-[16px] bg-[var(--frame-sheet)]">
+          <div ref={scrollRef} data-scroll-root className="relative h-full min-w-0 flex-1 overflow-y-auto overscroll-contain">
             <main id="main" className={cx('relative mx-auto w-full', !ledger && 'max-w-[1280px] px-7 pt-5 pb-12')}>
               {/* Aufträge are a level below Zahlungen: the way back beside their name (as Verträge & Abos). */}
               <div className={visibleTitle ? '-ml-3 mb-2 flex items-center gap-1' : undefined}>
@@ -194,6 +199,8 @@ function FramedDashboard() {
               </div>
             </main>
           </div>
+          {/* Girovo Next: the conversation beside the page it talks about. */}
+          <AskPanel />
         </div>
       </div>
     </div>
@@ -298,6 +305,7 @@ function ShellLayers({ frame = false }: { frame?: boolean }) {
       <ForgetDeviceDialog open={forgetDeviceOpen} onClose={() => setForgetDeviceOpen(false)} />
       <LogoutConfirmDialog />
       <LinkedUnlockDialog />
+      <CreateProfileDialog />
       <BackgroundDialog />
       <NightlyUsageDialog />
       {/* Verträge & Abos' contracts for the checks' alerts: only while they are on. */}
@@ -305,10 +313,15 @@ function ShellLayers({ frame = false }: { frame?: boolean }) {
       {/* The contracts the user added keep their newest booking (components/insights/AddContract.tsx). */}
       <ManualContractDays />
       <SyncDialog />
-      {/* Once after the update from an older Girovo (components/NewInSix.tsx). */}
-      <NewInSix />
       <Inbox />
       {!frame && <CommandPalette />}
+      {/* Girovo Next: the conversation's reading, and on the phone its full-screen view. */}
+      <AskReader />
+      {/* Girovo Next on the desktop: the Girovo API's calls and its consent dialog (components/api/ApiHost.tsx); nothing without the shell's bridge. */}
+      <ApiHost />
+      {!frame && <AskThreadScreen />}
+      {/* Girovo AI ready for the first time, or switched on again: once, over the page. */}
+      <AiReady />
       <SessionGuard />
       <ShortcutsHelp />
     </>
@@ -340,6 +353,8 @@ function Overview() {
       <Slot name="hero"><AccountHero /></Slot>
       {/* A Depot has no Umsätze to add up. */}
       {!depot && <Slot className="max-sm:hidden"><MonthFigures /></Slot>}
+      {/* Girovo AI's most pressing note, one line: the desktop's frame only (nothing while there is none). */}
+      {!depot && <Slot><AiNoteLine /></Slot>}
       <Slot><MerchantLogoConsent /></Slot>
       <Slot><UsageConsentTile /></Slot>
       {/* A Depot has no Umsätze over FinTS: its holdings take their place. */}

@@ -20,6 +20,10 @@
 //                  &unclear=1                 this session's log holds a "Status unklar" transfer
 //                  &second=linked|loggedOut|remembered   a second bank in the view (Weitere Bank anmelden)
 //                  &update=available|ready|…  a fake desktop updater (./updater.ts)
+//                  &publisher=notInstalled|trusted|invalid|expired|mismatch  MT-Media als Herausgeber (./publisher.ts)
+//                  &gemma=absent|partial|downloading|ready|error  the desktop's model for Girovo AI (./gemma.ts)
+//                  &api=consent|consent-unknown|consent-mcp|apps  the Girovo API's dialog or its apps (./api.ts);
+//                       with view=settings&page=api, Einstellungen → Girovo API
 //                  &terms=ask                 the login before the terms of use are agreed to (lib/terms.ts)
 //                  &nano=working|unsupported|…  Android: a fake Gemini Nano (./nano.ts)
 //                  &integrity=modified|unknown|inconclusive|kept Android: the integrity check's answer (./nano.ts)
@@ -56,7 +60,7 @@ import { IS_ANDROID } from '@/lib/platform';
 import { FloatingScrollbars } from '@/components/shell/FloatingScrollbars';
 import { EditionContext } from '@/components/shell/BrandMark';
 import { EDITION, type Edition } from '@/lib/edition';
-import { isSettingsPage, type SettingsPage } from '@/lib/settings-pages';
+import { pageFrom } from '@/lib/settings-pages';
 import { ACCT, MOCK_PAYEES, MOCK_TAN_KIND, MOCK_TAN_KINDS, SECOND_BANK, type MockTanKind } from './data';
 import { buildEpcPayload } from '@/lib/girocode';
 import { qrMatrix, qrPngBlob } from '@/lib/qr';
@@ -67,6 +71,9 @@ import {
 } from './nano';
 import type { PlusState } from '@/lib/plus';
 import { installFakeUpdater, isUpdateScenario, type UpdateScenario } from './updater';
+import { installFakePublisherCert, isPublisherState, type PublisherState } from './publisher';
+import { installFakeGemma, isGemmaState, type GemmaPreviewState } from './gemma';
+import { apiVault, installFakeApi, isApiScenario, type ApiScenario } from './api';
 import { USAGE_SCENARIOS, installFakeTelemetry } from './telemetry';
 import { setTermsPreview } from '@/lib/terms';
 
@@ -248,7 +255,7 @@ async function openSession(c: Ctx) {
 }
 
 /**
- * Einstellungen on its Konten & Umsätze page (settingsPage: 'accounts'),
+ * Einstellungen on its Umsätze & Kategorien page (settingsPage: 'accounts'),
  * scrolled to "Umsätze auf diesem Rechner behalten" ("… Telefon …" on a phone).
  */
 async function settingsAtKeep(c: Ctx): Promise<HTMLElement | null> {
@@ -302,6 +309,38 @@ async function openArrange(c: Ctx) {
     return;
   }
   await c.click(/^(konten anordnen|anordnen)$/i, { within: 'page' });
+  await c.poll(() => document.querySelector('[data-arrange]'), 3000);
+}
+
+/**
+ * Girovo Next on the desktop: the user's own groups (lib/account-groups.ts),
+ * one open, one folded, an account in none (Weitere Konten), and a dollar
+ * account in a group. The frame needs a window from 640px; the sidebar is
+ * open from 1100px.
+ */
+const OWN_GROUPS: MockOptions = {
+  allBalances: true,
+  depot: true,
+  usdAccount: true,
+  secondBank: 'linked',
+  vaultExtra: {
+    accountGroupsOn: true,
+    accountGroups: [
+      { id: 'g1', name: 'Alltag', accounts: [ACCT.giro, ACCT.spk, ACCT.usd] },
+      { id: 'g2', name: 'Rücklagen', accounts: [ACCT.tagesgeld, ACCT.depot] },
+    ],
+    accountGroupsFolded: ['g2'],
+  },
+};
+
+/** "Konten anordnen" from the desktop frame's sidebar (its arrows beside "+"). */
+async function openFrameArrange(c: Ctx) {
+  if (!document.querySelector('[data-frame]')) {
+    console.info('[design-preview] these groups are the desktop frame’s (from 640px)');
+    return;
+  }
+  const button = await c.poll(() => document.querySelector<HTMLElement>('[data-frame-side] [aria-label="Konten anordnen"]'), 3000);
+  button?.click();
   await c.poll(() => document.querySelector('[data-arrange]'), 3000);
 }
 
@@ -486,6 +525,15 @@ const VIEWS: Record<string, ViewDef> = {
       c.api().openOrders();
       await c.until((f) => f.ordersOpen, 2000);
     },
+  },
+  // Girovo Next, issue #22: the desktop frame's sidebar under the user's own groups ("Eigene",
+  // lib/account-groups.ts): Alltag open with both Girokonten and a dollar account (its sum
+  // names it), Rücklagen folded, the credit card in no group, so in Weitere Konten.
+  'frame-groups': {
+    label: 'Eigene Kontogruppen (Rechner)', group: 'Dashboard', options: OWN_GROUPS,
+  },
+  'frame-groups-arrange': {
+    label: 'Eigene Kontogruppen anordnen (Rechner)', group: 'Dashboard', options: OWN_GROUPS, script: openFrameArrange,
   },
   // 6.0: yesterday's balances kept, today's read only for the Girokonto; the net-worth curve.
   'overview-kept': {
@@ -773,7 +821,7 @@ const VIEWS: Record<string, ViewDef> = {
     label: 'Neu in Girovo 6',
     group: 'Dialoge',
     // Windows Hello is the desktop's: unset on Android, as the real app leaves it.
-    options: { newInSix: true, ...(IS_ANDROID ? {} : { windowsHello: false }), backgroundChecks: false, linkedUnlock: false, secondBank: 'linked' },
+    options: { ...(IS_ANDROID ? {} : { windowsHello: false }), backgroundChecks: false, linkedUnlock: false, secondBank: 'linked' },
   },
   'linked-unlock-ask': {
     label: 'Weitere Banken mit anmelden?',
@@ -1179,7 +1227,7 @@ const VIEWS: Record<string, ViewDef> = {
   'update-channel': {
     label: 'Update-Kanal wählen',
     group: 'Updates',
-    options: { tab: 'settings', settingsPage: 'about' },
+    options: { tab: 'settings', settingsPage: 'updates' },
     update: { scenario: 'current' },
     async script(c) {
       // The row's text begins with its glyph's name.
@@ -1189,11 +1237,25 @@ const VIEWS: Record<string, ViewDef> = {
   'update-channel-preview': {
     label: 'Auf der 6.0-Vorschau',
     group: 'Updates',
-    options: { tab: 'settings', settingsPage: 'about' },
+    options: { tab: 'settings', settingsPage: 'updates' },
     update: { scenario: 'preview' },
   },
 
   login: { label: 'Bank wählen', group: 'Anmeldung', options: { view: 'login' } },
+  // Girovo 7, the profile above all banks (lib/profile.ts): any password of 8 characters opens it here.
+  'profile-unlock': { label: 'Profil entsperren', group: 'Anmeldung', options: { view: 'login', profile: 'locked' } },
+  'profile-unlock-hello': { label: 'Profil entsperren mit Windows Hello', group: 'Anmeldung', options: { view: 'login', profile: 'locked-hello' } },
+  'profile-signing-in': { label: 'Profil: Banken melden sich an', group: 'Anmeldung', options: { view: 'login', profile: 'signing-in' } },
+  'profile-create': { label: 'Profil anlegen', group: 'Dialoge', options: { profile: 'create', secondBank: 'linked' } },
+  'profile-settings': {
+    label: 'Einstellungen: Profil (Desktop)', group: 'Dashboard',
+    options: { tab: 'settings', settingsPage: 'security', profile: 'open', secondBank: 'linked' },
+  },
+  'profile-settings-none': {
+    label: 'Einstellungen: noch kein Profil (Desktop)', group: 'Dashboard',
+    options: { tab: 'settings', settingsPage: 'security', profile: 'none', windowsHello: false, linkedUnlock: false, secondBank: 'linked' },
+  },
+  'profile-session': { label: 'Sitzungsmenü mit Profil', group: 'Dialoge', options: { profile: 'open', secondBank: 'linked' }, script: openSession },
   intro: { label: 'Intro beim ersten Start', group: 'Anmeldung', options: { view: 'login' }, intro: 'welcome' },
   'intro-six': { label: 'Intro beim ersten Start von Girovo 6', group: 'Anmeldung', options: { view: 'login', bankChosen: true }, intro: 'six' },
   credentials: {
@@ -1526,6 +1588,7 @@ const VIEWS: Record<string, ViewDef> = {
   },
   'print-message-short': { label: 'Mitteilung, kurz', group: 'Dokumente', print: 'message-short', script: sheetShown },
   'print-message-long': { label: 'Mitteilung über zwei Seiten', group: 'Dokumente', print: 'message-long', script: sheetShown },
+  'print-letter': { label: 'Kündigungsschreiben', group: 'Dokumente', print: 'letter', script: sheetShown },
 };
 
 /** A document view is ready once its sheet is sealed and on the page. */
@@ -1634,6 +1697,30 @@ function prepareUpdater(key: string, scenario: UpdateScenario | null, dialog: bo
   installFakeUpdater(scenario, { dialog, kind });
 }
 
+/** Likewise the fake MT-Media certificate state (?publisher=…). */
+let publisherKey: string | null = null;
+function preparePublisher(key: string, state: PublisherState | null) {
+  if (publisherKey === key) return;
+  publisherKey = key;
+  installFakePublisherCert(state);
+}
+
+/** Likewise the fake desktop model (?gemma=…). */
+let gemmaKey: string | null = null;
+function prepareGemma(key: string, state: GemmaPreviewState | null) {
+  if (gemmaKey === key) return;
+  gemmaKey = key;
+  if (!IS_ANDROID) installFakeGemma(state);
+}
+
+/** Likewise the fake Girovo API bridge (?api=…). */
+let apiKey: string | null = null;
+function prepareApi(key: string, scenario: ApiScenario | null) {
+  if (apiKey === key) return;
+  apiKey = key;
+  if (!IS_ANDROID) installFakeApi(scenario);
+}
+
 /** Likewise the fake Gemini Nano and integrity check (?nano=…, ?integrity=…, Android preview only). */
 let nanoKey: string | null = null;
 function prepareNano(key: string, scenario: NanoScenario | null, integrity: IntegrityScenario | null, plus: PlusState | null) {
@@ -1670,6 +1757,13 @@ export default function DesignPreview({ searchParams }: { searchParams: Promise<
     def.update?.dialog || one(params.updateDialog) === '1',
     def.update?.kind,
   );
+  const publisherParam = one(params.publisher);
+  preparePublisher(JSON.stringify(params), isPublisherState(publisherParam) ? publisherParam : null);
+  const gemmaParam = one(params.gemma);
+  prepareGemma(JSON.stringify(params), isGemmaState(gemmaParam) ? gemmaParam : null);
+  const apiParam = one(params.api);
+  const apiScenario = isApiScenario(apiParam) && !IS_ANDROID ? apiParam : null;
+  prepareApi(JSON.stringify(params), apiScenario);
   const nanoParam = one(params.nano);
   const integrityParam = one(params.integrity);
   const plusParam = one(params.plus);
@@ -1707,7 +1801,10 @@ export default function DesignPreview({ searchParams }: { searchParams: Promise<
     ...(one(params.unclear) === '1' ? { unclear: true } : {}),
     ...(SECONDS.includes(secondParam) ? { secondBank: secondParam } : {}),
     ...(isPlusScenario(plusParam) ? { plus: plusParam } : {}),
-    ...(isSettingsPage(one(params.page)) ? { settingsPage: one(params.page) as SettingsPage } : {}),
+    // An old page's id (privacy) opens where its settings are now.
+    ...(pageFrom(one(params.page)) ? { settingsPage: pageFrom(one(params.page))! } : {}),
+    // "Girovo AI ist bereit" seen, so the API's dialog and page are not under it.
+    ...(apiScenario ? { vaultExtra: { ...def.options?.vaultExtra, askIntroSeen: true as const, ...apiVault(apiScenario) } } : {}),
   };
 
   const theme = one(params.theme);
@@ -1838,8 +1935,12 @@ const EXTRAS: { q: string; label: string }[] = [
   { q: 'view=overview-single&preset=error', label: 'Ein Konto, Abruf fehlgeschlagen' },
   { q: 'view=overview&privacy=1', label: 'Beträge ausgeblendet' },
   { q: 'view=overview&acct=karte&privacy=1', label: 'Kreditkarte ausgeblendet' },
-  { q: 'view=settings&logos=on&page=privacy', label: 'Einstellungen: Firmenlogos an' },
-  { q: 'view=settings&logos=unavailable&page=privacy', label: 'Einstellungen: ohne Firmenlogos' },
+  { q: 'view=settings&logos=on&page=security', label: 'Einstellungen: Firmenlogos an' },
+  { q: 'view=settings&page=api&api=apps', label: 'Einstellungen: Girovo API mit Apps' },
+  { q: 'view=overview&api=consent', label: 'Girovo API: Zugriff erlauben (bestätigter Herausgeber)' },
+  { q: 'view=overview&api=consent-unknown', label: 'Girovo API: Zugriff erlauben (unbekannter Herausgeber)' },
+  { q: 'view=overview&api=consent-mcp', label: 'Girovo API: Claude über Girovo MCP' },
+  { q: 'view=settings&logos=unavailable&page=security', label: 'Einstellungen: ohne Firmenlogos' },
   { q: 'view=session&unclear=1', label: 'Sitzung: Überweisung unklar' },
   { q: 'view=palette-logout&unclear=1', label: 'Suche „abm“, Überweisung unklar' },
   { q: 'view=login&logos=on', label: 'Anmeldung: Firmenlogos an' },

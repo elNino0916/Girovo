@@ -15,20 +15,24 @@
 // with Windows for "Neue Umsätze melden" (`--background`) shows neither: Girovo
 // waits in the notification area (background.rs).
 
+mod api;
 mod background;
 mod closing;
 mod edition;
 mod files;
 mod frame;
+mod gemma;
 mod hello;
 mod http;
 pub mod install_window;
 mod leftover;
+mod mcp_path;
 mod migrate;
 mod model;
 mod paths;
 mod pdf;
 mod prefs;
+mod publisher_cert;
 mod reset;
 mod save;
 mod secret;
@@ -88,6 +92,7 @@ pub fn run() {
     .manage(model::Model::default())
     .manage(Arc::new(sync_lan::LanShelf::default()))
     .manage(telemetry::Telemetry::default())
+    .manage(api::Api::default())
     .register_uri_scheme_protocol("girovo-shell", |_ctx, request| shell::serve_shell(request.uri().path()))
     .setup(|app| {
       // Before any window: a copy stuck on its way out would freeze this one's page (leftover.rs).
@@ -99,6 +104,9 @@ pub fn run() {
       app.state::<telemetry::Telemetry>().start(app.handle());
       // What the updater found before telemetry was up: this start being an update, say.
       updater::report_state(app.handle());
+      // Girovo Next's local model: only what is on the disk is looked at here,
+      // nothing starts before the first question (gemma.rs).
+      app.manage(gemma::Gemma::new(app.handle()));
       let handle = app.handle().clone();
       let prefs = app.state::<prefs::Prefs>();
       let lang = texts::lang(&prefs);
@@ -186,9 +194,13 @@ pub fn run() {
           .decorations(cfg!(not(windows)))
           .initialization_script(script.clone())
           .additional_browser_args(&shell::browser_args())
-          .on_page_load(move |_window, payload| {
+          .on_page_load(move |window, payload| {
             if payload.event() == PageLoadEvent::Finished {
               let _ = loaded_tx.send(());
+            }
+            // The Girovo API holds calls until the new page is ready again (api/mod.rs).
+            if payload.event() == PageLoadEvent::Started {
+              api::page_loading(window.app_handle());
             }
           })
           .on_new_window(|url, _features| {
@@ -221,6 +233,8 @@ pub fn run() {
         });
       }
       background::start(&handle);
+      // The Girovo API listens from the start while its switch is on, logged in or not (api/mod.rs).
+      api::start_if_on(&handle);
       // The LAN shelf as the last start left it.
       sync_lan::start_if_on(&app.state::<Arc<sync_lan::LanShelf>>(), &prefs);
 
@@ -266,6 +280,9 @@ pub fn run() {
       hello::hello_available,
       hello::hello_enroll,
       hello::hello_unlock,
+      publisher_cert::publisher_cert_status,
+      publisher_cert::publisher_cert_install,
+      publisher_cert::publisher_cert_remove,
       security_key::security_key_available,
       security_key::security_key_register,
       security_key::security_key_open,
@@ -296,6 +313,20 @@ pub fn run() {
       telemetry::telemetry_event,
       telemetry::telemetry_error,
       telemetry::telemetry_relay,
+      gemma::gemma_state,
+      gemma::gemma_download,
+      gemma::gemma_cancel,
+      gemma::gemma_remove,
+      gemma::gemma_prompt,
+      api::api_set_enabled,
+      api::api_page_ready,
+      api::api_waiting,
+      api::api_status,
+      api::api_reply,
+      api::api_client_icon,
+      api::api_notify,
+      api::api_focus_window,
+      mcp_path::api_mcp_path,
     ])
     .build(tauri::generate_context!())
     .expect("error while running Girovo");
@@ -304,6 +335,10 @@ pub fn run() {
     // the tray's "Beenden", an update (the Electron shell's main.cjs will-quit).
     if let tauri::RunEvent::Exit = event {
       app.state::<telemetry::Telemetry>().closing(app);
+      // The local model's server ends with the app, a download stops (gemma.rs).
+      gemma::on_exit(app);
+      // The Girovo API's connections end, its socket file goes (api/mod.rs).
+      api::on_exit(app);
     }
   });
   // Past Tauri's cleanup (the plugins' exit hooks, the updater's installer

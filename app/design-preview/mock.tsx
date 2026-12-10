@@ -55,6 +55,7 @@
 
 import { withNoticed, type ContractNotice, type ContractReminder } from '@/lib/contract-watch';
 import { sanitizeGoals, type SavingsGoal } from '@/lib/savings-goal';
+import { withRequests } from '@/lib/split-requests';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   FintsContext, countsAsActivity, orderWaitKind, waitHoldsSession,
@@ -83,6 +84,7 @@ import {
   categoryValidator, cleanCategoryName, CUSTOM_LIMITS, nameKey, newCustomId, sanitizeSplit, withoutCategory, type SplitPart,
 } from '@/lib/splits';
 import type { TaxYear } from '@/lib/tax-year';
+import type { CancelLetter } from '@/lib/cancel-letter';
 import type { BackupSummary, RestoreReport } from '@/lib/backup';
 import { addDaysKey, fmtDate, fmtRange, ibanValid, isoDate, parseAmount, presetRange, repairBankText, translateType } from '@/lib/format';
 import {
@@ -100,6 +102,7 @@ import {
 import type { AnalysisPeriod, AnalysisScope } from '@/lib/app-types';
 import { PAGE_OF, type SettingsPage } from '@/lib/settings-pages';
 import { IS_ANDROID } from '@/lib/platform';
+import { NO_PROFILE, type ProfileInfo, type UnlockWay } from '@/lib/profile-client';
 import type { ManualContract, ManualDay } from '@/lib/manual-contracts';
 import type {
   BankOrderKind, Merchant, SerializedAccount, SerializedBalance, SerializedBankOrder, SerializedPortfolio, SerializedTanMethod,
@@ -107,7 +110,7 @@ import type {
 } from '@/lib/fints-types';
 import { scheduleSentence } from '@/lib/order-schedule';
 import {
-  ACCT, MOCK_DEPOT, MOCK_PAYEES, MOCK_TAN_KIND, getMockData, mockPdf, mockPortfolio,
+  ACCT, MOCK_DEPOT, MOCK_USD, MOCK_PAYEES, MOCK_TAN_KIND, getMockData, mockPdf, mockPortfolio,
   type MockData, type MockStatement, type MockTanKind,
 } from './data';
 import type { ListedDoc, StatementFetch } from '@/components/FintsProvider';
@@ -151,6 +154,8 @@ export type MockOptions = {
   method?: MockTanKind;
   /** The bank lists a Depot too (data.ts MOCK_DEPOT): its holdings in place of Umsätze. */
   depot?: boolean;
+  /** The bank lists a US dollar account too (data.ts MOCK_USD), its balance read: a figure no euro sum counts. */
+  usdAccount?: boolean;
   /** The Girokonto holds bookings shaped as Targobank's camt sends them (data.ts targobankBookings). */
   targobank?: boolean;
   /** A receipt is attached to a booking from the start (the drawer's "Belege"), and two of the bank's statements are kept. */
@@ -209,13 +214,18 @@ export type MockOptions = {
   /** The desktop's security keys: how many are set up; left out, the row is not there. */
   securityKeys?: number;
   /**
+   * Girovo 7, the profile above all banks (lib/profile.ts): `none` a desktop
+   * without one yet, `create` with its dialog open, `locked` (and
+   * `locked-hello`) the unlock screen, `signing-in` right after the unlock,
+   * `open` the logged-in view with one. Left out: no profile at all (no shell).
+   */
+  profile?: 'none' | 'create' | 'locked' | 'locked-hello' | 'signing-in' | 'open';
+  /**
    * "Neue Umsätze melden" (lib/background-check.ts): the row in Sicherheit,
    * off or on; left out, the row is not there (no shell). `'ask'`: off, with
    * the dialog that turns it on open.
    */
   backgroundChecks?: boolean | 'ask';
-  /** "Neu in Girovo 6" (components/NewInSix.tsx) open over the page. */
-  newInSix?: boolean;
   /**
    * Sync between devices (lib/sync.ts): off, or on with the phone beside this
    * device; 'open' on, with its dialog open. Left out: off, the row there.
@@ -280,6 +290,8 @@ export type MockOptions = {
    * Abos has no list of the bank's.
    */
   noOrders?: boolean;
+  /** Fields merged into the vault last (?api=…: the Girovo API's switch, apps and Verlauf, ./api.ts). */
+  vaultExtra?: Partial<VaultData>;
 };
 
 export type MockFintsProviderProps = MockOptions & {
@@ -598,6 +610,7 @@ function initialState(data: MockData, preset: MockPreset, opts: MockOptions) {
     }
     // The second bank, logged in beside the first: its Girokonto read once.
     if (opts.secondBank === 'linked' || opts.secondBank === 'loggedOut') load(ACCT.spk, range);
+    if (opts.usdAccount) balances[ACCT.usd] = data.balance(ACCT.usd);
     // Every account opened once: the overview with every figure.
     if (opts.allBalances && !opts.oneAccount) {
       for (const a of data.accounts) if (a.canStatements && !txCache[a.accountNumber]) load(a.accountNumber, range);
@@ -619,6 +632,7 @@ function initialState(data: MockData, preset: MockPreset, opts: MockOptions) {
     ...(opts.categoryRules ? { categoryRules: opts.categoryRules } : {}),
     ...(opts.budgets ? { budgets: data.budgets } : {}),
     ...(opts.kept && !opts.oneAccount ? balancesKeptAtStart(data, opts) : {}),
+    ...opts.vaultExtra,
   };
   return {
     range: kept ? spanOf(ACCT.giro, range) : range,
@@ -684,6 +698,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
   // What the bank lists for this login; a first-frame option, so fixed per session.
   const [bankAccounts] = useState(() => {
     let listed = opts.oneAccount ? data.accounts.slice(0, 1) : opts.depot ? [...data.accounts, MOCK_DEPOT] : data.accounts;
+    if (opts.usdAccount && !opts.oneAccount) listed = [...listed, MOCK_USD];
     if (opts.noOrders) listed = listed.map((a) => ({ ...a, dated: null, standing: null }));
     return opts.pendingWithStatements
       ? listed.map((a) => (a.accountNumber === ACCT.giro ? { ...a, canPending: false } : a))
@@ -747,6 +762,10 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     for (const [a, at] of Object.entries(pendingAt)) if (pendingCache[a]) out[a] = { loadedAt: at, behindStatement: false, booked: 0, readAt: at };
     return out;
   }, [pendingAt, pendingCache]);
+  const loadedTxs = useMemo(
+    () => [...Object.values(txCache).flatMap((e) => e.txs), ...Object.values(pendingCache).flat()],
+    [txCache, pendingCache],
+  );
   const [statementInfo, setStatementInfo] = useState<Record<string, StatementInfo>>(loggedIn ? init.statementInfo : {});
   const [txErrors, setTxErrors] = useState<Record<string, LoadError>>(loggedIn ? init.txErrors : {});
   const [balanceErrors, setBalanceErrors] = useState<Record<string, LoadError>>({});
@@ -820,6 +839,16 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
   const [linkedUnlockAsk, setLinkedUnlockAsk] = useState(opts.linkedUnlock === 'ask');
   // The desktop's Windows Hello: a switch, nothing kept.
   const [windowsHello, setWindowsHelloState] = useState<boolean | null>(opts.windowsHello ?? null);
+  // Girovo 7's profile: how it stands, nothing kept, any password opens it.
+  const [profile, setProfile] = useState<ProfileInfo>(() => (opts.profile === undefined ? NO_PROFILE : {
+    served: true,
+    exists: opts.profile !== 'none' && opts.profile !== 'create',
+    name: opts.profile === 'none' || opts.profile === 'create' ? '' : 'Max',
+    hello: opts.profile === 'locked-hello',
+    ...(opts.profile === 'locked-hello' ? { keys: [{ id: '0123456789abcdef', credential: 'AAAA', added: '2026-11-15T10:00:00.000Z' }], keySalt: 'A'.repeat(43) + '=' } : {}),
+    open: opts.profile === 'open' || opts.profile === 'signing-in',
+  }));
+  const [profileCreateOpen, setProfileCreateOpen] = useState(opts.profile === 'create');
   const [securityKeys, setSecurityKeysState] = useState<Array<{ id: string; added: string; name?: string }> | null>(
     opts.securityKeys === undefined ? null : Array.from({ length: opts.securityKeys }, (_, i) => ({ id: `key${i}`, added: '2026-11-08T10:00:00.000Z' })),
   );
@@ -830,7 +859,6 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
   const [backgroundAsk, setBackgroundAsk] = useState(opts.backgroundChecks === 'ask');
   // What the checks' notices are about, and the limits: in memory.
   const [alerts, setAlerts] = useState<AlertsView>({ prefs: { every: true, dearer: true, income: true }, amounts: true, accounts: {} });
-  const [newInSix, setNewInSix] = useState<'due' | 'open' | null>(opts.newInSix ? 'open' : null);
   // Sync between devices: a state to show, nothing synced.
   const [sync, setSync] = useState<SyncInfo>(() => (opts.sync
     ? {
@@ -2898,6 +2926,10 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     });
   }, [updateVault]);
 
+  const recordSplitRequests = useCallback((tx: SerializedTransaction, people: { name: string; cents: number }[]) => {
+    updateVault((v) => ({ ...v, splitRequests: withRequests(v.splitRequests ?? [], txKey(tx), people, new Date().toISOString().slice(0, 10)) }));
+  }, [updateVault]);
+
   const setSplit = useCallback((tx: SerializedTransaction, parts: readonly SplitPart[] | null): boolean => {
     const k = txKey(tx);
     if (parts === null) {
@@ -2981,6 +3013,10 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     toast(`Vorschau: Hier würde die Jahresübersicht ${summary.year} als PDF erstellt.`, 'info', 6000);
   }, [toast]);
 
+  const printLetter = useCallback((_letter: CancelLetter, file: string) => {
+    toast(`Vorschau: Hier würde das Kündigungsschreiben als ${file} erstellt.`, 'info', 6000);
+  }, [toast]);
+
   // The preview reads the year like any other range: the active account's list.
   const loadRange = useCallback((_account: SerializedAccount, r: DateRange) => applyRange(r), [applyRange]);
 
@@ -3009,7 +3045,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     view, meta, popularBanks, logoFiles, bank, sessionId, userId,
     bankChecking, staleBank,
     tanMethods, selectedMethod, mediaChoice, tanMethodError,
-    accounts, activeAccount, balances, transactions, pendingCache, pendingInfo, txError, merchants,
+    accounts, activeAccount, balances, transactions, pendingCache, pendingInfo, loadedTxs, txError, merchants,
     txErrors, balanceErrors, balanceLoading, loadingAllBalances,
     portfolios, portfolioErrors, portfolioLoading, loadPortfolio,
     docs, docsLocked: false, docsResettable: false, loadDocs: async () => {}, resetDocs: async () => {}, readDoc, openDoc, removeDoc, keepReceipt, receiptsOf, receiptKeys,
@@ -3052,7 +3088,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     accountsHidden: vault?.accountsHidden ?? NO_ACCOUNTS, setAccountsHidden,
     setKeepBookings, resetHistory, applySavedRange,
     saveTemplate, deleteTemplate, touchTemplate, dismissRecurring, restoreRecurring, setContractReminder, setContractName, setManualContract, setManualDay, markContractsNoticed,
-    printTaxYear, loadRange,
+    printTaxYear, printLetter, loadRange,
     makeBackup, restoreBackup, inspectBankFile, importBankFile,
     categoryOf, setCategory, setSplit,
     removeCategoryRule,
@@ -3065,7 +3101,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     plus, plusOpen,
     openPlus: () => setPlusOpen(true),
     closePlus: () => setPlusOpen(false),
-    categoryGuessOf, setBudgets, setGoal, noteOf, setNote,
+    categoryGuessOf, setBudgets, setGoal, recordSplitRequests, noteOf, setNote,
     links, banks, bankOf, activeBank, addBank,
     openAddBank, closeAddBank, pickAddBank, connectAddBank, chooseAddBankMethod, clearAddBankMedia, addBankBack,
     removeBank,
@@ -3083,6 +3119,36 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
       setWindowsHelloState(on);
       toast(on ? msgs().settings.windowsHello.nowOn : msgs().settings.windowsHello.nowOff, on ? 'success' : 'info');
     },
+    profile,
+    profileSigningIn: opts.profile === 'signing-in' ? data.bank.name : null,
+    profileCreateOpen,
+    openProfileCreate: () => setProfileCreateOpen(true),
+    closeProfileCreate: () => setProfileCreateOpen(false),
+    unlockProfile: async (way: UnlockWay) => {
+      if ('password' in way && way.password.length < 8) return msgs().profile.server.wrong;
+      setProfile((p) => ({ ...p, open: true }));
+      return null;
+    },
+    createProfile: async (input: { name: string; password: string; hello: boolean }) => {
+      setProfile((p) => ({ ...p, exists: true, open: true, name: input.name, hello: input.hello }));
+      toast(msgs().profile.create.done, 'success');
+      return null;
+    },
+    renameProfile: async (name: string) => {
+      setProfile((p) => ({ ...p, name }));
+      return null;
+    },
+    changeProfilePassword: async () => null,
+    setProfileHello: async (on: boolean) => {
+      setProfile((p) => ({ ...p, hello: on }));
+      toast(on ? msgs().profile.settings.helloOn : msgs().profile.settings.helloOff, on ? 'success' : 'info');
+    },
+    deleteProfile: async () => {
+      setProfile((p) => ({ ...p, exists: false, open: false, name: '', hello: false }));
+      return null;
+    },
+    forgetProfile: async () => setProfile((p) => ({ ...p, exists: false, open: false, name: '', hello: false })),
+    lockProfile: () => setProfile((p) => ({ ...p, open: false })),
     securityKeys,
     addSecurityKey: async () => {
       setSecurityKeysState((k) => [...(k ?? []), { id: `key${Date.now()}`, added: new Date().toISOString() }]);
@@ -3116,9 +3182,6 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     },
     sendAlertWatch: async () => backgroundChecks === true,
     askCategory: async () => null,
-    newInSix,
-    openNewInSix: () => setNewInSix('open'),
-    closeNewInSix: () => setNewInSix(null),
     sync, syncOpen,
     openSync: () => setSyncOpen(true),
     closeSync: () => setSyncOpen(false),

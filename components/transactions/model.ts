@@ -19,11 +19,12 @@ import { bookingKind, foldText, isBusinessCredit, type BookingKind } from '@/lib
 import { counterpartyKey, counterpartyName, intermediaryName, rawCounterparty, txCreditorId, type CategoryId } from '@/lib/categories';
 import type { Merchant, SerializedTransaction } from '@/lib/fints-types';
 import {
-  dayKey, displayName, fmtAmountInput, fmtDate, fmtDayHeader, fmtIban, ibanValid, isFutureDate, prettyBookingText,
+  dayKey, displayName, fmtAmountInput, fmtDate, fmtDayHeader, fmtIban, ibanValid, isFutureDate, namesTidied, prettyBookingText,
   prettyPurpose, repairBankText, toLocalDate,
 } from '@/lib/format';
+import { aiNameKey } from '@/lib/ai-names-store';
 import { activeLocale, intlLocale, msgs, type Locale } from '@/lib/i18n';
-import { facilitatorOf, getMerchantKey } from '@/lib/merchant-match';
+import { facilitatorOf, getMerchantKey, isFacilitatorName } from '@/lib/merchant-match';
 import { isCardRecordLine, purposePlace, reservedAmount } from '@/lib/purpose-party';
 import { condenseRefs, parsePurpose, purposeLines, type ParsedPurpose } from '@/lib/sepa-purpose';
 
@@ -44,6 +45,12 @@ const compactIban = (s: string | null | undefined) => String(s ?? '').replace(/\
 export type TxText = {
   /** The counterparty as a person would write it ("DB VERTRIEB GMBH" → "DB Vertrieb GmbH"). */
   name: string;
+  /**
+   * `name` without Girovo AI's cleaned one (lib/ai-names-store.ts): what is
+   * stored and synced, such as an added contract's label. The cleaned names
+   * stay on this device.
+   */
+  plainName: string;
   /** Exactly as the bank stored it (mis-decoded umlauts repaired) — for the detail view and prefills. */
   rawName: string;
   /**
@@ -87,6 +94,24 @@ export function setBrandNames(next: ReadonlyMap<string, string>): void {
   if (next === brands) return;
   brands = next;
   textCaches.clear();
+}
+
+/**
+ * Girovo AI's cleaned names on the desktop (lib/ai-names-store.ts), by
+ * aiNameKey: "Rewe" for "REWE MARKT GMBH-ZWNL 4711". Null while switched
+ * off; set by the provider (components/insights/ai/useAiNames.ts).
+ */
+let aiNames: ReadonlyMap<string, string> | null = null;
+
+export function setAiNames(next: ReadonlyMap<string, string> | null): void {
+  if (next === aiNames) return;
+  aiNames = next;
+  textCaches.clear();
+}
+
+/** The booking's cleaned name, if Girovo AI's names are on and it has one. */
+export function aiNameOf(tx: SerializedTransaction): string | undefined {
+  return (aiNames?.size && aiNames.get(aiNameKey(tx))) || undefined;
 }
 
 function textCache(): WeakMap<SerializedTransaction, TxText> {
@@ -178,13 +203,23 @@ export function txText(tx: SerializedTransaction): TxText {
   // A purchase through a payment service (PayPal) is the shop's, as the
   // purpose names it ("Ihr Einkauf bei ZALANDO SE"); the service is named on
   // the second line and in the drawer, which keeps the bank's name.
-  const shop = facilitatorShop(tx);
+  // Without "Namen mit Girovo AI aufräumen" the desktop shows the bank's own name: the
+  // descriptor of a card payment ("DISCORD.COM//NITROMONTHLY/…", never the card processor
+  // "Landesbank Hessen-Thüringen"), a PayPal purchase as PayPal, nothing re-cased.
+  const tidy = namesTidied();
+  const shop = tidy ? facilitatorShop(tx) : null;
   // Nano's brand first, where it found one in the bank's text ("eBay") — but
   // never over the shop behind a payment service, whose key every purchase
   // through it shares. The drawer keeps `rawName` and `bankName`, and the
   // search reads all of them.
   const brand = shop ? undefined : brands.get(counterpartyKey(tx));
-  const name = brand || (shop && displayName(repairBankText(shop))) || displayName(rawName) || bookingText || words.fallbackName;
+  // Girovo AI's cleaned name on the desktop, the shop behind a payment
+  // service included (its key carries the shop).
+  const bankName = repairBankText(rawCounterparty(tx)).replace(/\s+/g, ' ').trim();
+  const plainName = (tidy
+    ? brand || (shop && displayName(repairBankText(shop))) || displayName(rawName)
+    : bankName) || bookingText || words.fallbackName;
+  const name = aiNameOf(tx) || plainName;
   // The second line repeats nothing the first already says: a purpose that
   // is just the payee's name again gives way to the booking text.
   const kind = bookingKind(tx);
@@ -243,6 +278,7 @@ export function txText(tx: SerializedTransaction): TxText {
   if (where && !card && kind === 'karte' && summary && !summary.includes(where)) summary = `${summary} · ${where}`;
   const out: TxText = {
     name,
+    plainName,
     rawName,
     via,
     bankName: repairBankText(rawCounterparty(tx)).replace(/\s+/g, ' ').trim(),
@@ -324,7 +360,16 @@ export function rowKey(tx: SerializedTransaction): number {
  * subscribing each row to the provider.
  */
 export function merchantFor(merchants: Record<string, Merchant | null>, tx: SerializedTransaction): Merchant | null {
-  return merchants[getMerchantKey(tx)] ?? merchants[counterpartyName(tx)] ?? null;
+  const key = getMerchantKey(tx);
+  const name = counterpartyName(tx);
+  // A purchase through a payment service whose shop the row names (from the purpose, or Girovo
+  // AI's clean name): the shop's own logo or none, never the service's in its place. "Strato"
+  // showed PayPal's logo, taken from the PayPal bookings that name no shop.
+  // Only while names are tidied: shown as the bank sent it, a PayPal purchase is PayPal's.
+  const shopNamed = namesTidied() && (key !== name || (!!aiNameOf(tx) && isFacilitatorName(name)));
+  const own = merchants[key] ?? (shopNamed ? null : merchants[name]) ?? null;
+  if (own && shopNamed && !own.via && isFacilitatorName(own.label)) return null;
+  return own;
 }
 
 // ---------------------------------------------------------------------------

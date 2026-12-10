@@ -15,6 +15,7 @@
 import crypto from 'node:crypto';
 import type { VaultData } from './app-types';
 import { planMoves, validMove, type KeyMoves } from './booking-keys.ts';
+import { splitRequestId } from './split-requests.ts';
 
 /**
  * What one entry was at the last sync on this device: its hash ('-' deleted)
@@ -43,13 +44,24 @@ export const TOMBSTONE_MS = 3 * 365 * 86_400_000;
 
 type MapField = 'aliases' | 'categoryRules' | 'txCategories' | 'splits' | 'budgets' | 'notes' | 'keptBalances' | 'contractReminders' | 'contractNames' | 'manualContracts' | 'manualDays';
 const MAPS: readonly MapField[] = ['aliases', 'categoryRules', 'txCategories', 'splits', 'budgets', 'notes', 'keptBalances', 'contractReminders', 'contractNames', 'manualContracts', 'manualDays'];
-const SCALARS = ['avatar', 'avatarImage', 'accountGrouping', 'accountOrder'] as const;
+// The own groups (Girovo Next, lib/account-groups.ts) are three entries of
+// their own, never a value of accountGrouping: a 6.x device has none of them
+// here, so it leaves them out of its vault, stamps none and deletes none — it
+// passes the others' entries on in its state as they came — and its
+// accountGrouping stays one of the three it knows (lib/app-types.ts
+// accountGroupsOn). The fold has its own entry so a fold on one device and a
+// rename on another both stand.
+const SCALARS = [
+  'avatar', 'avatarImage', 'accountGrouping', 'accountOrder', 'accountGroups', 'accountGroupsOn', 'accountGroupsFolded',
+  'askTone', 'askLength', 'askNameOff',
+] as const;
 
 /** How each list's members are told apart. */
 const LISTS = {
   templates: (t: { id: string }) => t.id,
   customCategories: (c: { id: string }) => c.id,
   goals: (g: { accountNumber: string }) => g.accountNumber,
+  splitRequests: (r: { tx: string; name: string }) => splitRequestId(r),
   netWorth: (d: { day: string }) => d.day,
   sentOrders: (o: { at: string; iban: string; cents: number; kind?: string }) => `${o.at}|${o.iban}|${o.cents}|${o.kind ?? ''}`,
   linkedBanks: (l: { blz: string; userId: string }) => `${l.blz}|${l.userId}`,
@@ -135,6 +147,20 @@ export function vaultFromEntries(entries: ReadonlyMap<string, unknown>, base: Va
   if (base.keepBookings) out.keepBookings = true;
   // This device's view (Konten als Ebenen), never another's.
   if (base.accountsHidden?.length) out.accountsHidden = base.accountsHidden;
+  // Girovo Next: asking switched off, and its sheet seen, are this device's too.
+  if (base.askOff) out.askOff = true;
+  if (base.askIntroSeen) out.askIntroSeen = true;
+  // Girovo AI's conversations stay on the device they were held on.
+  if (base.askConversations?.length) out.askConversations = base.askConversations;
+  // Girovo AI's cleaned names (lib/ai-names-store.ts): this desktop's, never entries. The phone keeps Nano's.
+  if (base.aiNamesOn) out.aiNamesOn = true;
+  if (base.aiNames) out.aiNames = base.aiNames;
+  // The notes closed on the Übersicht's line: this desktop's, never entries.
+  if (base.aiNotesClosed?.length) out.aiNotesClosed = base.aiNotesClosed;
+  // The Girovo API (lib/api/grants.ts): its switch, the apps allowed here and their Verlauf are this computer's, never entries.
+  if (base.apiOn) out.apiOn = true;
+  if (base.apiGrants?.length) out.apiGrants = base.apiGrants;
+  if (base.apiLog?.length) out.apiLog = base.apiLog;
   // A reminder set on one device reminds on all; what this one's Mitteilungen showed is its own.
   if (Object.keys(maps.contractReminders).length) out.contractReminders = maps.contractReminders as NonNullable<VaultData['contractReminders']>;
   if (Object.keys(maps.contractNames).length) out.contractNames = maps.contractNames as NonNullable<VaultData['contractNames']>;
@@ -142,8 +168,16 @@ export function vaultFromEntries(entries: ReadonlyMap<string, unknown>, base: Va
   if (Object.keys(maps.manualDays).length) out.manualDays = maps.manualDays as NonNullable<VaultData['manualDays']>;
   if (base.noticedContracts?.length) out.noticedContracts = base.noticedContracts;
   if (lists.goals.length) out.goals = ordered('goals', lists.goals as NonNullable<VaultData['goals']>);
+  if (lists.splitRequests.length) out.splitRequests = ordered('splitRequests', lists.splitRequests as NonNullable<VaultData['splitRequests']>);
   if (scalars.accountOrder !== undefined) out.accountOrder = scalars.accountOrder as string[];
   if (scalars.accountGrouping !== undefined) out.accountGrouping = scalars.accountGrouping as VaultData['accountGrouping'];
+  if (scalars.accountGroups !== undefined) out.accountGroups = scalars.accountGroups as NonNullable<VaultData['accountGroups']>;
+  if (scalars.accountGroupsOn !== undefined) out.accountGroupsOn = true;
+  if (scalars.accountGroupsFolded !== undefined) out.accountGroupsFolded = scalars.accountGroupsFolded as string[];
+  // Girovo AI's answer style follows the user to every device.
+  if (scalars.askTone !== undefined) out.askTone = scalars.askTone as VaultData['askTone'];
+  if (scalars.askLength !== undefined) out.askLength = scalars.askLength as VaultData['askLength'];
+  if (scalars.askNameOff !== undefined) out.askNameOff = true;
   if (base.keepBalances === false) {
     out.keepBalances = false;
   } else {

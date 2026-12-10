@@ -470,6 +470,14 @@
     opacity: 0.7;
     cursor: pointer;
   }
+  /* Edge's own eye and clear button in a password field (the desktop app runs
+     in WebView2): they come and go by Edge's rules, gone for good once the
+     field loses focus, and stood beside Girovo's own eye (PasswordInput,
+     Credentials). Girovo's eye is the one that stays. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
   /* Native number spinners invite a mis-scroll on an amount field. */
   input[type='number']::-webkit-inner-spin-button,
   input[type='number']::-webkit-outer-spin-button {
@@ -706,6 +714,32 @@
 /* A centred dialog becomes a bottom sheet on a phone, and arrives like one. */
 @media (max-width: 639.98px) {
   .anim-sheet { animation: sheet-up 0.25s var(--ease-out-soft); }
+}
+
+/*
+ * Girovo Next, Fragen (components/insights/AskThread.tsx). A sent question
+ * rises out of the field on the fast spatial spring; Girovo's tile follows
+ * on the default one; its words arrive one after another out of a blur
+ * (effects never overshoot). While Girovo works: the spark breathes and two
+ * lines shimmer, so it never looks stuck. Backwards fill only (DESIGN.md,
+ * the Backwards Fill Rule); prefers-reduced-motion stills it all below.
+ */
+@keyframes ask-sent { from { opacity: 0; transform: translateY(14px) scale(0.92); } }
+@keyframes ask-tile { from { opacity: 0; transform: translateY(16px) scale(0.97); } }
+@keyframes ask-word { from { opacity: 0; filter: blur(5px); } }
+@keyframes ask-reveal { from { opacity: 0; filter: blur(6px); transform: translateY(4px); } }
+@keyframes ask-breathe { 0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.85; } 50% { transform: scale(1.35) rotate(90deg); opacity: 1; } }
+@keyframes ask-shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.ask-sent { transform-origin: bottom right; animation: ask-sent var(--m3e-spatial-fast-ms, 360ms) var(--m3e-spatial-fast, var(--ease-out-soft)) backwards; }
+.ask-tile { transform-origin: top left; animation: ask-tile var(--m3e-spatial-default-ms, 435ms) var(--m3e-spatial-default, var(--ease-out-soft)) backwards; }
+.ask-word { animation: ask-word 420ms var(--m3e-effects-slow, ease-out) backwards; animation-delay: calc(var(--i, 0) * 32ms); }
+.ask-reveal { animation: ask-reveal 480ms var(--m3e-effects-slow, ease-out) backwards; }
+.ask-breathe { animation: ask-breathe 1.6s ease-in-out infinite; }
+.ask-line {
+  height: 10px; border-radius: 5px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 7%, transparent) 30%, color-mix(in srgb, var(--ink) 20%, transparent) 50%, color-mix(in srgb, var(--ink) 7%, transparent) 70%);
+  background-size: 250% 100%;
+  animation: ask-shimmer 1.5s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1049,6 +1083,51 @@
   min-height: 1lh; /* a blank line keeps its height */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* ---- a Kündigungsschreiben ----------------------------------------------- */
+/* The user's own letter (components/Statement.tsx LetterSheet), set as a
+   German business letter at a letter's 11pt: the recipient lands about 45mm
+   from the top edge, where a window envelope shows it (DIN 5008), the date
+   on the right, a paragraph's worth of space between the blocks, and room
+   to sign above the name. A gap to fill in is a dotted line with what goes
+   there written small in it. */
+.doc-letter {
+  max-width: 160mm;
+  font-size: var(--t-lead);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.doc-letter-to {
+  margin-top: 12mm;
+  min-height: 27mm;
+}
+.doc-letter-date {
+  margin-top: var(--s-6);
+  text-align: right;
+}
+.doc-letter-subject {
+  margin-top: var(--s-7);
+}
+.doc-letter-p {
+  margin-top: var(--s-6);
+}
+.doc-letter-sign {
+  margin-top: var(--s-6);
+}
+.doc-letter-line {
+  width: 75mm;
+  margin-top: 18mm;
+  padding-top: var(--s-2);
+  border-top: 0.75pt solid var(--doc-ink);
+}
+.doc-fill {
+  display: inline-block;
+  min-width: 50mm;
+  border-bottom: 0.75pt dotted var(--doc-ink-3);
+  color: var(--doc-ink-3);
+  font-size: var(--t-small);
+  line-height: 1.3;
 }
 
 /* ---- footer ----------------------------------------------------------- */

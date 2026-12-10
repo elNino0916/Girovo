@@ -719,6 +719,22 @@ const CONNECTORS = new Set([
 const COUNTRY_TAIL = new Set(['DE', 'AT', 'CH', 'NL', 'LU', 'IE', 'FR', 'GB', 'BE', 'IT', 'ES', 'US', 'PL', 'DK', 'SE']);
 
 /**
+ * Whether names are tidied for reading. The desktop shows a booking's name as
+ * the bank sent it until "Namen mit Girovo AI aufräumen" is on (set by the
+ * provider, components/FintsProvider.tsx); the phone always tidies.
+ */
+let tidyNames = true;
+
+export function setNameTidying(on: boolean): void {
+  tidyNames = on;
+}
+
+/** Whether names are tidied for reading right now (see setNameTidying). */
+export function namesTidied(): boolean {
+  return tidyNames;
+}
+
+/**
  * A counterparty name as a person would write it.
  *
  * "DB VERTRIEB GMBH" → "DB Vertrieb GmbH", "STADTWERKE MUENCHEN" → "Stadtwerke
@@ -730,6 +746,15 @@ const COUNTRY_TAIL = new Set(['DE', 'AT', 'CH', 'NL', 'LU', 'IE', 'FR', 'GB', 'B
  * than a plain one. The raw name stays available for the detail view.
  */
 export function displayName(raw: string | null | undefined): string {
+  return tidyNames ? tidyName(raw) : String(raw ?? '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * A name as a person would write it, whatever setNameTidying says: for a
+ * sentence Girovo writes itself ("Wie viel ging im Oktober an Kaufland
+ * Musterstadt?"), where a bank's capitals read as shouting.
+ */
+export function tidyName(raw: string | null | undefined): string {
   const s = String(raw ?? '').replace(/\s+/g, ' ').trim();
   if (!s || !/\p{Lu}/u.test(s)) return s;
   // A brand's own spelling is not a bank's mixed case to respect: "Paypal"

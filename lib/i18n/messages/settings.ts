@@ -8,22 +8,26 @@ import { APP_NAME } from '../../edition.ts';
 export const de = {
   /** The pages the settings are sorted into (lib/settings-pages.ts), each shown on its own. */
   pages: {
-    security: 'Anmeldung & Sicherheit',
+    ask: 'Girovo AI',
+    api: 'Girovo API',
+    security: 'Sicherheit & Datenschutz',
     notifications: 'Benachrichtigungen',
-    accounts: 'Konten & Umsätze',
-    devices: 'Daten & Geräte',
+    accounts: 'Umsätze & Kategorien',
+    devices: 'Daten & Sicherung',
     appearance: 'Sprache & Darstellung',
-    privacy: 'Datenschutz',
+    updates: 'Updates',
     about: `Über ${APP_NAME}`,
   },
   /** The pages' names in the desktop's folded rail, under their glyphs: a word each. */
   pagesShort: {
+    ask: 'AI',
+    api: 'API',
     security: 'Sicherheit',
     notifications: 'Hinweise',
-    accounts: 'Konten',
+    accounts: 'Umsätze',
     devices: 'Daten',
     appearance: 'Darstellung',
-    privacy: 'Datenschutz',
+    updates: 'Updates',
     about: 'Über',
   },
   /** Under each page's name in their list: what is on it, or how it is set. */
@@ -31,22 +35,33 @@ export const de = {
     fingerprint: 'Fingerabdruck',
     windowsHello: 'Windows Hello',
     idle: 'automatisches Abmelden',
+    /** After Windows Hello on the desktop's sidebar row, where the line is short. */
+    idleShort: 'Abmelden',
     alertsOn: 'Neue Umsätze werden gemeldet',
     alertsOff: 'Aus',
-    accounts: 'Kategorien, Umsätze und Salden behalten',
+    accounts: 'Salden, Umsätze, Kategorien',
     sync: 'Abgleich',
     backup: 'Sicherung',
     kept: 'gespeicherte Daten',
     logos: 'Firmenlogos',
     usage: 'Nutzungsdaten',
+    askOn: 'Antworten in ganzen Sätzen',
+    askOff: 'Aus',
+    /** Girovo API, which has nothing to set yet. */
+    apiSoon: 'Kommt bald',
   },
   /** The subheaders inside a page. */
   groups: {
     signIn: 'Anmeldung',
     thisDevice: 'Dieses Gerät',
-    balances: 'Salden',
-    bookings: 'Umsätze',
+    /** Sicherheit & Datenschutz: company logos and usage data. */
+    leavesDevice: 'Was das Gerät verlässt',
+    atLogin: 'Beim Anmelden abrufen',
+    keepHere: 'Auf diesem Gerät behalten',
     categories: 'Kategorien',
+    sync: 'Abgleich',
+    backup: 'Sicherung',
+    stored: 'Gespeicherte Daten',
     updates: 'Updates',
     links: 'Kontakt & Rechtliches',
   },
@@ -59,6 +74,8 @@ export const de = {
   opensMail: '(öffnet die E-Mail-App)',
   source: 'Quellcode auf GitHub',
   privacyPolicy: 'Datenschutzerklärung',
+  /** The privacy policy's name where a phone's line is short. */
+  privacyShort: 'Datenschutz',
   terms: 'Nutzungsbedingungen',
   /** The provider's legal notice (§ 5 DDG), on the website. */
   imprint: 'Impressum',
@@ -70,6 +87,13 @@ export const de = {
   find: {
     idle: 'Automatisch abmelden',
     device: 'Gerät merken',
+  },
+  /** The desktop sidebar's search over Einstellungen alone (components/shell/Sidebar.tsx). */
+  sideSearch: {
+    placeholder: 'In Einstellungen suchen',
+    clear: 'Suche leeren',
+    none: 'Keine Einstellung gefunden',
+    results: 'Gefundene Einstellungen',
   },
   /** 6.0: balances read after the login (a device's choice), and the last ones kept in the vault (lib/kept-balances.ts). */
   balances: {
@@ -185,7 +209,7 @@ export const de = {
     goesToo: 'Die PINs für deine Sicherheitsschlüssel werden dabei auch gelöscht.',
   },
   /**
-   * Über Girovo → which releases the updater offers (components/settings/UpdateChannel.tsx;
+   * Updates → which releases the updater offers (components/settings/UpdateChannel.tsx;
    * the desktop app and the GitHub APK only). `stable` and `preview` are also the row's value;
    * `preview` is the channel of the nightly builds (.github/workflows/nightly.yml), named Nightly.
    */
@@ -212,19 +236,85 @@ export const de = {
     apply: 'Übernehmen',
   },
 
-  /** Über Girovo → staged releases at once (components/settings/UpdateChannel.tsx EarlyUpdatesRow). */
+  /** Updates → staged releases at once (components/settings/UpdateChannel.tsx EarlyUpdatesRow). */
   early: {
     title: 'Neueste Updates sofort erhalten',
     hint: 'Sobald sie verfügbar sind. Sonst kommen neue Versionen nach und nach.',
   },
 
-  /** Über Girovo → a Setup.exe downloaded by hand (components/settings/UpdateChannel.tsx FromFileRow). */
+  /** Updates → a Setup.exe downloaded by hand (components/settings/UpdateChannel.tsx FromFileRow). */
   fromFile: {
     title: 'Update aus Datei installieren',
     hint: 'Eine Setup- oder Update-Datei von Girovo, auch eine ältere Version',
   },
 
-  /** Einstellungen → Dieses Gerät, the desktop app (components/settings/ResetApp.tsx, src-tauri/src/reset.rs). */
+  /**
+   * Girovo Next: the page "Frag deine Umsätze" (components/settings/AskSettings.tsx).
+   * The switch writes vault.askOff; the model row is what answers: Gemini Nano
+   * where the phone has it, else the downloaded model. It turns on only once that model is here.
+   */
+  ask: {
+    title: 'Girovo AI',
+    /** The page's main switch: Girovo AI on or off everywhere. */
+    use: 'Girovo AI verwenden',
+    /** Under the switch: what Girovo AI reads stays on the device (the model runs there). */
+    private: 'Deine Fragen und Umsätze verlassen nie dein Gerät.',
+    /** Under the switch while the model is not here yet: on a phone, on the desktop (its model group is right below). */
+    needsModel: (phone: boolean): string => (phone ? 'Geht, sobald Gemini Nano bereit ist.' : 'Geht, sobald das Modell unten geladen ist.'),
+    /** The group of what answers; "Sprachmodell" sounded wrong (owner, 2026-11-14). */
+    group: 'Modell',
+    /** The group of what Girovo AI does besides answering (the desktop: names, categories). */
+    features: 'Funktionen',
+    /** How Girovo AI answers (components/settings/AskStyle.tsx, lib/ask-style.ts). */
+    style: {
+      group: 'Antworten',
+      tone: 'Ton',
+      friendly: 'Freundlich',
+      plain: 'Sachlich',
+      length: 'Länge',
+      short: 'Kurz',
+      long: 'Ausführlich',
+      useName: 'Mit Vornamen ansprechen',
+      calls: (name: string) => `Girovo AI nennt dich ${name}`,
+      /** The bank gives no first name (a company account, none loaded yet). */
+      noName: 'Deine Bank nennt keinen Vornamen',
+      example: 'So klingt es',
+      /** The example when no bookings are loaded: made up, said as the chosen style would say it. */
+      sample: {
+        question: 'Wie viel ging im Oktober an Rewe?',
+        friendly: {
+          short: 'Im Oktober hast du bei Rewe 312,40 € ausgegeben.',
+          long: 'Im Oktober hast du bei Rewe 312,40 € ausgegeben, bei 9 Umsätzen. Das sind 28,10 € weniger als im September. Der größte Betrag waren 64,90 € am 12. Oktober.',
+        },
+        plain: {
+          short: 'Im Oktober: 312,40 € an Rewe.',
+          long: 'Im Oktober: 312,40 € an Rewe, 9 Umsätze. Im September: 340,50 €. Größter Umsatz: 64,90 €, Rewe, 12. Oktober.',
+        },
+      },
+    },
+    nano: 'Gemini Nano',
+    nanoReady: 'Bereit',
+    nanoDownloading: 'Android lädt es gerade',
+    nanoDownloadable: 'Noch nicht geladen',
+    model: 'Modell für Girovo AI',
+    /** Its size: on a phone, and on the desktop. */
+    modelSize: (phone: boolean): string => (phone ? 'Etwa 2,6 GB' : 'Etwa 3 GB'),
+    load: 'Laden',
+    later: 'Kommt mit einer der nächsten Versionen.',
+    /** The desktop's model (src-tauri/src/gemma.rs): where it comes from, said before it loads. */
+    aiSize: 'Etwa 3,4 GB',
+    aiSource: 'Lädt einmal von Hugging Face und GitHub.',
+    aiLoading: (received: string, total: string) => `Lädt: ${received} von ${total}`,
+    aiReady: 'Bereit',
+    aiFailed: 'Das Laden hat nicht geklappt. Versuch es noch einmal.',
+    retry: 'Erneut laden',
+    /** A cancelled download goes on where it stopped. */
+    resume: 'Weiter laden',
+    cancel: 'Abbrechen',
+    remove: 'Löschen',
+  },
+
+  /** Einstellungen → Daten & Sicherung → Gespeicherte Daten, the desktop app (components/settings/ResetApp.tsx, src-tauri/src/reset.rs). */
   resetApp: {
     row: 'Girovo zurücksetzen',
     rowHint: 'Alles löschen, was Girovo auf diesem Rechner gespeichert hat',
@@ -235,46 +325,136 @@ export const de = {
     failed: 'Girovo konnte nicht zurückgesetzt werden.',
     left: 'Girovo konnte nicht alles löschen. Versuch es gleich noch einmal.',
   },
+
+  /**
+   * Sicherheit → Signatur, Windows only (components/settings/PublisherCert.tsx,
+   * src-tauri/src/publisher_cert.rs, docs/mt-media-code-signing.md): the
+   * MT-Media code-signing certificate in Windows' trust stores.
+   */
+  publisherCert: {
+    group: 'Signatur',
+    row: 'MT-Media-Zertifikat',
+    state: {
+      checking: 'Wird geprüft …',
+      notInstalled: 'Optional, damit Windows MT-Media als Herausgeber erkennt',
+      trusted: 'Installiert, Windows vertraut MT-Media',
+      invalid: 'Installiert, aber Windows vertraut ihm nicht',
+      expired: 'Zertifikat abgelaufen',
+      mismatch: 'Ein anderes MT-Media-Zertifikat ist installiert',
+    },
+    details: 'Details',
+    description: 'Girovo ist von MT-Media signiert. Mit diesem Zertifikat zeigt Windows MT-Media als Herausgeber.',
+    optional: 'Freiwillig. Girovo läuft auch ohne.',
+    publisher: 'Herausgeber',
+    kind: 'Art',
+    kindValue: 'Codesignatur',
+    algorithm: 'Verfahren',
+    validUntil: 'Gültig bis',
+    sha256: 'Fingerabdruck (SHA-256)',
+    thumbprint: 'Fingerabdruck (SHA-1)',
+    trustedLine: 'Windows vertraut MT-Media als Herausgeber',
+    notInstalledLine: 'Zertifikat nicht installiert',
+    install: 'Zertifikat installieren',
+    remove: 'Zertifikat entfernen',
+    installTitle: 'Zertifikat installieren?',
+    installPoints: [
+      'Windows vertraut dann jedem Programm, das mit diesem Zertifikat signiert ist, und zeigt MT-Media als Herausgeber.',
+      'MT-Media hat das Zertifikat selbst ausgestellt. Keine öffentliche Stelle hat es geprüft.',
+      'Es gilt für alle Benutzer dieses Rechners. Windows fragt nach Administratorrechten.',
+      'Virenscanner und SmartScreen können Girovo trotzdem melden.',
+    ],
+    installConfirm: 'Installieren',
+    removeTitle: 'Zertifikat entfernen?',
+    removeBody: 'Windows erkennt MT-Media danach nicht mehr als Herausgeber. Girovo läuft weiter wie bisher. Windows fragt nach Administratorrechten.',
+    removeConfirm: 'Entfernen',
+    installed: 'Zertifikat installiert. Windows vertraut MT-Media jetzt.',
+    removed: 'Zertifikat entfernt.',
+    canceled: 'Abgebrochen, nichts geändert.',
+    refused: 'Das Zertifikat passt nicht zu MT-Media. Nichts installiert.',
+    failed: 'Das hat nicht geklappt. Versuch es noch einmal.',
+  },
+
+  /** Girovo Next: "Mit Girovo AI kategorisieren" on the desktop (components/insights/ai/AiCategorize.tsx). */
+  aiCategorize: {
+    row: 'Mit Girovo AI kategorisieren',
+    rowHint: (n: number): string => (n === 0 ? 'Keine Ausgaben in Sonstiges' : n === 1 ? '1 Ausgabe in Sonstiges' : `${n} Ausgaben in Sonstiges`),
+    needsModel: 'Geht, sobald das Modell geladen ist',
+    isOff: 'Geht, wenn Girovo AI an ist',
+    title: 'Mit Girovo AI kategorisieren',
+    intro: 'Girovo AI schlägt Kategorien für deine Ausgaben in Sonstiges vor. Du entscheidest, was übernommen wird.',
+    reading: (done: number, total: number): string => `Liest Empfänger: ${done} von ${total}`,
+    stopped: (done: number, total: number): string => `Abgebrochen nach ${done} von ${total}.`,
+    nothingOpen: 'In Sonstiges liegen gerade keine Ausgaben.',
+    noIdeas: 'Girovo AI hat für diese Empfänger keinen Vorschlag.',
+    failed: 'Girovo AI antwortet gerade nicht. Versuch es später noch einmal.',
+    reviewHint: 'Gilt auch für künftige Umsätze dieser Empfänger.',
+    person: 'Sieht nach einer Privatperson aus',
+    pickFor: (name: string): string => `Kategorie für ${name}`,
+    apply: 'Übernehmen',
+    applied: (n: number): string => (n === 1 ? '1 Umsatz neu kategorisiert' : `${n} Umsätze neu kategorisiert`),
+  },
+
+  /** Einstellungen → Girovo AI, the desktop: cleaned names in the lists (components/insights/ai/AiNamesSetting.tsx). */
+  aiNames: {
+    title: 'Namen mit Girovo AI aufräumen',
+    hint: 'Zeigt Rewe statt REWE MARKT GMBH 4711',
+    needsModel: 'Geht, sobald das Modell geladen ist',
+    isOff: 'Geht, wenn Girovo AI an ist',
+    /** While the names are cleaned in the background. */
+    progress: (done: number, total: number) => `${done} von ${total} Namen aufgeräumt`,
+  },
 };
 
 export const en: typeof de = {
   pages: {
-    security: 'Sign-in & security',
+    ask: 'Girovo AI',
+    api: 'Girovo API',
+    security: 'Security & privacy',
     notifications: 'Notifications',
-    accounts: 'Accounts & transactions',
-    devices: 'Data & devices',
+    accounts: 'Transactions & categories',
+    devices: 'Data & backup',
     appearance: 'Language & appearance',
-    privacy: 'Privacy',
+    updates: 'Updates',
     about: `About ${APP_NAME}`,
   },
   pagesShort: {
+    ask: 'AI',
+    api: 'API',
     security: 'Security',
     notifications: 'Alerts',
-    accounts: 'Accounts',
+    accounts: 'Transactions',
     devices: 'Data',
     appearance: 'Appearance',
-    privacy: 'Privacy',
+    updates: 'Updates',
     about: 'About',
   },
   summary: {
     fingerprint: 'Fingerprint',
     windowsHello: 'Windows Hello',
     idle: 'automatic logout',
+    idleShort: 'logout',
     alertsOn: 'New transactions are reported',
     alertsOff: 'Off',
-    accounts: 'Categories, keeping transactions and balances',
+    accounts: 'Balances, transactions, categories',
     sync: 'Sync',
     backup: 'Backup',
     kept: 'saved data',
     logos: 'Company logos',
     usage: 'Usage data',
+    askOn: 'Answers in full sentences',
+    askOff: 'Off',
+    apiSoon: 'Coming soon',
   },
   groups: {
     signIn: 'Sign-in',
     thisDevice: 'This device',
-    balances: 'Balances',
-    bookings: 'Transactions',
+    leavesDevice: 'What leaves this device',
+    atLogin: 'Fetch at login',
+    keepHere: 'Keep on this device',
     categories: 'Categories',
+    sync: 'Sync',
+    backup: 'Backup',
+    stored: 'Stored data',
     updates: 'Updates',
     links: 'Contact & legal',
   },
@@ -285,6 +465,7 @@ export const en: typeof de = {
   opensMail: '(opens your e-mail app)',
   source: 'Source code on GitHub',
   privacyPolicy: 'Privacy policy',
+  privacyShort: 'Privacy',
   terms: 'Terms of use',
   imprint: 'Legal notice',
   open: 'Settings',
@@ -292,6 +473,12 @@ export const en: typeof de = {
   find: {
     idle: 'Automatic logout',
     device: 'Remember this device',
+  },
+  sideSearch: {
+    placeholder: 'Search settings',
+    clear: 'Clear search',
+    none: 'No setting found',
+    results: 'Settings found',
   },
   balances: {
     atLogin: 'Load balances when logging in',
@@ -400,6 +587,56 @@ export const en: typeof de = {
     hint: 'A Girovo setup or update file, an older version too',
   },
 
+  ask: {
+    title: 'Girovo AI',
+    use: 'Use Girovo AI',
+    private: 'Your questions and transactions never leave your device.',
+    needsModel: (phone) => (phone ? 'Works once Gemini Nano is ready.' : 'Works once the model below is downloaded.'),
+    group: 'Model',
+    features: 'Features',
+    style: {
+      group: 'Answers',
+      tone: 'Tone',
+      friendly: 'Friendly',
+      plain: 'Plain',
+      length: 'Length',
+      short: 'Short',
+      long: 'Detailed',
+      useName: 'Call me by my first name',
+      calls: (name) => `Girovo AI calls you ${name}`,
+      noName: 'Your bank gives no first name',
+      example: 'How it sounds',
+      sample: {
+        question: 'How much went to Rewe in October?',
+        friendly: {
+          short: 'In October, you spent €312.40 at Rewe.',
+          long: 'In October, you spent €312.40 at Rewe across 9 transactions. That is €28.10 less than in September. The largest single payment was €64.90 on 12 October.',
+        },
+        plain: {
+          short: 'In October: €312.40 at Rewe.',
+          long: 'In October: €312.40 at Rewe, 9 transactions. In September: €340.50. Largest transaction: €64.90, Rewe, 12 October.',
+        },
+      },
+    },
+    nano: 'Gemini Nano',
+    nanoReady: 'Ready',
+    nanoDownloading: 'Android is downloading it',
+    nanoDownloadable: 'Not downloaded yet',
+    model: 'Model for Girovo AI',
+    modelSize: (phone) => (phone ? 'About 2.6 GB' : 'About 3 GB'),
+    load: 'Download',
+    later: 'Coming in one of the next versions.',
+    aiSize: 'About 3.4 GB',
+    aiSource: 'Downloads once from Hugging Face and GitHub.',
+    aiLoading: (received, total) => `Downloading: ${received} of ${total}`,
+    aiReady: 'Ready',
+    aiFailed: 'The download didn\u2019t work. Try again.',
+    retry: 'Download again',
+    resume: 'Continue',
+    cancel: 'Cancel',
+    remove: 'Delete',
+  },
+
   resetApp: {
     row: 'Reset Girovo',
     rowHint: 'Delete everything Girovo has saved on this computer',
@@ -409,5 +646,74 @@ export const en: typeof de = {
     confirm: 'Reset',
     failed: 'Girovo couldn’t be reset.',
     left: 'Girovo couldn’t delete everything. Try again in a moment.',
+  },
+
+  publisherCert: {
+    group: 'Signature',
+    row: 'MT-Media certificate',
+    state: {
+      checking: 'Checking …',
+      notInstalled: 'Optional, so Windows recognises MT-Media as the publisher',
+      trusted: 'Installed, Windows trusts MT-Media',
+      invalid: 'Installed, but Windows doesn’t trust it',
+      expired: 'Certificate expired',
+      mismatch: 'A different MT-Media certificate is installed',
+    },
+    details: 'Details',
+    description: 'Girovo is signed by MT-Media. With this certificate, Windows shows MT-Media as the publisher.',
+    optional: 'Optional. Girovo works without it.',
+    publisher: 'Publisher',
+    kind: 'Type',
+    kindValue: 'Code signing',
+    algorithm: 'Algorithm',
+    validUntil: 'Valid until',
+    sha256: 'Fingerprint (SHA-256)',
+    thumbprint: 'Thumbprint (SHA-1)',
+    trustedLine: 'Windows trusts MT-Media as the publisher',
+    notInstalledLine: 'Certificate not installed',
+    install: 'Install certificate',
+    remove: 'Remove certificate',
+    installTitle: 'Install the certificate?',
+    installPoints: [
+      'Windows will then trust every program signed with this certificate and show MT-Media as its publisher.',
+      'MT-Media issued this certificate itself. No public authority has checked it.',
+      'It applies to every user of this computer. Windows will ask for administrator rights.',
+      'Antivirus programs and SmartScreen may still flag Girovo.',
+    ],
+    installConfirm: 'Install',
+    removeTitle: 'Remove the certificate?',
+    removeBody: 'Windows will no longer recognise MT-Media as the publisher. Girovo keeps working as before. Windows will ask for administrator rights.',
+    removeConfirm: 'Remove',
+    installed: 'Certificate installed. Windows now trusts MT-Media.',
+    removed: 'Certificate removed.',
+    canceled: 'Cancelled, nothing changed.',
+    refused: 'The certificate doesn’t match MT-Media. Nothing was installed.',
+    failed: 'That didn’t work. Try again.',
+  },
+
+  aiCategorize: {
+    row: 'Categorise with Girovo AI',
+    rowHint: (n) => (n === 0 ? 'No spending in Other' : n === 1 ? '1 payment in Other' : `${n} payments in Other`),
+    needsModel: 'Works once the model is downloaded',
+    isOff: 'Works when Girovo AI is on',
+    title: 'Categorise with Girovo AI',
+    intro: 'Girovo AI suggests categories for your spending in Other. You decide what to apply.',
+    reading: (done, total) => `Reading payees: ${done} of ${total}`,
+    stopped: (done, total) => `Stopped after ${done} of ${total}.`,
+    nothingOpen: 'There is no spending in Other right now.',
+    noIdeas: 'Girovo AI has no suggestion for these payees.',
+    failed: 'Girovo AI isn\u2019t answering right now. Try again later.',
+    reviewHint: 'Also applies to future transactions with these payees.',
+    person: 'Looks like a private person',
+    pickFor: (name) => `Category for ${name}`,
+    apply: 'Apply',
+    applied: (n) => (n === 1 ? '1 transaction recategorised' : `${n} transactions recategorised`),
+  },
+  aiNames: {
+    title: 'Tidy names with Girovo AI',
+    hint: 'Shows Rewe instead of REWE MARKT GMBH 4711',
+    needsModel: 'Works once the model is downloaded',
+    isOff: 'Works when Girovo AI is on',
+    progress: (done, total) => `${done} of ${total} names tidied`,
   },
 };

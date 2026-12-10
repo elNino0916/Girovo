@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import type { CategoryResult } from './categories.ts';
 import type { SerializedTransaction } from './fints-types.ts';
 import {
-  askText, asksWith, compareFromQuestion, computeAnswer, dirFromQuestion, kindFromQuestion, nanoGeneration, parseAskAnswer,
-  nameFromPayees, periodDays, periodFromQuestion, periodsFromQuestion, questionTopic, rankFromQuestion, readQuestion, searchAsFilter,
-  searchFromQuestion, wholeMonths,
+  askText, asksWith, categoryFromQuestion, compareFromQuestion, computeAnswer, dirFromQuestion, kindFromQuestion, nanoGeneration, parseAskAnswer,
+  nameFromPayees, perFromQuestion, periodDays, periodFromQuestion, periodsFromQuestion, questionTopic, rankFromQuestion, readQuestion, searchAsFilter,
+  searchFromQuestion, wholeMonths, LIST_ROWS, newest,
   type AskQuery,
 } from './nano-ask.ts';
 
@@ -382,4 +382,115 @@ test('the answer names the currency it sums, and how many matching bookings it s
   // Both sides of a comparison say theirs.
   const c = computeAnswer({ ...q, kind: 'compare', period: { kind: 'thisMonth' }, against: { kind: 'lastMonth' } }, [...BOOKINGS, usd('2026-09-03'), usd('2026-10-03')], CTX, LOADED, TODAY);
   assert.deepEqual([c.currency, c.compare?.a.otherCurrency, c.compare?.b.otherCurrency], ['EUR', 1, 1]);
+});
+
+test('a list: "zeig", "liste", "alle … an, von, bei" and "show me all" ask for the bookings themselves', () => {
+  assert.equal(kindFromQuestion('Zeig alle Zahlungen an Amazon'), 'list');
+  assert.equal(kindFromQuestion('Liste Netflix'), 'list');
+  assert.equal(kindFromQuestion('show me all payments to Amazon'), 'list');
+  assert.equal(kindFromQuestion('alle Umsätze bei Rewe'), 'list');
+  // A total, one booking, how often: not a list, whatever "zeig" says.
+  assert.equal(kindFromQuestion('Zeig mir, wie viel ich bei Rewe ausgegeben habe'), null);
+  assert.equal(kindFromQuestion('Zeig mir die größte Ausgabe'), 'largest');
+  assert.equal(kindFromQuestion('Zeig mir, wie oft ich bei Rewe war'), 'count');
+  assert.equal(kindFromQuestion('Rangliste der Händler'), null);
+  const lea = readQuestion('Zeig mir die Buchungen von Lea im Oktober', null, TODAY);
+  assert.deepEqual([lea?.kind, lea?.search, lea?.dir, lea?.period], ['list', 'Lea', 'all', { kind: 'month', month: '2026-10' }]);
+  const rewe = readQuestion('alle Umsätze bei Rewe', null, TODAY);
+  assert.deepEqual([rewe?.kind, rewe?.search, rewe?.dir], ['list', 'Rewe', 'out']);
+  const spent = readQuestion('Zeig mir alle Ausgaben im September', null, TODAY);
+  assert.deepEqual([spent?.kind, spent?.dir, spent?.search], ['list', 'out', null]);
+  const income = readQuestion('Zeig mir mein Gehalt', null, TODAY);
+  assert.deepEqual([income?.kind, income?.dir, income?.category], ['list', 'in', 'income']);
+});
+
+test('a list answer: the bookings counted, the newest LIST_ROWS of them first', () => {
+  const amazon = ask({ kind: 'list', dir: 'all', search: 'Amazon' });
+  assert.equal(amazon.count, 3);
+  assert.deepEqual(amazon.latest?.map((t) => t.entryDate), ['2026-09-15', '2026-09-02', '2026-08-03']);
+  // Every booking but the Umbuchung, five of six shown.
+  const all = ask({ kind: 'list', dir: 'all' });
+  assert.equal(all.count, 6);
+  assert.equal(LIST_ROWS, 5);
+  assert.deepEqual(all.latest?.map((t) => t.entryDate), ['2026-10-05', '2026-09-28', '2026-09-20', '2026-09-15', '2026-09-02']);
+  assert.equal(ask({ kind: 'sum' }).latest, undefined);
+  // Of one day, in the order they came.
+  const same = [tx('2026-09-01', -1, 'A'), tx('2026-09-02', -2, 'B'), tx('2026-09-02', -3, 'C')];
+  assert.deepEqual(newest(same, 2).map((t) => t.remoteName), ['B', 'C']);
+});
+
+test('a ranking holds every payee, not only the first few', () => {
+  const many = Array.from({ length: 12 }, (_, i) => tx(`2026-09-${String(i + 1).padStart(2, '0')}`, -(i + 1), `Laden ${i + 1}`));
+  const a = computeAnswer({ kind: 'rank', rank: { by: 'payee', metric: 'sum' }, dir: 'out', category: null, search: null, period: { kind: 'all' } }, many, CTX, LOADED, TODAY);
+  assert.equal(a.rank?.length, 12);
+  assert.deepEqual([a.rank?.[0].name, a.rank?.[11].name], ['Laden 12', 'Laden 1']);
+});
+
+test('"wo … essen" is eating out', () => {
+  assert.equal(categoryFromQuestion('Wo war ich im Oktober essen?'), 'dining');
+  assert.equal(categoryFromQuestion('wo hab ich gegessen'), 'dining');
+  assert.equal(categoryFromQuestion('Was hab ich für Essen ausgegeben'), null);
+});
+
+// ---- an average per year -------------------------------------------------------
+
+test('an average per year: "pro Jahr", "im Jahr", "jährlich", "a year"; "im Jahr 2025" and "dieses Jahr" stay periods', () => {
+  for (const q of [
+    'Was gebe ich pro Jahr bei Amazon aus?', 'Wie viel kostet mich das Auto im Jahr?', 'Was zahle ich jährlich für Strom?',
+    'How much do I spend on groceries per year?', 'How much do I pay at Amazon a year?', 'yearly spending on fuel',
+  ]) {
+    const r = readQuestion(q, null, TODAY);
+    assert.deepEqual([r?.kind, r?.per, r?.period], ['average', 'year', { kind: 'all' }], q);
+  }
+  assert.equal(perFromQuestion('Netflix im Schnitt'), null);
+  assert.equal(perFromQuestion('Netflix pro Monat'), 'month');
+  const y2025 = readQuestion('Was habe ich im Jahr 2025 bei Rewe ausgegeben?', null, TODAY);
+  assert.deepEqual([y2025?.kind, y2025?.per, y2025?.period], ['sum', undefined, { kind: 'year', year: 2025 }]);
+  const thisYear = readQuestion('Wie viel habe ich dieses Jahr bei Rewe ausgegeben?', null, TODAY);
+  assert.deepEqual([thisYear?.kind, thisYear?.per, thisYear?.period], ['sum', undefined, { kind: 'thisYear' }]);
+  const half = readQuestion('What did I spend on eating out in the last half a year?', null, TODAY);
+  assert.deepEqual([half?.kind, half?.period], ['sum', { kind: 'months', months: 6 }]);
+  // A monthly average stays as it was, without the field; "wie oft im Jahr" is a count.
+  assert.equal('per' in readQuestion('Was gebe ich pro Monat für Lebensmittel aus?', null, TODAY)!, false);
+  assert.equal(readQuestion('Wie oft war ich im Jahr bei Rewe?', null, TODAY)?.kind, 'count');
+});
+
+test('per year: the monthly average times 12, or the last 12 whole months as they were', () => {
+  // At REWE on the 5th of every month from March 2025 to November 2026: 100 €, 101 €, 102 € …
+  const monthly: SerializedTransaction[] = [];
+  for (let i = 0; i < 21; i++) {
+    const y = 2025 + Math.floor((2 + i) / 12);
+    const m = ((2 + i) % 12) + 1;
+    monthly.push(tx(`${y}-${String(m).padStart(2, '0')}-05`, -(100 + i), 'REWE Markt GmbH'));
+  }
+  const today = '2026-11-10';
+  const q = readQuestion('Was gebe ich pro Jahr für Lebensmittel aus?', null, today)!;
+  assert.deepEqual([q.kind, q.per, q.category], ['average', 'year', 'groceries']);
+  // Six whole months (May to October 2026, 114 € to 119 €): their average times 12.
+  const six = computeAnswer(q, monthly, CTX, { from: '2026-05-01', to: today }, today);
+  assert.deepEqual([six.months, six.monthCents], [6, 69900]);
+  assert.deepEqual(six.year, { cents: 139800, last12: false });
+  assert.deepEqual([six.filter.from, six.filter.to], ['2026-05-01', '2026-10-31']);
+  // Twenty whole months: the real sum of the last 12 (November 2025 to October 2026, 108 € to 119 €).
+  const twenty = computeAnswer(q, monthly, CTX, { from: '2025-03-01', to: today }, today);
+  assert.equal(twenty.months, 20);
+  assert.deepEqual(twenty.year, { cents: 136200, last12: true });
+  assert.deepEqual([twenty.filter.from, twenty.filter.to], ['2025-11-01', '2026-10-31']);
+  // No whole month: no year's figure, the sum of what is there.
+  const none = computeAnswer(q, monthly, CTX, { from: '2026-10-15', to: today }, today);
+  assert.deepEqual([none.months, none.year, none.cents], [0, undefined, 12000]);
+  // Per month, nothing changes: no year's figure.
+  assert.equal(computeAnswer({ ...q, per: undefined }, monthly, CTX, { from: '2025-03-01', to: today }, today).year, undefined);
+});
+
+test('"Give me" and "Send me" ask the app; someone sending me money comes in', () => {
+  assert.notEqual(dirFromQuestion('Give me my spending at Amazon last month'), 'in');
+  assert.notEqual(dirFromQuestion('Send me my Rewe total'), 'in');
+  assert.notEqual(dirFromQuestion('Transfer me the list of my Amazon payments'), 'in');
+  assert.equal(dirFromQuestion('How much did Lea send me?'), 'in');
+  assert.equal(dirFromQuestion('Did Lea pay me back?'), 'in');
+  assert.equal(dirFromQuestion('Who sent me money in October?'), 'in');
+  assert.equal(dirFromQuestion('Who paid me last month?'), 'in');
+  assert.equal(dirFromQuestion('How much does my employer pay me?'), 'in');
+  assert.equal(dirFromQuestion('Was hat mir Lea geschickt?'), 'in');
 });

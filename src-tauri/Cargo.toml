@@ -1,6 +1,6 @@
 [package]
 name = "girovo"
-version = "6.3.1"
+version = "7.0.0"
 description = "Girovo: German online banking over FinTS, on your own machine"
 authors = ["elNino0916"]
 license-file = "../LICENSE"
@@ -21,7 +21,7 @@ tauri-runtime-wry = { version = "=3.0.0-alpha.5" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 base64 = "0.22"
-tokio = { version = "1", features = ["sync", "time", "rt", "macros"] }
+tokio = { version = "1", features = ["sync", "time", "rt", "macros", "net", "io-util"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "charset"] }
 sha2 = "0.10"
 # rustls' own crypto, already built in: AES-GCM for Electron's sealed shell
@@ -50,15 +50,29 @@ regex = "1.13"
 uuid = { version = "1.29", features = ["v4"] }
 if-addrs = "0.15"
 gethostname = "1.1"
+# Girovo Next's local model (src/gemma.rs): llama.cpp's runtime comes as a
+# .zip on Windows and a .tar.gz on Linux. Reading only, deflate through the
+# flate2 already here; no xattrs.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+tar = { version = "0.4", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_Security_Authorization",
   "Win32_Security_Cryptography",
+  "Win32_Security_Cryptography_Catalog",
+  "Win32_Security_Cryptography_Sip",
+  "Win32_Security_WinTrust",
+  "Win32_Storage_FileSystem",
   "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_JobObjects",
   "Win32_System_LibraryLoader",
   "Win32_System_Memory",
+  "Win32_System_Pipes",
+  "Win32_System_ProcessStatus",
   "Win32_System_Registry",
   "Win32_System_Threading",
   "Win32_UI_Input_KeyboardAndMouse",
@@ -91,6 +105,9 @@ zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-cr
 # built for the store above, with these very features.
 secret-service = { version = "5", features = ["rt-async-io-crypto-rust"] }
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+# The local model's server ends with Girovo, even after a crash (src/gemma.rs:
+# PR_SET_PDEATHSIG). Already in the tree through the crates above.
+libc = "0.2"
 
 # The PDF export through WebView2's own DevTools protocol (pdf.rs) — the very
 # version tauri-runtime-wry is built on — and the Windows version telemetry

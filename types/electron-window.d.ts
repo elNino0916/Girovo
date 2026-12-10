@@ -1,5 +1,92 @@
 export {};
 
+import type { ApiCall, ApiClient, ApiClosed, ApiReplyPayload } from '../lib/api/types';
+
+/** What the Girovo API's shell side says of itself (src-tauri/src/api/, docs/girovo-api.md). */
+export type GirovoApiStatus = {
+  /** The pipe (Windows) or socket (Linux) is there and listening. */
+  running: boolean;
+  /** Its address: \\.\pipe\girovo-api-<SID> or $XDG_RUNTIME_DIR/girovo-api.sock; null while off. */
+  address: string | null;
+};
+
+/** `api:waiting`: the apps whose calls wait for the login, in the order they asked (empty: none). */
+export type ApiWaiting = { clients: ApiClient[] };
+
+/** window.electronGirovoApi (src-tauri/src/bridge.js). */
+export type GirovoApiBridge = {
+  /**
+   * The user's switch "Girovo API zulassen": opens (true) or removes (false)
+   * the pipe or socket, and the shell remembers it, so from the next start on
+   * it listens before any login (status's `on`).
+   */
+  setEnabled: (on: boolean) => Promise<GirovoApiStatus>;
+  /** `on`: the user's switch as the shell keeps it (absent in shells from before 2026-11-14). */
+  status: () => Promise<GirovoApiStatus & { connections: number; on?: boolean }>;
+  /**
+   * Whether the page can answer calls (logged in, the vault open). Until it
+   * says true the shell holds calls, brings Girovo forward and says who waits
+   * (onWaiting); then they come through onCall, else `locked` after 120 s.
+   */
+  ready?: (ready: boolean) => Promise<void>;
+  /** Who waits for the login now. */
+  waiting?: () => Promise<ApiClient[]>;
+  /** Hears each change of who waits (`api:waiting`); returns its unsubscribe. */
+  onWaiting?: (callback: (waiting: ApiWaiting) => void) => () => void;
+  /** The executable's icon as a data URL, or null where it has none. */
+  icon: (exe: string) => Promise<string | null>;
+  /** Hears each call (`api:call`); returns its unsubscribe. */
+  onCall: (callback: (call: ApiCall) => void) => () => void;
+  /** Hears each hang-up (`api:closed`); returns its unsubscribe. */
+  onClosed: (callback: (closed: ApiClosed) => void) => () => void;
+  /**
+   * Answers one call: `{ result }` or `{ error: { code, message, data? } }`.
+   * False when nobody waits for it any more (the app hung up, or the shell's
+   * 150 s passed).
+   */
+  reply: (id: ApiCall['id'], payload: ApiReplyPayload) => Promise<boolean>;
+  /**
+   * Phase 2: a JSON-RPC notification to one connection (no id, no answer).
+   * `params` must be an object or an array; false when the connection is gone,
+   * the notification is refused, or it is over 1 MiB. Absent in shells from
+   * before phase 2.
+   */
+  notify?: (connection: ApiCall['connection'], method: string, params: object) => Promise<boolean>;
+  /**
+   * Phase 2: shows and raises Girovo's window (a consent dialog, a transfer
+   * request, the bank's Freigabe). True only when it really is in front; on
+   * false the shell has already flashed the taskbar button. Absent in shells
+   * from before phase 2.
+   */
+  focus?: () => Promise<boolean>;
+  /**
+   * Phase 3: the full path of Girovo MCP (girovo-mcp beside the app, or its
+   * copy in the data folder for an AppImage), for an assistant's
+   * configuration; null where there is none. Absent in shells from before phase 3.
+   */
+  mcpPath?: () => Promise<string | null>;
+};
+
+/** What src-tauri/src/publisher_cert.rs reads from the machine's trust stores. */
+export type PublisherCertStatus = {
+  available: boolean;
+  state: 'notInstalled' | 'trusted' | 'invalid' | 'expired' | 'mismatch';
+  publisher: string;
+  subject: string;
+  thumbprint: string;
+  sha256: string;
+  /** "2028-11-14" (UTC). */
+  validUntil: string;
+  inRoot: boolean;
+  inTrustedPublisher: boolean;
+};
+
+export type PublisherCertAnswer = {
+  result: 'done' | 'canceled' | 'refused' | 'failed' | 'unavailable';
+  status: PublisherCertStatus;
+  code?: number;
+};
+
 declare global {
   /** The desktop app's updater as src-tauri/src/updater reports it. */
   type ElectronUpdatePhase = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'installing';
@@ -96,7 +183,93 @@ declare global {
     } | null;
   }
 
+  /**
+   * Girovo Next's local model on the desktop (src-tauri/src/gemma.rs), as
+   * electronGemma.getState and onState report it.
+   */
+  interface GirovoGemmaState {
+    /**
+     * absent: not downloaded (or only partly: a cancelled download goes on from
+     * where it stopped) · downloading · ready: runtime and model on the disk ·
+     * error: the last download failed, `error` says why; download() tries again.
+     */
+    state: 'absent' | 'downloading' | 'ready' | 'error';
+    /** While downloading: llama.cpp's runtime first (about 36 MB), then the model (about 3.4 GB). */
+    phase?: 'runtime' | 'model';
+    /**
+     * Bytes of the file being downloaded now (the phase's, not both together):
+     * what is on the disk, and all of it. The model's total is an estimate
+     * (3.35 GB) until the server says its exact size.
+     */
+    received: number;
+    total: number;
+    /** state 'error' (the download failed) or `unavailable`: one short line in the app's language, ready to show. */
+    error?: string;
+    /**
+     * Bytes of a download that stopped on its way (cancelled or failed) and
+     * goes on from there with the next download(); 0 when there is none and
+     * while downloading. Above 0, offer "Löschen" (remove()).
+     */
+    partial: number;
+    /**
+     * The model could start neither on the GPU nor on the CPU in this run:
+     * prompt() answers null at once until the app starts again or remove().
+     * state stays 'ready'; `error` says why.
+     */
+    unavailable: boolean;
+    /**
+     * Whether the model runs on the GPU; null until a start has told. False
+     * also once the GPU failed, hung or answered too slowly (busy): the CPU
+     * then for the rest of this run; the next app start tries the GPU again.
+     */
+    gpu: boolean | null;
+    /** The server is up: the next answer comes without the start's wait. It stops after 5 minutes without a prompt. */
+    warm: boolean;
+    /** The server is starting for a prompt: the first start on a GPU takes about half a minute. */
+    starting: boolean;
+    /** This system has a runtime to download (Windows and Linux, x64 and arm64); false: hide the feature. */
+    supported: boolean;
+  }
+
+  /** window.electronGemma (src-tauri/src/bridge.js). */
+  interface GirovoGemmaBridge {
+    getState: () => Promise<GirovoGemmaState>;
+    /** Starts the download (runtime, then model) unless ready or under way; answers at once, progress comes through onState. */
+    download: () => Promise<GirovoGemmaState>;
+    /** Stops the download; what arrived stays for the next download(). The state turns 'absent' shortly after, through onState. */
+    cancel: () => Promise<GirovoGemmaState>;
+    /**
+     * Stops the server and the download and deletes the runtime, the model and
+     * any partial file. Works in every state (absent and error too); a
+     * download() asked for while it runs is ignored.
+     */
+    remove: () => Promise<GirovoGemmaState>;
+    /**
+     * One question, one answer: the model's text, trimmed, or null when not
+     * ready, unavailable, on any failure, or for an empty answer. Prompts run
+     * one at a time; the first one starts the server (up to 90 s, twice that
+     * when the GPU fails and the CPU takes over), then each answer has 30 s;
+     * a server that takes longer is ended and started afresh for the next
+     * prompt (on the CPU if it was on the GPU). `json`: asks
+     * the server for a JSON object (response_format). Temperature 0, thinking off.
+     */
+    prompt: (system: string, user: string, maxTokens: number, json?: boolean) => Promise<string | null>;
+    /** Hears every change, download progress included (at most four a second); returns its unsubscribe. */
+    onState: (callback: (state: GirovoGemmaState) => void) => () => void;
+  }
+
   interface Window {
+    /**
+     * Girovo Next's Girovo API on the desktop (src-tauri/src/api/, docs/girovo-api.md):
+     * the pipe or socket other apps ask through. Undefined outside the desktop
+     * shell (the browser, Android, the design preview without ?api=…).
+     */
+    electronGirovoApi?: GirovoApiBridge;
+    /**
+     * Girovo Next's "Fragen" with Gemma 4 E2B on this computer (src-tauri/src/gemma.rs).
+     * Undefined outside the desktop shell (and in shells from before it).
+     */
+    electronGemma?: GirovoGemmaBridge;
     /**
      * Exposed by src-tauri/src/bridge.js (the Electron preload's names); undefined outside the desktop shell.
      * Every call answers with the updater's state (null if the main process
@@ -257,6 +430,13 @@ declare global {
       /** `exclude`: the login's keys already set up. Two touches. */
       register: (salt: string, exclude: string[]) => Promise<{ result: 'registered' | 'canceled' | 'exists' | 'unsupported' | 'unavailable' | 'busy' | 'failed'; credential?: string; key?: string; code?: string }>;
       open: (salt: string, credentials: string[]) => Promise<{ result: 'opened' | 'canceled' | 'wrong' | 'unsupported' | 'unavailable' | 'busy' | 'failed'; credential?: string; key?: string; code?: string }>;
+    };
+    /** MT-Media as the publisher (src-tauri/src/publisher_cert.rs), Windows only. */
+    electronPublisherCert?: {
+      status: () => Promise<PublisherCertStatus>;
+      /** Starts girovo-cert.exe elevated (UAC asks); 'done' only once Windows shows the change. */
+      install: () => Promise<PublisherCertAnswer>;
+      remove: () => Promise<PublisherCertAnswer>;
     };
     electronHello?: {
       available: () => Promise<boolean>;

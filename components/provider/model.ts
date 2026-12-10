@@ -7,11 +7,18 @@
 import {
   type DateRange, EMPTY_VAULT, type InboxMessage, type StatementInfo, type TransferTemplate, type VaultData,
 } from '@/lib/app-types';
+import { sanitizeFolded, sanitizeOwnGroups } from '@/lib/account-groups';
 import { isGrouping, sanitizeAccountOrder } from '@/lib/account-overview';
+import { sanitizeAskConversations } from '@/lib/ask-saved';
+import { isAskLength, isAskTone } from '@/lib/ask-style-fields';
 import { isAvatarChoice, isAvatarImage, OWN_PICTURE } from '@/lib/avatars';
 import { sanitizeBudgets } from '@/lib/budgets';
+import type { CancelLetter } from '@/lib/cancel-letter';
 import { sanitizeContractNames, sanitizeNoticed, sanitizeReminders } from '@/lib/contract-watch';
 import { sanitizeManual, sanitizeManualDays } from '@/lib/manual-contracts';
+import { sanitizeAiNames } from '@/lib/ai-names-store';
+import { sanitizeClosedNotes } from '@/lib/ask-notes-line';
+import { sanitizeApiGrants, sanitizeApiLog } from '@/lib/api/grants';
 import type { CategoryId } from '@/lib/categories';
 import { post } from '@/lib/client-api';
 import type { KeptDoc } from '@/lib/docs';
@@ -27,6 +34,7 @@ import { type LinkedBankRef, sanitizeLinkedBanks } from '@/lib/linked-banks';
 import { sanitizeNotes } from '@/lib/notes';
 import type { OrderSchedule } from '@/lib/order-schedule';
 import { sanitizeGoals } from '@/lib/savings-goal';
+import { sanitizeSplitRequests } from '@/lib/split-requests';
 import { sanitizeSentOrders, type SentOrder } from '@/lib/sent-orders';
 import { categoryValidator, nameKey, sanitizeCustomCategories, sanitizeSplits } from '@/lib/splits';
 import type { TaxYear } from '@/lib/tax-year';
@@ -169,6 +177,13 @@ export type PrintJob =
       holder: string;
       /** The accounts in scope, as the sheet lists them. */
       accounts: { accountNumber: string; iban: string; label: string; bank: string }[];
+    }
+  | {
+      /** A Kündigungsschreiben (lib/cancel-letter.ts): the user's own letter, no letterhead, no seal. */
+      kind: 'letter';
+      letter: CancelLetter;
+      /** The save dialog's file name ("Kuendigung_Netflix.pdf"). */
+      file: string;
     };
 
 /** When an account's Vorgemerkt list was fetched, and how it stands against the statement. */
@@ -680,12 +695,19 @@ export function normalizeVault(raw: VaultData | null | undefined): VaultData {
   // Kept, or the next save would forget the linked banks.
   const linkedBanks = sanitizeLinkedBanks(raw.linkedBanks);
   const goals = sanitizeGoals(raw.goals);
+  // Kept too, or a login (and every sync round) would forget Aufteilen's requests.
+  const splitRequests = sanitizeSplitRequests(raw.splitRequests);
   const accountOrder = sanitizeAccountOrder(raw.accountOrder);
   const accountsHidden = sanitizeAccountOrder(raw.accountsHidden);
+  // Kept too, or the next save would forget the own groups (Girovo Next, lib/account-groups.ts).
+  const accountGroups = sanitizeOwnGroups(raw.accountGroups);
+  const accountGroupsFolded = sanitizeFolded(raw.accountGroupsFolded, accountGroups);
   // As the vault does (lib/vault.ts sanitizeVault): switched off, none are kept.
   const keepBalances = raw.keepBalances !== false;
   const keptBalances = keepBalances ? sanitizeKeptBalances(raw.keptBalances) : {};
   const netWorth = keepBalances ? sanitizeNetWorth(raw.netWorth) : [];
+  // Kept too, or a login would forget Girovo AI's conversations and the next save delete them.
+  const askConversations = sanitizeAskConversations(raw.askConversations, known);
   return {
     version: 1,
     templates: Array.isArray(raw.templates)
@@ -720,15 +742,36 @@ export function normalizeVault(raw: VaultData | null | undefined): VaultData {
     ...(raw.keepBookings === true ? { keepBookings: true as const } : {}),
     // Kept too, or the next save would drop the Sparziele.
     ...(goals.length ? { goals } : {}),
+    ...(splitRequests.length ? { splitRequests } : {}),
     // Kept too, or the next save would forget Konten anordnen, the last
     // balances and the Gesamtsaldo's days, and read "Letzte Salden behalten"
     // as on again after it was switched off.
     ...(accountOrder.length ? { accountOrder } : {}),
     ...(isGrouping(raw.accountGrouping) ? { accountGrouping: raw.accountGrouping } : {}),
+    ...(accountGroups ? { accountGroups } : {}),
+    ...(raw.accountGroupsOn === true ? { accountGroupsOn: true as const } : {}),
+    ...(accountGroupsFolded.length ? { accountGroupsFolded } : {}),
     ...(accountsHidden.length ? { accountsHidden } : {}),
     ...(Object.keys(keptBalances).length ? { keptBalances } : {}),
     ...(netWorth.length ? { netWorth } : {}),
     ...(keepBalances ? {} : { keepBalances: false as const }),
+    // Girovo Next: asking switched off, and its sheet seen once.
+    ...(raw.askOff === true ? { askOff: true as const } : {}),
+    ...(raw.askIntroSeen === true ? { askIntroSeen: true as const } : {}),
+    // Girovo AI's answer style (lib/ask-style.ts): each only while it is not the default.
+    ...(isAskTone(raw.askTone) && raw.askTone !== 'friendly' ? { askTone: raw.askTone } : {}),
+    ...(isAskLength(raw.askLength) && raw.askLength !== 'short' ? { askLength: raw.askLength } : {}),
+    ...(raw.askNameOff === true ? { askNameOff: true as const } : {}),
+    ...(askConversations.length ? { askConversations } : {}),
+    // Kept too, or a login would switch Girovo AI's names off and forget them.
+    ...(raw.aiNamesOn === true ? { aiNamesOn: true as const } : {}),
+    ...(sanitizeAiNames(raw.aiNames) ? { aiNames: sanitizeAiNames(raw.aiNames)! } : {}),
+    // Kept too, or a login would bring back the notes closed on the Übersicht's line.
+    ...(sanitizeClosedNotes(raw.aiNotesClosed) ? { aiNotesClosed: sanitizeClosedNotes(raw.aiNotesClosed)! } : {}),
+    // Kept too, or a login would switch the Girovo API off and forget the apps allowed and their Verlauf.
+    ...(raw.apiOn === true ? { apiOn: true as const } : {}),
+    ...(sanitizeApiGrants(raw.apiGrants).length ? { apiGrants: sanitizeApiGrants(raw.apiGrants) } : {}),
+    ...(sanitizeApiLog(raw.apiLog).length ? { apiLog: sanitizeApiLog(raw.apiLog) } : {}),
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : EMPTY_VAULT.updatedAt,
   };
 }

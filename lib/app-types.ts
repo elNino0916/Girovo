@@ -5,10 +5,13 @@
 // the encrypted personal-data vault, the inbox. One place, so a view and the
 // provider can never disagree about a shape.
 
+import type { OwnGroup } from './account-groups';
 import type { AccountGrouping } from './account-overview';
+import type { AskLength, AskTone } from './ask-style-fields';
 import type { CategoryId, CustomCategory } from './categories';
 import type { KeptBalance, NetWorthDay } from './kept-balances';
 import type { SavingsGoal } from './savings-goal';
+import type { SplitRequest } from './split-requests';
 import type { SerializedTransaction, StatementBlock } from './fints-types';
 import type { SavedPart } from './history';
 import type { OrderSchedule } from './order-schedule';
@@ -19,6 +22,9 @@ import type { LinkedBankRef } from './linked-banks';
 import type { SplitPart } from './splits';
 import type { ContractReminder } from './contract-watch';
 import type { ManualContract, ManualDay } from './manual-contracts';
+import type { AiNamesCache } from './ai-names-store';
+import type { SavedConversation } from './ask-saved';
+import type { ApiGrant, ApiLogEntry } from './api/types';
 
 export type { CategoryId };
 
@@ -28,7 +34,8 @@ export type DashboardTab = 'overview' | 'analysis' | 'contracts' | 'settings';
 /** A setting the search can bring the user to on the Einstellungen page (components/settings). */
 export type SettingsTarget =
   | 'language' | 'theme' | 'black' | 'idle' | 'categories' | 'logos' | 'usage' | 'device' | 'data' | 'keep' | 'backup' | 'updates'
-  | 'channel' | 'early' | 'fromFile' | 'loginBalances' | 'loginBookings' | 'keepBalances' | 'alerts' | 'lastBooking';
+  | 'channel' | 'early' | 'fromFile' | 'loginBalances' | 'loginBookings' | 'keepBalances' | 'alerts' | 'ask' | 'publisher'
+  | 'askTone' | 'askLength' | 'askName' | 'lastBooking';
 
 /** A date range as `<input type="date">` speaks it: local yyyy-mm-dd. */
 export type DateRange = { from: string; to: string };
@@ -142,6 +149,14 @@ export type TransferPrefill = {
    * (components/android/useLaunches.ts).
    */
   girocode?: { file?: File; scan?: boolean; docScan?: boolean };
+  /** yyyy-mm-dd: opens as a terminierte Überweisung on that day, where the account offers it. */
+  executeOn?: string;
+  /**
+   * Girovo API (transfers.request): an app asked for this transfer. The sheet
+   * says from whom (the shell's name and publisher, never the app's claim)
+   * and reports how it ended (components/api/transfer-requests.ts).
+   */
+  request?: { id: string; app: string; publisher: string | null };
 };
 
 /** Seeds the "Geld anfordern" GiroCode sheet. */
@@ -236,6 +251,8 @@ export type VaultData = {
   keepBookings?: true;
   /** Sparziele: one per savings account (lib/savings-goal.ts). Absent while there are none. */
   goals?: SavingsGoal[];
+  /** Aufteilen's requests: who was asked for how much, from which booking, and whether it came (lib/split-requests.ts). Absent while there are none. */
+  splitRequests?: SplitRequest[];
   /**
    * "Konten anordnen" (lib/account-overview.ts): the accounts in the user's
    * order, by accountNumber, and how the overview groups them. Absent while
@@ -243,6 +260,31 @@ export type VaultData = {
    */
   accountOrder?: string[];
   accountGrouping?: AccountGrouping;
+  /**
+   * Girovo Next on the desktop: the user's own account groups, "Eigene"
+   * (lib/account-groups.ts), in their order, each with its account keys.
+   * Absent until "Eigene" is chosen the first time; kept while another
+   * grouping is chosen, so the groups are there again. Synced.
+   */
+  accountGroups?: OwnGroup[];
+  /**
+   * "Eigene" is chosen. A field of its own rather than a fourth value of
+   * accountGrouping, on purpose: 6.x devices sync this vault too, and their
+   * sanitizer knows only 'type', 'bank' and 'none'. Given a value it does not
+   * know there, a 6.x device drops accountGrouping, and its Girovo API
+   * promises one of the three. A field it does not know at all another 6.x
+   * device never reads into its vault, so never stamps and never sends back
+   * as deleted (lib/sync.ts stamps only what the kept vault holds; its state
+   * file passes the entry on as it came), while accountGrouping keeps the
+   * last of the three the user chose, which the phone and 6.x go on showing
+   * (Nach Art unless the user picked another there). Not covered, as for
+   * every field newer than 6.x (askTone, say): a 6.x build installed over
+   * this one on the same data folder, whose first round finds this
+   * version's stamps for fields it drops. Synced.
+   */
+  accountGroupsOn?: true;
+  /** The folded groups by id, "rest" for Weitere Konten. Synced, like the groups. */
+  accountGroupsFolded?: string[];
   /**
    * Konten als Ebenen (the desktop's sidebar): the accounts unticked there,
    * by accountNumber — their Umsätze and balance stay out of the Übersicht.
@@ -258,6 +300,40 @@ export type VaultData = {
   keptBalances?: Record<string, KeptBalance>;
   netWorth?: NetWorthDay[];
   keepBalances?: false;
+  /** Girovo Next: "Frag deine Umsätze" switched off in Einstellungen (answers, the month recap and the asking bars go). */
+  askOff?: true;
+  /** Girovo Next: the sheet that explains asking was seen once. */
+  askIntroSeen?: true;
+  /** Girovo AI's tone (lib/ask-style.ts); left out while it is the default, friendly. Synced. */
+  askTone?: AskTone;
+  /** Girovo AI's length; left out while it is the default, short. Synced. */
+  askLength?: AskLength;
+  /** Girovo AI does not call the user by the first name the bank gives. Synced. */
+  askNameOff?: true;
+  /**
+   * Girovo AI's finished conversations (lib/ask-saved.ts): the questions, how
+   * each was read and Gemma's sentences, never a booking or its figures. The
+   * newest within the caps; kept while Girovo AI is switched off. This
+   * device's own, never synced. Absent while there are none.
+   */
+  askConversations?: SavedConversation[];
+  /** Girovo Next on the desktop: "Namen mit Girovo AI aufräumen" switched on. This device's own, never synced. */
+  aiNamesOn?: true;
+  /** Girovo AI's cleaned counterparty names (lib/ai-names-store.ts), kept while switched off. This device's own, never synced. */
+  aiNames?: AiNamesCache;
+  /** Girovo AI's notes closed on the desktop Übersicht's line, by key (lib/ask-notes-line.ts). This device's own, never synced. */
+  aiNotesClosed?: string[];
+  /**
+   * Girovo Next builds before 2026-11-14: "Girovo API zulassen" switched on.
+   * The shell keeps the switch now (components/api/bridge.ts); a vault that
+   * still says so turns the shell's on at the login, and the flag goes
+   * (lib/api/host-state.ts vaultSwitchMove). This device's own, never synced.
+   */
+  apiOn?: true;
+  /** The apps allowed to use the Girovo API, each with its permissions (lib/api/grants.ts). This device's own, never synced. */
+  apiGrants?: ApiGrant[];
+  /** The Girovo API's Verlauf: the last calls of each app (lib/api/grants.ts capLog). This device's own, never synced. */
+  apiLog?: ApiLogEntry[];
   /** ISO */
   updatedAt: string;
 };

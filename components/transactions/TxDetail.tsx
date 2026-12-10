@@ -7,7 +7,7 @@ import {
   allCategories, categoryLabel, counterpartyKey, counterpartyRuleKey, isCategoryId, ruleKeyFor, txBic, txKey, type CategoryId, type CategorySource,
 } from '@/lib/categories';
 import type { SerializedAccount, SerializedTransaction } from '@/lib/fints-types';
-import { dayKey, displayName, fmtDate, fmtDayHeader, fmtIban, ibanCountry } from '@/lib/format';
+import { dayKey, displayName, fmtDate, fmtDayHeader, fmtIban, ibanCountry, parseAmount } from '@/lib/format';
 import { intlLocale, msgs, type Messages } from '@/lib/i18n';
 import { useT } from '@/lib/i18n/react';
 import { AMOUNT_MASK } from '@/lib/mask';
@@ -35,6 +35,8 @@ import {
 } from './model';
 import { seriesIdentity } from '@/lib/recurring';
 import { AddContractDialog, useInContract } from '../insights/AddContract';
+import { useCanAsk } from '../insights/ask-gate';
+import { AskAboutBooking } from './AskAboutBooking';
 
 /** SEPA purpose tags whose value is an amount: Ursprungsbetrag, Zinskompensationsbetrag. */
 const AMOUNT_TAGS = new Set(['OAMT', 'COAM']);
@@ -70,7 +72,7 @@ export function TxDetail({
 }) {
   const {
     activeAccount: active, categoryOf, openTransfer, showTransactions, printTransaction, noteOf, receiptKeys,
-    plus, openPlus, openShareQueue, openShareAll,
+    plus, openPlus, openShareQueue, openShareAll, vault, recordSplitRequests,
   } = useFints();
   const activeAccount = account ?? active;
   const [splitting, setSplitting] = useState(false);
@@ -108,6 +110,12 @@ export function TxDetail({
     : cat.parts?.length ? <PieIcon size={26} />
       : cat.id !== 'other' && cat.id !== 'otherIn' ? <CategoryIcon id={cat.id} size={26} /> : undefined;
   const query = counterpartyQuery(tx);
+  // Girovo Next: questions about the counterparty, at the foot of the details;
+  // a Vormerkposten too (its payee is the same), never a booking without one.
+  const canAsk = useCanAsk();
+  const askBar = canAsk && query && text.name
+    ? <AskAboutBooking tx={tx} name={text.name} credit={credit} onClose={onClose} />
+    : undefined;
   const iban = String(tx.remoteIban ?? '').replace(/\s+/g, '');
   const bic = txBic(tx);
   // Where the terminal stood beats the IBAN's country: behind a card
@@ -143,9 +151,11 @@ export function TxDetail({
       cents={Math.round(tx.amount * 100)}
       glyph={<CategoryIcon id={cat.id} size={22} />}
       defaultPurpose={tr.transactions.billSplit.purposeFor(text.name, when ? fmtDayShort(dayKey(when)) : '')}
+      asked={(vault?.splitRequests ?? []).filter((r) => r.tx === txKey(tx))}
       onClose={() => setSplitting(false)}
       onRequest={(list, own) => {
         setSplitting(false);
+        recordSplitRequests(tx, list.map((p) => ({ name: p.forName ?? '', cents: Math.round((parseAmount(p.amount ?? '') ?? 0) * 100) })));
         onClose();
         setTimeout(() => (IS_ANDROID
           ? openShareQueue(list)
@@ -257,7 +267,15 @@ export function TxDetail({
   );
 
   return (
-    <Drawer open onClose={onClose} title={pending ? words.pendingTitle : words.title} bodyClassName="px-4 pt-4 pb-8 sm:px-6">
+    <Drawer
+      open
+      onClose={onClose}
+      title={pending ? words.pendingTitle : words.title}
+      bodyClassName="px-4 pt-4 pb-8 sm:px-6"
+      footer={askBar}
+      // The asking bar is its own surface: no hairline, no padding around it.
+      footerClassName={askBar ? '' : undefined}
+    >
       <div className="flex items-center gap-4">
         <CounterpartyAvatar tx={tx} name={text.name} credit={credit} pending={pending} size="lg" glyph={detailGlyph} />
         <div className="min-w-0">

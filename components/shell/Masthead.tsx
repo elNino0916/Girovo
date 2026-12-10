@@ -8,7 +8,7 @@
 // The app's own mark sits at the head of the navigation rail (BottomBar).
 //
 // The Übersicht has no title in it: its head is Material's search bar —
-// "Umsätze suchen oder fragen", the Gemini spark where Nano can answer, Strg K
+// "Umsätze suchen oder fragen", Girovo's AI mark where Nano can answer, Strg K
 // where there is a keyboard, the holder's avatar at its end — and a press
 // opens the search (components/CommandPalette.tsx). The phone's first
 // (owner, 2026-10-23), every width's since the desktop followed it ("Suche
@@ -27,18 +27,17 @@
 // bar stops dragging the window.
 
 import { useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { hasOverview } from '@/lib/account-overview';
 import { useT } from '@/lib/i18n/react';
 import { IS_ANDROID } from '@/lib/platform';
-import { askAllowed } from '@/lib/plus';
 import { useFints } from '../FintsProvider';
 import { ThemeMenu } from '../ThemeToggle';
-import { useAskable } from '../insights/Ask';
+import { useCanAsk } from '../insights/ask-gate';
 import { useContractNotices } from '../insights/contract-notices';
 import { useSettingsPages } from '../settings/Settings';
 import { unseenUpdate, useUpdates } from '../updates/store';
-import { BackIcon, BellIcon, GeminiSparkIcon, SearchIcon } from '../icons';
+import { BackIcon, BellIcon, AiMarkIcon, SearchIcon } from '../icons';
 import { Dot, IconButton, cx } from '../ui';
 import { MASTHEAD_EDGES, SEARCH_EDGES, SPLIT_SEARCH_EDGES } from './edges';
 import { useSplitOverview } from './useWide';
@@ -52,7 +51,7 @@ const NO_DRAG = { WebkitAppRegion: 'no-drag' } as CSSProperties;
 
 
 /** The page's name, as Material's top app bar says where you are — or an account's, on its page. */
-function PageTitle({ hidden = false, text }: { hidden?: boolean; text?: string }) {
+function PageTitle({ hidden = false, text }: { hidden?: boolean; text?: ReactNode }) {
   const { tab } = useFints();
   const t = useT();
   return (
@@ -69,10 +68,9 @@ function PageTitle({ hidden = false, text }: { hidden?: boolean; text?: string }
  * is the Sitzung panel's.
  */
 function SearchBar() {
-  const { setPaletteOpen, plus } = useFints();
+  const { setPaletteOpen } = useFints();
   const t = useT();
-  const askable = useAskable();
-  const canAsk = askable === true && askAllowed(plus.state);
+  const canAsk = useCanAsk();
   const placeholder = canAsk ? t.shell.searchBar.ask : t.shell.searchBar.plain;
   return (
     // 56dp on a phone; in the desktop's title bar (60px, less when zoomed) 48 at most.
@@ -90,7 +88,7 @@ function SearchBar() {
       >
         <SearchIcon size={22} className="shrink-0 text-bar-ink" />
         <span className="min-w-0 flex-1 truncate">{placeholder}</span>
-        {canAsk && IS_ANDROID && <GeminiSparkIcon size={20} aria-hidden className="mr-1 shrink-0" />}
+        {canAsk && IS_ANDROID && <AiMarkIcon size={20} aria-hidden className="mr-1 shrink-0" />}
         {/* Where there is likely a keyboard: the way in without the mouse. */}
         {!IS_ANDROID && (
           <kbd
@@ -200,7 +198,7 @@ export function Masthead() {
           </IconButton>
         )}
         <PageTitle
-          text={settingsOn ? settingsOn.title : phoneAccount && activeAccount ? accountLabel(activeAccount) : ordersPage ? t.orders.page.title : undefined}
+          text={settingsOn ? settingsOn.brand ?? settingsOn.title : phoneAccount && activeAccount ? accountLabel(activeAccount) : ordersPage ? t.orders.page.title : undefined}
         />
 
         <div className="min-w-2 flex-1" />

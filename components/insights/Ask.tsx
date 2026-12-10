@@ -26,14 +26,15 @@ import { dayKey, fmtDate, fmtMonth, fmtRange } from '@/lib/format';
 import { rich, useT } from '@/lib/i18n/react';
 import {
   ASK_MAX_TOKENS, ASK_MIN_NANO, ASK_SYSTEM, askText, asksWith, categoryFromQuestion, computeAnswer, nameFromPayees,
-  parseAskAnswer, periodDays, questionTopic, readQuestion,
+  parseAskAnswer, periodDays, questionTopic, readQuestion, RANK_ROWS,
   type AskAnswer, type AskPeriod, type AskQuery, type NanoReading,
 } from '@/lib/nano-ask';
 import { IS_ANDROID } from '@/lib/platform';
 import { askAllowed } from '@/lib/plus';
 import { useFints } from '../FintsProvider';
 import { Money } from '../Money';
-import { ArrowRightIcon, GeminiSparkIcon, SearchIcon } from '../icons';
+import { ArrowRightIcon, AiMarkIcon, SearchIcon } from '../icons';
+import { AiWordmark } from '../shell/BrandMark';
 import { Button, Chip, DotList, IconButton, Input, Spinner, Tag, TileHeader } from '../ui';
 import { PlusTeaser } from '../android/PlusTeaser';
 import { searchText, txText } from '../transactions/model';
@@ -76,7 +77,7 @@ export function useAskable(): boolean | undefined {
 
 /** The tile's mark: Gemini's where Nano reads the question, a search where the app's own model does. */
 function AskMark() {
-  return IS_ANDROID ? <GeminiSparkIcon size={22} /> : <SearchIcon size={22} className="text-ink-2" />;
+  return IS_ANDROID ? <AiMarkIcon size={22} /> : <SearchIcon size={22} className="text-ink-2" />;
 }
 
 /**
@@ -132,7 +133,7 @@ function AskLocked() {
         title={(
           <span className="inline-flex items-center gap-2">
             <AskMark />
-            {t.ask.title}
+            <AiWordmark />
           </span>
         )}
       />
@@ -160,8 +161,8 @@ function AskUnsupported({ status }: { status: GirovoNanoStatus }) {
         titleId={titleId}
         title={(
           <span className="inline-flex items-center gap-2">
-            <GeminiSparkIcon size={22} />
-            {t.ask.title}
+            <AiMarkIcon size={22} />
+            <AiWordmark />
           </span>
         )}
         actions={<Tag className="mt-1 mr-1">{words.tag}</Tag>}
@@ -325,7 +326,7 @@ function AskForm({ data }: { data: ScopeData }) {
   );
 }
 
-/** The answer — on Gemini's wash on the phone: what was searched, the figure, the way to the bookings. */
+/** The answer — on the AI wash on the phone: what was searched, the figure, the way to the bookings. */
 function Answer({ answer, scopeAll, onShow, own }: {
   answer: AskAnswer;
   scopeAll: boolean;
@@ -415,7 +416,7 @@ function Answer({ answer, scopeAll, onShow, own }: {
       <>
         <p className="text-[13px] leading-snug font-medium text-ink-2">{words.rankTitle[rank.by][rank.metric][q.dir === 'in' ? 'in' : 'out']}</p>
         <ol className="mt-1 flex flex-col">
-          {answer.rank.map((row, i) => (
+          {answer.rank.slice(0, RANK_ROWS).map((row, i) => (
             <li key={row.key}>
               {/* The name gets the width; its share (or how often) goes under it. */}
               <button
@@ -476,6 +477,17 @@ function Answer({ answer, scopeAll, onShow, own }: {
         </p>
       </>
     );
+  } else if (q.kind === 'average' && answer.year) {
+    body = (
+      <>
+        <p className="text-[24px] leading-tight font-bold text-ink">
+          <span className="text-[15px] font-normal text-ink-2">{words.approx} </span>
+          <RoundMoney value={answer.year.cents / 100} currency={currency} />
+          <span className="text-[15px] font-normal text-ink-2"> {words.perYear}</span>
+        </p>
+        <p className="mt-0.5 text-[13px] leading-snug text-ink-2">{answer.year.last12 ? words.last12 : words.averageBasis(answer.months)}</p>
+      </>
+    );
   } else if (q.kind === 'average') {
     body = answer.months > 0 ? (
       <>
@@ -518,8 +530,8 @@ function Answer({ answer, scopeAll, onShow, own }: {
   }
 
   return (
-    // Gemini's wash only where Gemini Nano read the question; the desktop's own model answers on the plain inset.
-    <div data-gemini={IS_ANDROID || undefined} className={IS_ANDROID ? 'rounded-[16px] p-4' : 'rounded-[16px] bg-inset p-4'}>
+    // the AI wash only where Gemini Nano read the question; the desktop's own model answers on the plain inset.
+    <div data-ai={IS_ANDROID || undefined} className={IS_ANDROID ? 'rounded-[16px] p-4' : 'rounded-[16px] bg-inset p-4'}>
       <p className="text-[12.5px] leading-snug font-medium text-ink-2">{words.understood}</p>
       <DotList items={read} className="mt-0.5 text-[14px] leading-snug text-ink" />
       <div className="mt-3">{body}</div>

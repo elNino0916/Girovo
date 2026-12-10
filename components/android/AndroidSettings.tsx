@@ -9,7 +9,7 @@
 // mobile/runtime.ts); none of them exists on the desktop or the website,
 // where each renders nothing.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { integrityClass, keepsNothing, mayAllowSaving, unsafePhone } from '@/lib/device-integrity';
 import { fmtBytes } from '@/lib/format';
 import { useIntegrity } from './IntegrityNotice';
@@ -17,7 +17,7 @@ import { HoldButton, SaveAnywayWarning } from './SaveAnyway';
 import { useT } from '@/lib/i18n/react';
 import { IS_ANDROID } from '@/lib/platform';
 import { useFints } from '../FintsProvider';
-import { AlertCircleIcon, CheckCircleIcon, DownloadIcon, FingerprintIcon, GeminiSparkIcon, XCircleIcon } from '../icons';
+import { AlertCircleIcon, CheckCircleIcon, DownloadIcon, FingerprintIcon, AiMarkIcon, XCircleIcon } from '../icons';
 import { ActionItem, SettingItem, SwitchItem } from '../settings/rows';
 import { Button, Dialog, Progress, Tag, cx } from '../ui';
 import { useDemo } from '../demo/demo-mode';
@@ -32,7 +32,7 @@ import { useDemo } from '../demo/demo-mode';
 export function FingerprintSwitch() {
   const t = useT();
   const b = t.android.biometric;
-  const { bank, sessionId, userId, links, toast } = useFints();
+  const { bank, sessionId, userId, links, toast, profile } = useFints();
   const integrity = useIntegrity();
   // The made-up bank has no PIN to seal: the phone's real fingerprint stays out of it.
   const demo = useDemo();
@@ -51,7 +51,8 @@ export function FingerprintSwitch() {
     };
   }, [bank, userId, demo]);
 
-  if (demo || !available || !bank || !userId || !sessionId || integrity === undefined) return null;
+  // Girovo 7: with the profile open, its own fingerprint row (ProfileGroup) is the one.
+  if (demo || profile.open || !available || !bank || !userId || !sessionId || integrity === undefined) return null;
   // Turning it on stores the PIN on the phone: never on an unsafe one, even
   // where the user lets Girovo keep its data anyway. Off stays possible — it
   // deletes what an earlier start sealed.
@@ -149,7 +150,7 @@ export function NanoRow() {
     return (
       <SettingItem
         tone="ai"
-        icon={<GeminiSparkIcon />}
+        icon={<AiMarkIcon />}
         title={m.title}
         summary={status.reason === 'update' ? m.update : status.reason === 'aicore' ? m.aicore : m.unsupportedHint}
         below={(
@@ -169,7 +170,7 @@ export function NanoRow() {
   return (
     <SettingItem
       tone="ai"
-      icon={<GeminiSparkIcon />}
+      icon={<AiMarkIcon />}
       title={m.title}
       summary={m.hint}
       // Android has it, and it sorts: a small confirmation, in Credit Green.
@@ -293,6 +294,47 @@ export function IntegrityRow() {
   );
 }
 
+type PlayUpdate = Awaited<ReturnType<GirovoMobile['playUpdate']>>;
+
+// What Google Play said last, shared: the row asks again each time it shows,
+// Einstellungen' list of pages (the Updates page) reads the answer.
+let playNow: PlayUpdate | null = null;
+let playAsked = false;
+let playAsking = false;
+const playListeners = new Set<() => void>();
+const onPlay = (fn: () => void) => {
+  playListeners.add(fn);
+  return () => {
+    playListeners.delete(fn);
+  };
+};
+function askPlay() {
+  const mobile = typeof window === 'undefined' ? undefined : window.girovoMobile;
+  if (!mobile || playAsking) return;
+  playAsked = true;
+  playAsking = true;
+  void mobile.playUpdate().then((p) => {
+    playNow = p;
+  }, () => {
+    playNow = null;
+  }).finally(() => {
+    playAsking = false;
+    playListeners.forEach((fn) => fn());
+  });
+}
+
+/**
+ * Whether Google Play has a newer version (the Play build; elsewhere never),
+ * null until it answered. `fresh` asks again; else it asks only the first time.
+ */
+export function usePlayUpdate(fresh = false): PlayUpdate | null {
+  const play = useSyncExternalStore(onPlay, () => playNow, () => null);
+  useEffect(() => {
+    if (fresh || !playAsked) askPlay();
+  }, [fresh]);
+  return play;
+}
+
 /**
  * The Google Play build: when Play has a newer version, its own in-app
  * update, right here. Play may not be bypassed — the GitHub build's updater
@@ -301,14 +343,7 @@ export function IntegrityRow() {
 export function PlayUpdateRow() {
   const t = useT();
   const u = t.android.updates;
-  const [play, setPlay] = useState<Awaited<ReturnType<GirovoMobile['playUpdate']>> | null>(null);
-  useEffect(() => {
-    let live = true;
-    void window.girovoMobile?.playUpdate().then((p) => live && setPlay(p));
-    return () => {
-      live = false;
-    };
-  }, []);
+  const play = usePlayUpdate(true);
   if (!play?.available) return null;
   // Play's own flow takes over from here: no dialog of Girovo's.
   return (

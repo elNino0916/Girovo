@@ -88,9 +88,9 @@ export const de = {
     showAll: (query: string) => `Alle Treffer für „${query}“ anzeigen`,
     /** Android with Gemini Nano: the typed question, handed to "Frag deine Umsätze". */
     ask: (question: string) => `„${question}“ fragen`,
-    askHint: 'Frag deine Umsätze · auf diesem Telefon gerechnet',
+    askHint: 'Girovo AI',
     /** The desktop: no Gemini Nano, the app's own model (components/insights/Ask.tsx). */
-    askHintDesktop: 'Frag deine Umsätze · auf diesem Rechner gerechnet',
+    askHintDesktop: 'Girovo AI',
     inSelected: (n: number) => `${n} ${n === 1 ? 'Umsatz' : 'Umsätze'} im ausgewählten Konto`,
     newest: (shown: number, total: number) => `Die ${shown} neuesten von ${total} Treffern`,
     noResults: (query: string) => `Keine Treffer für „${query}“`,
@@ -139,6 +139,10 @@ export const de = {
       channel: ['update-kanal', 'nightly', 'vorschau', 'vorabversion', 'beta', 'preview'],
       early: ['sofort', 'neueste updates', 'früher', 'zuerst', 'gestaffelt', 'updates'],
       fromFile: ['update aus datei', 'setup', 'girovoupdate', 'installieren', 'datei', 'ältere version', 'downgrade', 'zurück'],
+      publisher: ['mt-media', 'herausgeber', 'zertifikat', 'signatur', 'codesignatur', 'vertrauen', 'uac'],
+      askTone: ['ton', 'freundlich', 'sachlich', 'girovo ai', 'antworten', 'stil'],
+      askLength: ['länge', 'kurz', 'ausführlich', 'girovo ai', 'antworten', 'details'],
+      askName: ['vorname', 'anrede', 'ansprechen', 'girovo ai', 'persönlich'],
       loginBalances: ['salden', 'anmeldung', 'automatisch abrufen', 'kontostände'],
       loginBookings: ['umsätze', 'anmeldung', 'automatisch abrufen', 'alle konten', 'start'],
       keepBalances: ['salden behalten', 'gespeicherte salden', 'kontostände', 'gesamtsaldo verlauf'],
@@ -206,6 +210,9 @@ export const de = {
     copyFailed: 'Kopieren nicht möglich',
     /** After a field's label. */
     optional: '(optional)',
+    /** The eye at the end of a password field. */
+    showPassword: 'Passwort anzeigen',
+    hidePassword: 'Passwort verbergen',
     /** The close button of an inline alert or a toast. */
     dismiss: 'Hinweis schließen',
     remove: 'Entfernen',
@@ -342,30 +349,6 @@ export const de = {
     several: 'In Mitteilungen ansehen',
   },
 
-  /** "Neu in Girovo 6" (components/NewInSix.tsx): once after the update, and from Einstellungen → Über Girovo. */
-  newInSix: {
-    title: 'Neu in Girovo 6',
-    intro: 'Was eine PIN speichert oder dieses Gerät verlässt, schaltest du selbst ein, hier oder später in den Einstellungen.',
-    introPlain: 'Was sich mit Version 6 geändert hat.',
-    toTurnOn: 'Zum Einschalten',
-    alsoNew: 'Außerdem neu',
-    done: 'Fertig',
-    /** Einstellungen → Über Girovo. */
-    row: 'Neu in Girovo 6',
-    rowHint: 'Neuerungen und was du einschalten kannst',
-    overview: { title: 'Alle Konten auf einen Blick', text: 'Alle Konten zusammen, mit dem Gesamtsaldo darüber.' },
-    frame: { title: 'Ein neues Fenster', text: 'Deine Konten in einer Seitenleiste, die Suche oben im Fenster.' },
-    widget: { title: 'Widget für den Startbildschirm', text: 'Dein Gesamtsaldo, verdeckt, bis du tippst. Halte den Startbildschirm gedrückt und wähle „Widgets“.' },
-    orders: { title: 'Aufträge', text: 'Daueraufträge und Terminüberweisungen auf einer eigenen Seite unter Zahlungen.' },
-    kept: { title: 'Letzte Salden', text: 'Deine letzten Kontostände bleiben bis zur nächsten Anmeldung sichtbar, mit Verlauf.' },
-    cards: { title: 'Kreditkarten der Sparkassen', text: 'Die Umsätze deiner Sparkassen-Kreditkarte, wo die Bank sie anbietet.' },
-    updates: { title: 'Updates beim Start', text: 'Neue Versionen werden beim Start installiert.' },
-    /** The desktop app only: the Tauri shell (src-tauri) in place of Electron. */
-    rust: { title: 'Schlanker gebaut', text: 'Girovo für Windows und Linux läuft jetzt auf einer neuen, schlankeren Grundlage.' },
-    contracts: { title: 'Verträge, die sich melden', text: 'Girovo zeigt, wenn ein Abo teurer wird, und erinnert dich auf Wunsch an die Kündigungsfrist.' },
-    /** The desktop: "Frag deine Umsätze" with the built-in model (components/insights/Ask.tsx). */
-    ask: { title: 'Frag deine Umsätze', text: 'Frag in der Analyse zum Beispiel: „Wie viel ging letzten Monat an Rewe?“ Gerechnet wird auf diesem Rechner.' },
-  },
 
   /** The update dialog and the places that point to it (components/updates). */
   updates: {
@@ -454,7 +437,8 @@ export const de = {
     /** The installed Windows app: updates only through the start window (src-tauri/src/updater/start.rs). */
     detailsAndRestart: 'Details und Neustart …',
     restartToInstall: 'Jetzt neu starten und installieren',
-    restartToGoBack: (v: string) => `Neu starten und zu Version ${v} zurück`,
+    /** Short: a nightly's version is too long for a button, and the dialog names it already. */
+    restartToGoBack: 'Neu starten und zurückwechseln',
     restartLogsOut: 'Beim Neustart wirst du abgemeldet.',
     orAtNextStart: 'Ohne Neustart wird das Update beim nächsten Start installiert.',
     atStartNote: (current: ReactNode) => ['Du nutzt Version ', current, '. Installiert wird beim nächsten Start oder gleich mit einem Neustart.'],
@@ -531,8 +515,8 @@ export const en: typeof de = {
     selected: 'Selected',
     showAll: (query) => `Show all results for “${query}”`,
     ask: (question) => `Ask “${question}”`,
-    askHint: 'Ask your transactions · worked out on this phone',
-    askHintDesktop: 'Ask your transactions · worked out on this computer',
+    askHint: 'Girovo AI',
+    askHintDesktop: 'Girovo AI',
     inSelected: (n) => `${n} ${n === 1 ? 'transaction' : 'transactions'} in the selected account`,
     newest: (shown, total) => `The newest ${shown} of ${total} results`,
     noResults: (query) => `No results for “${query}”`,
@@ -573,6 +557,10 @@ export const en: typeof de = {
       channel: ['update channel', 'nightly', 'preview', 'beta', 'pre-release', 'early access'],
       early: ['right away', 'latest updates', 'early', 'first', 'staged', 'updates'],
       fromFile: ['update from file', 'setup', 'girovoupdate', 'install', 'file', 'older version', 'downgrade', 'roll back'],
+      publisher: ['mt-media', 'publisher', 'certificate', 'signature', 'code signing', 'trust', 'uac'],
+      askTone: ['tone', 'friendly', 'plain', 'girovo ai', 'answers', 'style'],
+      askLength: ['length', 'short', 'detailed', 'girovo ai', 'answers', 'details'],
+      askName: ['first name', 'address', 'call me', 'girovo ai', 'personal'],
       loginBalances: ['balances', 'login', 'load automatically'],
       loginBookings: ['transactions', 'login', 'load automatically', 'all accounts', 'launch'],
       keepBalances: ['keep balances', 'saved balances', 'total balance history'],
@@ -630,6 +618,8 @@ export const en: typeof de = {
     copy: 'Copy',
     copyFailed: 'Couldn’t copy',
     optional: '(optional)',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
     dismiss: 'Dismiss',
     remove: 'Remove',
     failed: 'That didn’t work',
@@ -725,26 +715,6 @@ export const en: typeof de = {
     several: 'View in Messages',
   },
 
-  newInSix: {
-    title: 'New in Girovo 6',
-    intro: 'Anything that keeps a PIN or leaves this device is yours to turn on, here or later in Settings.',
-    introPlain: 'What changed with version 6.',
-    toTurnOn: 'To turn on',
-    alsoNew: 'Also new',
-    done: 'Done',
-    row: 'New in Girovo 6',
-    rowHint: 'What’s new and what you can turn on',
-    overview: { title: 'All accounts at a glance', text: 'All your accounts together, with the total balance on top.' },
-    frame: { title: 'A new window', text: 'Your accounts in a sidebar, search at the top of the window.' },
-    widget: { title: 'Home screen widget', text: 'Your total balance, covered until you tap. Touch and hold the home screen and pick “Widgets”.' },
-    orders: { title: 'Orders', text: 'Standing orders and scheduled transfers on their own page under Payments.' },
-    kept: { title: 'Last balances', text: 'Your last balances stay visible until your next login, with history.' },
-    cards: { title: 'Sparkasse credit cards', text: 'The transactions of your Sparkasse credit card, where the bank offers them.' },
-    updates: { title: 'Updates at start', text: 'New versions are installed at start-up.' },
-    rust: { title: 'Built leaner', text: 'Girovo for Windows and Linux now runs on a new, leaner base.' },
-    contracts: { title: 'Contracts that speak up', text: 'Girovo shows when a subscription gets dearer and, if you like, reminds you of the notice period.' },
-    ask: { title: 'Ask your transactions', text: 'Ask in Analysis, for example: “How much went to Rewe last month?” It’s worked out on this computer.' },
-  },
 
   updates: {
     title: 'Updates',
@@ -820,7 +790,7 @@ export const en: typeof de = {
     detailsAndDownload: 'Details and download…',
     detailsAndRestart: 'Details and restart…',
     restartToInstall: 'Restart and install now',
-    restartToGoBack: (v) => `Restart and go back to version ${v}`,
+    restartToGoBack: 'Restart and switch back',
     restartLogsOut: 'Restarting logs you out.',
     orAtNextStart: 'Without a restart, it’s installed the next time you open Girovo.',
     atStartNote: (current) => ['You’re using version ', current, '. It’s installed at the next start or right away with a restart.'],

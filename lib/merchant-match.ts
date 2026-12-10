@@ -135,7 +135,8 @@ const GIVEN_NAMES = new Set(
   sophie stefan stefanie steffen stephan stephanie susanne sven svenja sybille tanja
   thea theo theresa thomas thorsten tim timo tina tobias torben torsten udo ulf ulrich
   ulrike ursula ute uwe valentin vanessa veit vera verena veronika viktor viktoria
-  volker waldemar walter waltraud werner wiebke wilhelm willi wolfgang wolfram yvonne 
+  volker waldemar walter waltraud werner wiebke wilhelm willi wolfgang wolfram yvonne
+  lea lina mia sofia amelie ida maja mila emily noah ben finn elias luca luis louis tom jonathan mario oliver
   `
     .split(/\s+/)
     .filter(Boolean),
@@ -341,6 +342,18 @@ export function looksCorporate(raw: string, businessBooking = false, purpose?: s
   if (purpose && isFacilitatorName(raw) && merchantHint(purpose)) return true;
 
   return businessBooking;
+}
+
+/**
+ * Whether a counterparty reads as a private person: the veto looksCorporate
+ * runs (a given name or a title in two to four words, nothing corporate) on
+ * its own. Never on a card payment or a direct debit (`businessBooking`):
+ * the other side of those is a business.
+ */
+export function looksLikePerson(raw: string, businessBooking = false): boolean {
+  if (businessBooking) return false;
+  const tokens = tokenize(raw);
+  return tokens.length > 0 && !hasCorporateMarker(tokens) && looksPersonal(tokens);
 }
 
 // ---------------------------------------------------------------------------

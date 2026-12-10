@@ -21,13 +21,18 @@ test('a vault round-trips through its entries, with what a device keeps for itse
     templates: [{ id: 't1', label: 'Miete', name: 'Vermieter', iban: 'DE02', createdAt: '2026-01-01T00:00:00Z' }],
     dismissedRecurring: ['r1'],
     goals: [{ accountNumber: 'DE03', name: 'Urlaub', target: 100000 }],
+    splitRequests: [{ tx: 'd2|2026-11-01|-30.00|DE1|R', name: 'Lea', cents: 1000, on: '2026-11-01', paid: { on: '2026-11-03', by: 'k1' } }],
     accountGrouping: 'bank',
     accountOrder: ['DE03', 'DE01'],
+    accountGroups: [{ id: 'g1', name: 'Alltag', accounts: ['DE01'] }],
+    accountGroupsOn: true,
+    accountGroupsFolded: ['rest'],
     keepBookings: true,
   });
   const entries = vaultEntries(v);
   assert.equal(entries.get('notes/k1'), 'Geschenk');
   assert.equal(entries.get('dismissedRecurring/r1'), true);
+  assert.equal((entries.get('splitRequests/d2|2026-11-01|-30.00|DE1|R|lea') as { cents: number }).cents, 1000);
   assert.ok(!entries.has('keepBookings'));
   const back = vaultFromEntries(entries, v);
   assert.deepEqual(back, v);
@@ -307,4 +312,16 @@ test('a receipt tied to a key from before is tied to the key now inside the roun
   const n = mergeEntries(entries, stamps, d.id, [], 100);
   moveMergedKeys(n, MOVES, d.vault, 200);
   assert.deepEqual(n.entries.get(docPath), entry);
+});
+
+test('the Girovo API switch, apps and Verlauf are never entries: each device keeps its own', () => {
+  const grant = { exe: 'C:/Apps/Haushalt.exe', publisher: { kind: 'verified', name: 'Beispiel GmbH' }, name: 'Haushaltsbuch', permissions: ['accounts.read'], at: '2026-11-14T10:00:00.000Z' };
+  const base: VaultData = { ...EMPTY_VAULT, apiOn: true, apiGrants: [grant] as VaultData['apiGrants'], apiLog: [{ at: '2026-11-14T10:00:00.000Z', app: 'k', name: 'H', method: 'hello', ok: true }] };
+  const entries = vaultEntries(base);
+  assert.ok(![...entries.keys()].some((k) => k.startsWith('api')));
+  const back = vaultFromEntries(new Map(), base);
+  assert.equal(back.apiOn, true);
+  assert.deepEqual(back.apiGrants, base.apiGrants);
+  assert.deepEqual(back.apiLog, base.apiLog);
+  assert.equal(vaultFromEntries(entries, EMPTY_VAULT).apiGrants, undefined, 'the apps of another device never arrive');
 });

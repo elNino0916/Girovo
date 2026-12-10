@@ -40,22 +40,24 @@ import {
   ApiError, BACK_EVENT, PIN_REFUSED_EVENT, SESSION_EXPIRED_EVENT, get, post, store, type SessionExpiredDetail,
 } from '@/lib/client-api';
 import { IS_ANDROID } from '@/lib/platform';
-import { forgetHello, helloAvailable, helloOn, helloStoreBroken, sealWithHello } from '@/lib/windows-hello-client';
+import { forgetHello, helloAvailable, helloOn, helloShell, helloStoreBroken, sealWithHello } from '@/lib/windows-hello-client';
+import { NO_PROFILE, loginPlan, startingOrder, withProfileBanks, type ProfileInfo, type UnlockedBank, type UnlockWay } from '@/lib/profile-client';
 import {
-  addSecurityKey as sealWithSecurityKey, forgetSecurityKeys, nameSecurityKey, removeSecurityKey as dropSecurityKey, securityKeyAvailable, securityKeysOf,
+  addSecurityKey as sealWithSecurityKey, forgetSecurityKeys, nameSecurityKey, removeSecurityKey as dropSecurityKey, securityKeyAvailable, securityKeyShell, securityKeysOf,
   type SecurityKeyInfo,
 } from '@/lib/security-key-client';
 import { withNoticed, type ContractNotice, type ContractReminder } from '@/lib/contract-watch';
 import { keepsNothing, unsafePhone } from '@/lib/device-integrity';
 import { msgs, type Messages } from '@/lib/i18n';
 import { useLocale, useT } from '@/lib/i18n/react';
-import { bankAnswerLines, notAboutPin } from '@/lib/bank-answer';
+import { bankAnswerLines, isBankOutage, isNotAboutPin, notAboutPin } from '@/lib/bank-answer';
 import { bookingKind, categorize, explainGuess, guessCategory, type CategoryGuess } from '@/lib/categorize';
 import { EXAMPLE_MIN, nameSimilarity } from '@/lib/nano-categories';
 import { sanitizeBudgets, type Budgets } from '@/lib/budgets';
+import type { CancelLetter } from '@/lib/cancel-letter';
 import { withNote } from '@/lib/notes';
 import {
-  counterpartyKey, counterpartyName, counterpartyRuleKey, isCategoryId, rawCounterparty, ruleKeyFor, setCustomCategories, txKey,
+  counterpartyKey, counterpartyName, counterpartyRuleKey, isCategoryId, rawCounterparty, ruleKeyFor, setCustomCategories, txCreditorId, txKey,
   type CategoryId, type CategoryResult, type CustomCategoryId,
 } from '@/lib/categories';
 import {
@@ -63,12 +65,13 @@ import {
   withoutCategory, type SplitPart,
 } from '@/lib/splits';
 import { isCardPurpose, parseCardAcceptor } from '@/lib/card-purpose';
-import { setBrandNames } from './transactions/model';
+import { merchantFor, setAiNames, setBrandNames } from './transactions/model';
+import { useAiNames } from './insights/ai/useAiNames';
 import { reminderDue, type PlusStatus } from '@/lib/plus';
 import { reviewMoment } from './android/review';
 import { parsePurpose } from '@/lib/sepa-purpose';
 import {
-  compactIban, dayKey, fmtDate, fmtMoney, ibanValid, isoDate, repairBankText, toLocalDate, translateType,
+  bankDay, compactIban, dayKey, fmtDate, fmtMoney, ibanValid, isoDate, repairBankText, setNameTidying, toLocalDate, translateType,
   fmtRange,
 } from '@/lib/format';
 import { getMerchantKey, isBusinessBooking } from '@/lib/merchant-match';
@@ -80,6 +83,7 @@ import { keepBalances as foldKeptBalances, recordNetWorth, type KeptBalance, typ
 import { acceptsBalance, balanceQueue, failureSentence, isDepot, namesList } from '@/lib/balances';
 import {
   LINKED_BANK_LIMITS, claimedBefore, forgetLinkedBank, joinQualified, rememberLinkedBank, routeFor, sameLogin,
+  type LinkedBankRef,
 } from '@/lib/linked-banks';
 import {
   EMPTY_HISTORY, deliveredSpan, historyCoverage, mergeIntoHistory, planFetch, sanitizeHistory, savedPeriod, spanAt,
@@ -91,6 +95,7 @@ import {
 } from '@/lib/booking-keys';
 import { afterStatementRead, pendingView, type PendingRead } from '@/lib/pending';
 import { sanitizeGoals, type SavingsGoal } from '@/lib/savings-goal';
+import { settleRequests, withRequests, type Incoming } from '@/lib/split-requests';
 import { recordSentOrder, type SentOrder } from '@/lib/sent-orders';
 import { idleLogoutNotice, logoutNotice, unclearNotice, unclearTransfers } from '@/lib/session-log';
 import { sepaSanitize } from '@/lib/sepa-text';
@@ -122,6 +127,8 @@ import { TimeLimitError, withinTime } from '@/lib/time-limit';
 import type { BackupSummary, RestoreReport } from '@/lib/backup';
 import type { AlertsChange, AlertsView, Watch } from '@/lib/payment-alerts';
 import type { PopularBank } from '@/lib/banks';
+import { clearAsk } from './insights/ask-thread-store';
+import { runBeforeLogout } from './provider/before-logout';
 
 import {
   ACTIVITY_EVENTS, anchorOf, categoryNameTaken, closingBalanceOf, CONFIRMED_LINGER_MS, countsAsActivity,
@@ -363,6 +370,25 @@ function useFintsState() {
     linkedUnlockRef.current = on;
     setLinkedUnlockState(on);
   }, []);
+  // Girovo 7 on the desktop: the profile above all banks (lib/profile.ts).
+  // How it stands, the bank being logged in after an unlock, the dialog that
+  // creates one, the banks it knows (without PINs) and the sessions whose PIN
+  // waits for the bank's word before it is kept (keepInProfile).
+  const [profile, setProfileState] = useState<ProfileInfo>(NO_PROFILE);
+  const profileRef = useRef<ProfileInfo>(NO_PROFILE);
+  const setProfileBoth = useCallback((fn: (p: ProfileInfo) => ProfileInfo) => {
+    profileRef.current = fn(profileRef.current);
+    setProfileState(profileRef.current);
+  }, []);
+  const [profileSigningIn, setProfileSigningIn] = useState<string | null>(null);
+  const [profileCreateOpen, setProfileCreateOpen] = useState(false);
+  const profileBanksRef = useRef<LinkedBankRef[]>([]);
+  const profileKeepRef = useRef(new Map<string, { name: string; accounts: string[]; asking: boolean }>());
+  // "Später" in the create dialog, offered only where this computer cannot keep a profile: not again this run.
+  const profileDeferredRef = useRef(false);
+  // The phone: a newly enrolled finger took the profile's key. Its lock goes on the
+  // server with the next unlock (the profile must be open for that).
+  const helloGoneRef = useRef(false);
   // The desktop: whether the first login opens with Windows Hello
   // (lib/windows-hello.ts) — null until the login says, and where Windows
   // has none — and the login this session came in with: its BLZ and name,
@@ -387,9 +413,6 @@ function useFintsState() {
   const [backgroundChecks, setBackgroundState] = useState<boolean | null>(null);
   const backgroundRef = useRef<boolean | null>(null);
   const [backgroundAsk, setBackgroundAsk] = useState(false);
-  // "Neu in Girovo 6" (components/NewInSix.tsx): 'due' once on a device that
-  // ran an older Girovo, 'open' while it shows.
-  const [newInSix, setNewInSix] = useState<'due' | 'open' | null>(null);
   const setBackgroundBoth = useCallback((on: boolean | null) => {
     backgroundRef.current = on;
     setBackgroundState(on);
@@ -694,13 +717,6 @@ function useFintsState() {
     if (store.get('fints.singleKeys') === '0') setSingleKeyShortcutsState(false);
     if (store.get('fints.balancesAtLogin') === '1') setBalancesAtLoginState(true);
     if (store.get('fints.bookingsAtLogin') === '0') setBookingsAtLoginState(false);
-    // A device that knew a bank before this start ran an older Girovo: "Neu in
-    // Girovo 6" is due there, once. A first start never gets it — everything
-    // is new there anyway.
-    if (store.get('fints.newInSix') == null) {
-      if (last?.blz) setNewInSix('due');
-      else store.set('fints.newInSix', 'skip');
-    }
     const logos = store.get('fints.merchantLogos');
     if (logos === 'on' || logos === 'off') {
       logoConsentRef.current = logos;
@@ -1411,7 +1427,7 @@ function useFintsState() {
     // The login's PIN kept for Windows Hello went too (app/api/vault), and
     // every PIN kept for "Neue Umsätze melden".
     if (windowsHelloRef.current) setWindowsHelloBoth(false);
-    if (securityKeysRef.current?.length) setSecurityKeysBoth([]);
+    if (securityKeysRef.current?.length && !profileRef.current.open) setSecurityKeysBoth([]);
     if (backgroundRef.current) {
       setBackgroundBoth(false);
       void shellSchedule(false);
@@ -2930,6 +2946,38 @@ function useFintsState() {
 
   // ---- login --------------------------------------------------------------
   /**
+   * Girovo 7, the profile open: the session's bank joins the profile (or
+   * stays in it under a new name), and its PIN with it once the bank has
+   * taken it. Until then the session waits in profileKeepRef and is asked
+   * again after its next read (the effect beside the profile's actions).
+   */
+  const keepInProfile = useCallback(async (sid: string, name: string, accounts: string[]) => {
+    if (!profileRef.current.open) return;
+    const waiting = profileKeepRef.current;
+    waiting.set(sid, { name, accounts, asking: true });
+    try {
+      const r = await post<{ pin: boolean; banks: LinkedBankRef[] }>('/api/profile', { op: 'keep', sessionId: sid, name, accounts });
+      profileBanksRef.current = r.banks;
+      if (r.pin) {
+        waiting.delete(sid);
+        // The phone: a note of a refused PIN is settled now, and the PINs 6.x kept behind the fingerprint
+        // for this bank go (the profile keeps them now; after "Passwort vergessen" they are typed again).
+        const link = linksRef.current.find((l) => l.sessionId === sid);
+        const login = link ? { blz: link.bank.blz, userId: link.userId }
+          : sid === sessionRef.current && bankRef.current ? { blz: bankRef.current.blz, userId: userIdRef.current } : null;
+        if (IS_ANDROID && login) void window.girovoMobile?.biometric.forget(login.blz, login.userId);
+      } else waiting.set(sid, { name, accounts, asking: false });
+    } catch {
+      waiting.set(sid, { name, accounts, asking: false });
+    }
+  }, []);
+
+  /** The accounts the bank the app opened with brought, by their numbers. */
+  const primaryNumbers = useCallback(() => accountsRef.current
+    .filter((a) => !linksRef.current.some((l) => l.accountNumbers.includes(a.accountNumber)))
+    .map((a) => a.accountNumber), []);
+
+  /**
    * The desktop, once the bank has taken the first login's PIN (connect,
    * afterAccountsReady): the further banks' PINs kept beside it open with it
    * (lib/linked-unlock.ts), and the chain below logs them in once the
@@ -3014,11 +3062,47 @@ function useFintsState() {
     const login = helloLoginRef.current;
     if (IS_ANDROID || !login || !(await securityKeyAvailable())) return;
     const keys = await securityKeysOf({ blz: login.blz, userId: login.userId });
-    if (keys && isCurrent(sid)) setSecurityKeysBoth(keys);
+    // Not once a profile has opened meanwhile: its keys are the ones listed then.
+    if (keys && isCurrent(sid) && !profileRef.current.open) setSecurityKeysBoth(keys);
   }, [isCurrent, setSecurityKeysBoth]);
 
   /** One more security key: Windows asks for two touches, and the PIN the bank took is kept under it. */
-  const addSecurityKey = useCallback(async () => {
+  /**
+   * Girovo 7, the profile open: its security keys are what Einstellungen
+   * lists and changes (lib/profile.ts), not the first bank's.
+   */
+  const profileKeysChanged = useCallback((keys: NonNullable<ProfileInfo['keys']>) => {
+    setProfileBoth((p) => ({ ...p, ...(keys.length ? { keys } : { keys: undefined }) }));
+    setSecurityKeysBoth(keys.map(({ id, added, name }) => ({ id, added, ...(name ? { name } : {}) })));
+  }, [setProfileBoth, setSecurityKeysBoth]);
+
+  const addProfileKey = useCallback(async (password: string) => {
+    const said = msgs().settings.securityKeys;
+    const shell = securityKeyShell();
+    const secret = await profileSecret();
+    if (!shell || !secret) return toast(said.failed, 'error');
+    try {
+      const { keySalt } = await post<{ keySalt: string }>('/api/profile', { op: 'keySalt', password, secret });
+      setProfileBoth((p) => ({ ...p, keySalt }));
+      const made = await shell.register(keySalt, (profileRef.current.keys ?? []).map((k) => k.credential))
+        .catch(() => ({ result: 'failed' as const, credential: undefined, key: undefined, code: undefined }));
+      if (made.result === 'canceled' || made.result === 'busy') return;
+      if (made.result === 'exists') return toast(said.exists, 'info');
+      if (made.result === 'unsupported') return toast(said.unsupported, 'error', 12_000);
+      if (made.result !== 'registered' || !made.key || !made.credential) {
+        return toast(made.code ? said.failedCode(made.code) : said.failed, 'error', 12_000);
+      }
+      const r = await post<{ keys: NonNullable<ProfileInfo['keys']> }>('/api/profile', { op: 'keyAdd', credential: made.credential, key: made.key, password, secret });
+      profileKeysChanged(r.keys);
+      toast(msgs().profile.settings.keyAdded, 'success');
+    } catch (err) {
+      toast((err as Error).message || said.failed, 'error');
+    }
+  }, [setProfileBoth, profileKeysChanged, toast]);
+
+  /** `password`: the profile's, which adding a key to it needs (Girovo 7). */
+  const addSecurityKey = useCallback(async (password?: string) => {
+    if (profileRef.current.open) { await addProfileKey(password ?? ''); return; }
     const sid = sessionRef.current;
     const login = helloLoginRef.current;
     if (!sid || !login || securityKeysRef.current === null) return;
@@ -3042,6 +3126,14 @@ function useFintsState() {
 
   /** A key's name, '' taking it away. */
   const renameSecurityKey = useCallback(async (id: string, name: string) => {
+    if (profileRef.current.open) {
+      try {
+        profileKeysChanged((await post<{ keys: NonNullable<ProfileInfo['keys']> }>('/api/profile', { op: 'keyRename', id, name })).keys);
+      } catch (err) {
+        toast((err as Error).message || msgs().settings.securityKeys.failed, 'error');
+      }
+      return;
+    }
     const sid = sessionRef.current;
     const login = helloLoginRef.current;
     if (!sid || !login) return;
@@ -3055,6 +3147,15 @@ function useFintsState() {
 
   /** One key goes, with the PIN kept under it. */
   const removeSecurityKey = useCallback(async (id: string) => {
+    if (profileRef.current.open) {
+      try {
+        profileKeysChanged((await post<{ keys: NonNullable<ProfileInfo['keys']> }>('/api/profile', { op: 'keyRemove', id })).keys);
+        toast(msgs().profile.settings.keyRemoved, 'info');
+      } catch (err) {
+        toast((err as Error).message || msgs().settings.securityKeys.failed, 'error');
+      }
+      return;
+    }
     const sid = sessionRef.current;
     const login = helloLoginRef.current;
     if (!sid || !login) return;
@@ -3359,20 +3460,22 @@ function useFintsState() {
   const closeSync = useCallback(() => setSyncOpen(false), []);
 
   const openBackgroundAsk = useCallback(() => setBackgroundAsk(true), []);
-  const openNewInSix = useCallback(() => setNewInSix('open'), []);
-  /** Seen: it does not come back by itself (Einstellungen → Über Girovo opens it again). */
-  const closeNewInSix = useCallback(() => {
-    setNewInSix(null);
-    store.set('fints.newInSix', '1');
-  }, []);
   const closeBackgroundAsk = useCallback(() => setBackgroundAsk(false), []);
 
   /** The desktop: the bank took the first login's PIN — what was kept with it may open now. */
   const pinTaken = useCallback((sid: string) => {
+    // Girovo 7, the profile open: the PIN goes into it. What 6.x kept beside
+    // the first login (further banks' PINs, Windows Hello, security keys)
+    // stays unopened: the profile logs the banks in and Windows Hello opens it.
+    if (profileRef.current.open) {
+      const own = bankRef.current;
+      if (own) void keepInProfile(sid, own.name, primaryNumbers());
+      return;
+    }
     void openLinkedUnlock(sid);
     void checkWindowsHello(sid);
     void checkSecurityKeys(sid);
-  }, [openLinkedUnlock, checkWindowsHello, checkSecurityKeys]);
+  }, [openLinkedUnlock, checkWindowsHello, checkSecurityKeys, keepInProfile, primaryNumbers]);
 
   const afterAccountsReady = useCallback((list: SerializedAccount[]) => {
     const sid = sessionRef.current;
@@ -3380,6 +3483,11 @@ function useFintsState() {
     // click) must not restart the clock, reload and announce everything again.
     if (!sid || readySidRef.current === sid) return;
     readySidRef.current = sid;
+    // Girovo 7 on the phone, which has no pinTaken: the bank joins the
+    // profile now, its PIN once the bank has taken it (asked again after reads).
+    if (IS_ANDROID && profileRef.current.open && bankRef.current) {
+      void keepInProfile(sid, bankRef.current.name, list.map((a) => a.accountNumber));
+    }
     const now = Date.now();
     setAccounts(list);
     accountsRef.current = list;
@@ -3533,6 +3641,376 @@ function useFintsState() {
     connectAttemptRef.current = null;
     attempt.ctrl.abort();
     post('/api/connect/cancel', { attemptId: attempt.id }).catch(() => { /* the 30-minute sweep remains */ });
+  }, []);
+
+  // ---- the profile (Girovo 7, the desktop) --------------------------------
+  // One password (or Windows Hello) opens the profile, and the profile logs
+  // every bank in with the PINs it keeps (lib/profile.ts, app/api/profile).
+  // Inside, the bank the app logs in to first still carries the session the
+  // vault calls go through; the vault itself is the profile's.
+
+  /** Whether there is a profile and how it stands; only where the desktop shell can keep one. */
+  const refreshProfile = useCallback(async () => {
+    if (typeof window === 'undefined') return;
+    // No shell to keep one, or a phone Girovo keeps nothing on (lib/device-integrity.ts):
+    // asked, and none; the bank's login as before (the login waits for this answer, Login.tsx).
+    const phone = IS_ANDROID ? window.girovoMobile : undefined;
+    const none = IS_ANDROID
+      ? !phone || keepsNothing(await phone.integrity().catch(() => null))
+      : !window.electronLinkedUnlock;
+    if (none) {
+      setProfileBoth(() => ({ ...NO_PROFILE, checked: true }));
+      return;
+    }
+    try {
+      const r = await post<{
+        exists: boolean; name?: string; hello?: boolean; open?: boolean; damaged?: boolean; face?: ProfileInfo['face'];
+        keys?: ProfileInfo['keys']; keySalt?: string;
+      }>('/api/profile', { op: 'status' });
+      setProfileBoth(() => ({
+        served: true, checked: true, exists: r.exists, name: r.name ?? '', hello: r.hello === true, open: r.open === true, damaged: r.damaged === true,
+        ...(r.face ? { face: r.face } : {}),
+        ...(r.keys?.length ? { keys: r.keys } : {}), ...(r.keySalt ? { keySalt: r.keySalt } : {}),
+      }));
+    } catch {
+      // Not to be asked: the bank's login as before for this run, and no
+      // dialog that asks for a profile which might exist already.
+      setProfileBoth(() => ({ ...NO_PROFILE, checked: true }));
+    }
+  }, [setProfileBoth]);
+
+  useEffect(() => {
+    void refreshProfile();
+  }, [refreshProfile]);
+
+  /** A bank of the profile as the login takes it: logo and town from this machine's bank list, else its name alone. */
+  const chosenFor = useCallback(async (ref: LinkedBankRef): Promise<ChosenBank> => {
+    const listed = await get<{ bank: BankSearchHit | null }>(`/api/banks?blz=${encodeURIComponent(ref.blz)}`)
+      .then((r) => r.bank).catch(() => null);
+    return listed
+      ? { blz: listed.blz, name: listed.name, brand: listed.brand, bic: listed.bic, ...(listed.location ? { location: listed.location } : {}) }
+      : { blz: ref.blz, name: ref.name, brand: 'generic', bic: null };
+  }, []);
+
+  /**
+   * After an unlock: the first bank with a PIN logs in, and the others with
+   * one follow through the further banks' chain. A kept PIN its bank turns
+   * down goes from the profile at once (never tried twice: a few wrong tries
+   * lock the online banking), and the next bank is tried instead. With no PIN
+   * left, the first bank's login form comes up, the login name filled in.
+   */
+  const startProfileLogins = useCallback(async (banks: UnlockedBank[]) => {
+    let left = [...banks];
+    // The phone: a PIN the check for new Umsätze saw refused goes from the profile before anything is sent with it.
+    const refused = IS_ANDROID ? await window.girovoMobile?.biometric.profileRefused(left.filter((b) => b.pin)).catch(() => []) ?? [] : [];
+    for (const login of refused) {
+      void post('/api/profile', { op: 'forgetPin', login }).catch(() => {});
+      left = left.map((b) => (sameLogin(b, login) ? (({ pin: _gone, ...rest }) => rest)(b) : b));
+      const named = left.find((b) => sameLogin(b, login));
+      if (named) toast(msgs().profile.pinRefused(named.name), 'error', 15_000);
+    }
+    for (;;) {
+      const plan = loginPlan(left);
+      if (!plan.first) break;
+      const first = plan.first;
+      const chosen = await chosenFor(first);
+      setProfileSigningIn(chosen.name);
+      try {
+        await connect(chosen, first.userId, first.pin ?? '', { linked: plan.rest, hello: true });
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+        const message = (err as Error)?.message || '';
+        if (!isBankOutage(message) && !isNotAboutPin(err)) {
+          void post('/api/profile', { op: 'forgetPin', login: { blz: first.blz, userId: first.userId } }).catch(() => {});
+          toast(msgs().profile.pinRefused(chosen.name), 'error', 15_000);
+        } else if (message) {
+          toast(message, 'error');
+        }
+        left = left.filter((b) => !sameLogin(b, first));
+      } finally {
+        setProfileSigningIn(null);
+      }
+    }
+    const typed = left.find((b) => !b.pin) ?? banks[0];
+    if (!typed) return;
+    const chosen = await chosenFor(typed);
+    store.set(`fints.userId.${chosen.blz}`, typed.userId);
+    setBank(chosen);
+  }, [chosenFor, connect, toast]);
+
+  /**
+   * The unlock screen: the password typed, or null for Windows Hello. Resolves
+   * null once open (the banks then log in), '' when Windows Hello was called
+   * off, or what went wrong.
+   */
+  const unlockProfile = useCallback(async (way: UnlockWay): Promise<string | null> => {
+    const said = msgs().profile;
+    const secret = await profileSecret();
+    if (!secret) return said.server.noKey;
+    let key: string | undefined;
+    let credential: string | undefined;
+    if ('via' in way && way.via === 'hello' && IS_ANDROID) {
+      // The phone: the fingerprint opens the profile's key (mobile/bridges/biometric.ts).
+      const opened = await window.girovoMobile?.biometric.profileUnlock(fingerprintTexts(false)).catch(() => null);
+      if (opened?.result === 'canceled') return '';
+      if (opened?.result !== 'unlocked') {
+        // A newly enrolled finger took the key with it: the switch is off now, the password stays.
+        if (opened?.result === 'invalidated' || opened?.result === 'missing') {
+          helloGoneRef.current = true;
+          setProfileBoth((p) => ({ ...p, hello: false }));
+        }
+        return said.unlock.fingerprintFailed;
+      }
+      key = opened.key;
+    } else if ('via' in way && way.via === 'hello') {
+      const shell = helloShell();
+      const gesture = shell ? await shell.unlock().catch(() => null) : null;
+      if (gesture?.result === 'canceled' || gesture?.result === 'busy') return '';
+      if (gesture?.result !== 'unlocked' || !gesture.key) return said.unlock.helloFailed;
+      key = gesture.key;
+    } else if ('via' in way) {
+      // A security key: the reader is asked for one of the profile's keys, with the profile's salt.
+      const shell = securityKeyShell();
+      const known = profileRef.current;
+      if (!shell || !known.keySalt || !known.keys?.length) return said.unlock.keyFailed;
+      const touch = await shell.open(known.keySalt, known.keys.map((k) => k.credential)).catch(() => null);
+      if (touch?.result === 'canceled' || touch?.result === 'busy') return '';
+      if (touch?.result === 'wrong') return msgs().settings.securityKeys.wrongKey;
+      if (touch?.result !== 'opened' || !touch.key || !touch.credential) return said.unlock.keyFailed;
+      key = touch.key;
+      credential = touch.credential;
+    }
+    try {
+      const r = await post<{ name: string; banks: UnlockedBank[]; hello: boolean }>(
+        '/api/profile', { op: 'unlock', secret, ...(key ? { key, ...(credential ? { credential } : {}) } : { password: 'password' in way ? way.password : '' }) },
+      );
+      profileBanksRef.current = r.banks.map(({ pin: _pin, ...ref }) => ref);
+      // Named before the profile shows as open: the unlock screen stays up,
+      // and no bank's own login form (with its own Windows Hello) flashes in between.
+      const first = loginPlan(r.banks).first;
+      if (first) setProfileSigningIn(first.name);
+      // The fingerprint's lock that no key opens any more goes now that the profile is open.
+      const helloGone = helloGoneRef.current && r.hello;
+      helloGoneRef.current = false;
+      if (helloGone) void post('/api/profile', { op: 'hello', key: null, secret }).catch(() => {});
+      setProfileBoth((p) => ({ ...p, open: true, name: r.name, hello: r.hello && !helloGone }));
+      void startProfileLogins(r.banks);
+      return null;
+    } catch (err) {
+      // A Windows Hello key, fingerprint or security key that no longer opens it: not the password's fault.
+      if (credential) return said.unlock.keyFailed;
+      if (key) return IS_ANDROID ? said.unlock.fingerprintFailed : said.unlock.helloFailed;
+      return (err as Error).message || said.server.wrong;
+    }
+  }, [setProfileBoth, startProfileLogins]);
+
+  /** Windows Hello opens the profile from now on: Windows asks for the gesture (and sets its key up the first time). */
+  const enrollProfileHello = useCallback(async (): Promise<boolean> => {
+    const secret = await profileSecret();
+    if (!secret) return false;
+    let key: string;
+    if (IS_ANDROID) {
+      // The phone: a new key behind the fingerprint (Android asks for it).
+      const made = await window.girovoMobile?.biometric.profileEnroll(fingerprintTexts(true)).catch(() => null);
+      if (made?.result !== 'enrolled') return false;
+      key = made.key;
+    } else {
+      const shell = helloShell();
+      if (!shell) return false;
+      const gesture = await shell.enroll().catch(() => null);
+      if (gesture?.result !== 'enrolled' || !gesture.key) return false;
+      key = gesture.key;
+    }
+    try {
+      await post('/api/profile', { op: 'hello', key, secret });
+      setProfileBoth((p) => ({ ...p, hello: true }));
+      return true;
+    } catch {
+      return false;
+    }
+  }, [setProfileBoth]);
+
+  /**
+   * "Profil anlegen" after a bank's login: the vault this login opened, the
+   * banks of the view (with the PINs the server holds for them) and the
+   * further banks' PINs 6.x kept beside it move into the new profile. The
+   * old files stay as they are, for 6.x. Resolves null when done, else what
+   * went wrong.
+   */
+  const createProfile = useCallback(async (input: { name: string; password: string; hello: boolean }): Promise<string | null> => {
+    const sid = sessionRef.current;
+    const own = bankRef.current;
+    if (!sid || !own) return null;
+    const said = msgs().profile;
+    const secret = await profileSecret();
+    if (!secret) return said.server.noKey;
+    // The saved data is still being read: the profile would begin without it.
+    // The saved data must have been read: an unreadable file (another PIN at
+    // the bank) is reset first, and after a wipe nothing is kept this session.
+    if (vaultStatusRef.current !== 'ready') return said.server.io;
+    // What the vault holds now is on disk first: the profile takes it from
+    // there. Edits made meanwhile wait ('loading' queues them, and one made
+    // during this save stays unsaved in memory); once the profile is open,
+    // the vault in memory with all of them is saved into it.
+    await flushVault();
+    const before = vaultStatusRef.current;
+    setVaultStatusBoth('loading');
+    const links = linksRef.current;
+    const banks = startingOrder(
+      { blz: own.blz, name: own.name, userId: userIdRef.current, accounts: primaryNumbers() },
+      links.map((l) => ({ blz: l.bank.blz, name: l.bank.name, userId: l.userId })),
+      vaultRef.current?.linkedBanks ?? [],
+    );
+    try {
+      const r = await post<{ name: string; banks: LinkedBankRef[] }>('/api/profile', {
+        op: 'create', sessionId: sid, linked: links.flatMap((l) => (l.sessionId ? [l.sessionId] : [])),
+        banks, name: input.name, password: input.password, secret,
+      });
+      if (!isCurrent(sid)) {
+        // Logged out while it was being made: made, and closed again.
+        setProfileBoth((p) => ({ ...p, exists: true, open: false, name: r.name, hello: false }));
+        void post('/api/profile', { op: 'lock' }).catch(() => {});
+        return null;
+      }
+      profileBanksRef.current = r.banks;
+      setProfileBoth((p) => ({ ...p, exists: true, open: true, name: r.name, hello: false }));
+      // From now on the vault is the profile's. It began with what was on
+      // disk; what was changed since is saved into it now.
+      adoptVault(vaultRef.current ?? EMPTY_VAULT, 'ready');
+      // A PIN its bank had not taken yet was left out: each joins once it has.
+      void keepInProfile(sid, own.name, primaryNumbers());
+      for (const l of links) if (l.sessionId) void keepInProfile(l.sessionId, l.bank.name, []);
+      if (input.hello) toast((await enrollProfileHello()) ? said.create.done : IS_ANDROID ? said.create.fingerprintLater : said.create.helloLater, 'success');
+      else toast(said.create.done, 'success');
+      return null;
+    } catch (err) {
+      if (isCurrent(sid)) adoptVault(vaultRef.current ?? EMPTY_VAULT, before);
+      return (err as Error).message || said.server.io;
+    }
+  }, [flushVault, primaryNumbers, isCurrent, setProfileBoth, setVaultStatusBoth, adoptVault, keepInProfile, enrollProfileHello, toast]);
+
+  const renameProfile = useCallback(async (name: string): Promise<string | null> => {
+    try {
+      const r = await post<{ name: string }>('/api/profile', { op: 'name', name });
+      setProfileBoth((p) => ({ ...p, name: r.name }));
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  }, [setProfileBoth]);
+
+  const changeProfilePassword = useCallback(async (current: string, next: string): Promise<string | null> => {
+    const secret = await profileSecret();
+    if (!secret) return msgs().profile.server.noKey;
+    try {
+      await post('/api/profile', { op: 'password', current, next, secret });
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  }, []);
+
+  /** The switch in Einstellungen → Profil: on asks Windows for the gesture, off takes Windows Hello's way in away. */
+  const setProfileHello = useCallback(async (on: boolean) => {
+    const said = msgs().profile.settings;
+    if (on) {
+      const done = await enrollProfileHello();
+      toast(done ? (IS_ANDROID ? said.fingerprintOn : said.helloOn) : IS_ANDROID ? said.fingerprintFailed : said.helloFailed, done ? 'success' : 'error');
+      return;
+    }
+    const secret = await profileSecret();
+    if (!secret) return;
+    try {
+      await post('/api/profile', { op: 'hello', key: null, secret });
+      if (IS_ANDROID) void window.girovoMobile?.biometric.profileForget();
+      setProfileBoth((p) => ({ ...p, hello: false }));
+      toast(IS_ANDROID ? said.fingerprintOff : said.helloOff, 'info');
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    }
+  }, [enrollProfileHello, setProfileBoth, toast]);
+
+  /** "Profil löschen": gone from this computer, and the session with it. Resolves null when done. */
+  const deleteProfile = useCallback(async (password: string): Promise<string | null> => {
+    const secret = await profileSecret();
+    if (!secret) return msgs().profile.server.noKey;
+    // Saved first, then every way to write the vault shut before the request
+    // (as wipeVaultWith does): a save landing after the profile is gone would
+    // begin a bank's old file anew with all of it.
+    await flushVault();
+    const before = vaultStatusRef.current;
+    if (vaultTimerRef.current) { clearTimeout(vaultTimerRef.current); vaultTimerRef.current = null; }
+    vaultStatusRef.current = 'unavailable';
+    // A sync round under way finishes first: it must not put files back on the shelf that goes now.
+    await syncRunRef.current?.catch(() => {});
+    await vaultChainRef.current;
+    try {
+      await post('/api/profile', {
+        op: 'delete', password, secret,
+        sessionId: sessionRef.current, linked: linksRef.current.flatMap((l) => (l.sessionId ? [l.sessionId] : [])),
+      });
+    } catch (err) {
+      setVaultStatusBoth(before);
+      if (before === 'ready' && vaultDirtyRef.current) scheduleVaultSave();
+      return (err as Error).message;
+    }
+    // As after "Gespeicherte Daten löschen" in 6.x: the checks for new
+    // Umsätze are off, the LAN shelf closed, and the login names this
+    // computer remembers for the profile's banks forgotten.
+    if (backgroundRef.current) {
+      setBackgroundBoth(false);
+      void shellSchedule(false);
+    }
+    if (syncRef.current?.place === 'lan') void window.electronSync?.lan(false);
+    const banksBefore = profileBanksRef.current;
+    for (const b of banksBefore) store.del(`fints.userId.${b.blz}`);
+    store.del('fints.lastBank');
+    profileBanksRef.current = [];
+    vaultDirtyRef.current = false;
+    setVaultStatusBoth('unavailable');
+    if (IS_ANDROID) {
+      const phone = window.girovoMobile;
+      void phone?.biometric.profileForget();
+      for (const b of banksBefore) void phone?.biometric.forget(b.blz, b.userId);
+      widgetClearedRef.current = true;
+      void phone?.widget?.clear();
+    }
+    setProfileBoth((p) => ({ ...p, exists: false, open: false, name: '', hello: false }));
+    toast(msgs().profile.settings.deleted, 'info');
+    void logoutRef.current('user');
+    return null;
+  }, [flushVault, setProfileBoth, setVaultStatusBoth, scheduleVaultSave, setBackgroundBoth, toast]);
+
+  /**
+   * "Profil sperren" on the bank's login form after an unlock, and its idle
+   * time there: the profile closes, the unlock screen is back. A login still
+   * being asked is called off first: it would open the Übersicht over a
+   * locked profile.
+   */
+  const lockProfile = useCallback(() => {
+    if (!profileRef.current.open) return;
+    cancelConnect();
+    setProfileBoth((p) => ({ ...p, open: false }));
+    void post('/api/profile', { op: 'lock' }).catch(() => {});
+  }, [setProfileBoth, cancelConnect]);
+
+  /** "Passwort vergessen": the profile is set aside, and the bank's login comes back. */
+  const forgetProfile = useCallback(async () => {
+    try {
+      await post('/api/profile', { op: 'aside' });
+    } catch (err) {
+      toast((err as Error).message, 'error');
+      return;
+    }
+    profileBanksRef.current = [];
+    setProfileBoth((p) => ({ ...p, exists: false, open: false, name: '', hello: false, damaged: false }));
+  }, [setProfileBoth, toast]);
+
+  const openProfileCreate = useCallback(() => setProfileCreateOpen(true), []);
+  const closeProfileCreate = useCallback(() => {
+    profileDeferredRef.current = true;
+    setProfileCreateOpen(false);
   }, []);
 
   const chooseTanMethod = useCallback(async (method: SerializedTanMethod, tanMediaName?: string) => {
@@ -3754,6 +4232,12 @@ function useFintsState() {
    */
   const forgetLinkedPin = useCallback(async (login: { blz: string; userId: string }) => {
     const primary = sessionRef.current;
+    // Girovo 7, the profile open: the PIN is the profile's.
+    if (profileRef.current.open) {
+      await post('/api/profile', { op: 'forgetPin', login: { blz: login.blz, userId: login.userId } })
+        .catch(() => { /* the next refusal asks again */ });
+      return;
+    }
     if (IS_ANDROID) {
       const own = bankRef.current;
       if (primary && own && userIdRef.current) {
@@ -3913,9 +4397,11 @@ function useFintsState() {
     // A bank logged in on its own after the fingerprint leaves the account on
     // screen where it was: the user did not ask for that bank.
     if (!flow.auto) selectAccount(joined.added[0]);
-    if (!flow.sealed) void (IS_ANDROID ? offerSeal(link) : offerLinkedUnlock(link));
+    // Girovo 7, the profile open: the bank joins the profile, its PIN once its bank has taken it.
+    if (profileRef.current.open && link.sessionId) void keepInProfile(link.sessionId, chosen.name, list.map((a) => a.accountNumber));
+    else if (!flow.sealed) void (IS_ANDROID ? offerSeal(link) : offerLinkedUnlock(link));
     return null;
-  }, [releaseFlowBusy, updateAddBank, purgeAccounts, setLinksBoth, updateVault, setAddBankBoth, toast, selectAccount, loadLinkedHistory, offerSeal, offerLinkedUnlock]);
+  }, [releaseFlowBusy, updateAddBank, purgeAccounts, setLinksBoth, updateVault, setAddBankBoth, toast, selectAccount, loadLinkedHistory, offerSeal, offerLinkedUnlock, keepInProfile]);
 
   /**
    * Step two of the flow: the bank is asked for this login, a session of its
@@ -4054,13 +4540,30 @@ function useFintsState() {
    * forgets it. A remembered one is only forgotten.
    */
   const removeBank = useCallback((entry: BankEntry) => {
-    if (entry.state === 'primary') return;
     if (busyRef.current) {
       toast(msgs().provider.busy, 'info');
       return;
     }
+    if (entry.state === 'primary') {
+      // Girovo 7, the profile open: no bank holds the data any more, so the
+      // bank the app opened with can go too. Its session carries the view, so
+      // the view ends with it; the next unlock logs the other banks in.
+      if (!profileRef.current.open || !userIdRef.current) return;
+      const own = { blz: entry.bank.blz, userId: userIdRef.current };
+      profileBanksRef.current = profileBanksRef.current.filter((b) => !sameLogin(b, own));
+      void post('/api/profile', { op: 'remove', login: own })
+        .catch(() => { /* still in the profile: it logs in again next time */ })
+        .finally(() => void logoutRef.current('user'));
+      return;
+    }
     const link = linksRef.current.find((l) => l.id === entry.key) ?? null;
     const login = link ? { blz: link.bank.blz, userId: link.userId } : entry.ref;
+    // Girovo 7, the profile open: the bank leaves the profile too (synchronously
+    // here first, so the list does not take it back in from the profile's banks).
+    if (login && profileRef.current.open) {
+      profileBanksRef.current = profileBanksRef.current.filter((b) => !sameLogin(b, login));
+      void post('/api/profile', { op: 'remove', login: { blz: login.blz, userId: login.userId } }).catch(() => {});
+    }
     if (link) {
       dropSession(link.sessionId);
       const gone = new Set(link.accountNumbers);
@@ -4142,7 +4645,7 @@ function useFintsState() {
       openedLinkedRef.current = [];
       if (linkedUnlockRef.current) setLinkedUnlockBoth(false);
       if (windowsHelloRef.current) setWindowsHelloBoth(false);
-      if (securityKeysRef.current?.length) setSecurityKeysBoth([]);
+      if (securityKeysRef.current?.length && !profileRef.current.open) setSecurityKeysBoth([]);
       if (backgroundRef.current) {
         setBackgroundBoth(false);
         void shellSchedule(false);
@@ -4155,6 +4658,8 @@ function useFintsState() {
 
   /** Everything a session owns, back to its pre-login state. Preferences stay. */
   const resetSession = useCallback(() => {
+    // Girovo Next: the conversations about the bookings end with the session.
+    clearAsk();
     waitGenRef.current++;
     waitCbRef.current = {};
     stopTimers();
@@ -4260,6 +4765,8 @@ function useFintsState() {
     setShortcutsOpenState(false);
     setLogoutConfirmOpen(false);
     setForgetDeviceOpenState(false);
+    // The next login asks again, after its own checks (the further banks first).
+    setProfileCreateOpen(false);
     setAppliedRange(defaultRange());
 
     messagesRef.current = [];
@@ -4298,12 +4805,21 @@ function useFintsState() {
     if (reason !== 'idle' && reason !== 'expired' && reason !== 'cancelled' && reason !== 'hidden') reason = 'user';
     const sid = sessionRef.current;
     if (!sid) {
+      // Girovo 7: a profile open without a bank logged in (none had a PIN
+      // that worked) is closed all the same.
+      if (profileRef.current.open) {
+        setProfileBoth((p) => ({ ...p, open: false }));
+        void post('/api/profile', { op: 'lock' }).catch(() => { /* closing the window closes it */ });
+      }
       // A straggling idle tick or 401 after the session already ended, or a
       // second press on "Abmelden": nothing is left to end or to announce.
       if (reason === 'user' || reason === 'cancelled') resetSession();
       return;
     }
 
+    // What still has to go into the vault (Girovo API's grants, Verlauf and
+    // ended requests) goes in now, while the vault takes changes.
+    runBeforeLogout();
     // Captured before the reset below empties the vault. An expired session
     // cannot take a save any more, so that one is not attempted.
     const saved = reason === 'expired' ? Promise.resolve() : flushVault();
@@ -4321,6 +4837,11 @@ function useFintsState() {
     // added (still being asked: called off).
     const sids = [sid, ...linksRef.current.map((l) => l.sessionId), addBankRef.current?.sessionId]
       .filter((s): s is string => !!s);
+    // Girovo 7: logging out locks the profile. The unlock screen comes up at
+    // once; the profile is closed on the server after the last save below.
+    const lockAfter = profileRef.current.open;
+    if (lockAfter) setProfileBoth((p) => ({ ...p, open: false }));
+    profileKeepRef.current.clear();
     cancelConnect();
     resetSession();
     setAutoLoggedOut(reason === 'idle' || reason === 'expired');
@@ -4339,6 +4860,7 @@ function useFintsState() {
     }
 
     await Promise.race([saved, delay(LOGOUT_FLUSH_TIMEOUT_MS)]);
+    if (lockAfter) await post('/api/profile', { op: 'lock' }).catch(() => { /* closing the window closes it */ });
     // Best effort — the server's 30-minute sweep remains. The PIN is said to
     // be gone only once every session that held one confirmed it.
     const results = await Promise.allSettled(sids.map((s) => post('/api/logout', { sessionId: s })));
@@ -4346,7 +4868,7 @@ function useFintsState() {
     if (notice != null && said && dropped) {
       rewordToast(notice, logoutNotice(said, true, unclear));
     }
-  }, [flushVault, cancelConnect, resetSession, toast, rewordToast]);
+  }, [flushVault, cancelConnect, resetSession, toast, rewordToast, setProfileBoth]);
 
   logoutRef.current = logout;
 
@@ -4426,10 +4948,13 @@ function useFintsState() {
         void forgetHello({ blz: own.blz, userId: userIdRef.current });
         if (windowsHelloRef.current) setWindowsHelloBoth(false);
         void forgetSecurityKeys({ blz: own.blz, userId: userIdRef.current });
-        if (securityKeysRef.current?.length) setSecurityKeysBoth([]);
+        if (securityKeysRef.current?.length && !profileRef.current.open) setSecurityKeysBoth([]);
       }
-      // …and so is the one the checks for new Umsätze would use.
+      // …and so is the one the checks for new Umsätze would use, and the profile's (Girovo 7).
       if (userIdRef.current) void forgetBackgroundLogin({ blz: own.blz, userId: userIdRef.current });
+      if (profileRef.current.open && userIdRef.current) {
+        void post('/api/profile', { op: 'forgetPin', login: { blz: own.blz, userId: userIdRef.current } }).catch(() => {});
+      }
       // The route took the further banks' PINs sealed with it too (.linked): the switch says so.
       if (linkedUnlockRef.current) setLinkedUnlockBoth(false);
       toast(said.firstPinRefused(own.name), 'error', 20_000);
@@ -4845,6 +5370,17 @@ function useFintsState() {
     return { pendingCache: cache, pendingInfo: info };
   }, [notedFetched, pendingFetched, statementInfo, txCache]);
 
+  /**
+   * Every loaded booking a category rule reaches: the statements' and every
+   * Vorgemerkte as read, the ones the bank booked since included (setCategory
+   * lifts their choices too, and "Mit Girovo AI kategorisieren" checks them).
+   */
+  const loadedTxs = useMemo(() => [
+    ...Object.values(txCache).flatMap((e) => e.txs),
+    ...Object.values(pendingFetched).flatMap((e) => e.txs),
+    ...Object.values(notedFetched).flatMap((e) => e.txs),
+  ], [txCache, pendingFetched, notedFetched]);
+
   const ownIbans = useMemo(
     () => [...new Set(accounts.map((a) => compactIban(a.iban)).filter(Boolean))],
     [accounts],
@@ -5179,6 +5715,96 @@ function useFintsState() {
     return () => clearTimeout(timer);
   }, [view, busy, addBankKept, vaultStatus, banks, openAddBank, openedLinkedTick]);
 
+  // Girovo 7, the profile open: every bank it knows shows in the list, the
+  // ones not logged in as banks to log in to (and the chain above finds them).
+  useEffect(() => {
+    if (!profile.open || vaultStatus !== 'ready' || !bank || !userId) return;
+    updateVault((v) => {
+      const next = withProfileBanks(v.linkedBanks ?? [], profileBanksRef.current, { blz: bank.blz, userId });
+      return next ? withLinkedBanks(v, next) : v;
+    });
+  }, [profile.open, vaultStatus, bank, userId, updateVault]);
+
+  // Girovo 7, the profile open: Einstellungen' security keys are the profile's.
+  useEffect(() => {
+    if (!profile.open || IS_ANDROID) return;
+    let live = true;
+    void securityKeyAvailable().then((available) => {
+      if (!live || !available) return;
+      const keys = profileRef.current.keys ?? [];
+      setSecurityKeysBoth(keys.map(({ id, added, name }) => ({ id, added, ...(name ? { name } : {}) })));
+    });
+    return () => { live = false; };
+  }, [profile.open, setSecurityKeysBoth]);
+
+  // The picture chosen in the Sitzung panel goes beside the profile's name
+  // too, so the unlock screen shows it (lib/profile.ts setProfileFace).
+  const chosenAvatar = vault?.avatar;
+  const chosenImage = vault?.avatarImage;
+  useEffect(() => {
+    if (!profile.open || vaultStatus !== 'ready') return;
+    const face = chosenAvatar ? { avatar: chosenAvatar, ...(chosenAvatar === 'own' && chosenImage ? { image: chosenImage } : {}) } : null;
+    if (JSON.stringify(face) === JSON.stringify(profileRef.current.face ?? null)) return;
+    void post<{ face: ProfileInfo['face'] | null }>('/api/profile', { op: 'face', face })
+      .then((r) => setProfileBoth((p) => {
+        const next = { ...p };
+        if (r.face) next.face = r.face;
+        else delete next.face;
+        return next;
+      }))
+      .catch(() => { /* the unlock screen keeps what it had */ });
+  }, [profile.open, vaultStatus, chosenAvatar, chosenImage, setProfileBoth]);
+
+  // A bank whose PIN waited for its bank's word (keepInProfile) is asked
+  // again after each read: by then a remembered device's PIN has been taken.
+  useEffect(() => {
+    if (!profile.open) return;
+    for (const [sid, w] of profileKeepRef.current) {
+      if (w.asking) continue;
+      const live = sid === sessionRef.current || linksRef.current.some((l) => l.sessionId === sid);
+      if (!live) profileKeepRef.current.delete(sid);
+      else void keepInProfile(sid, w.name, w.accounts);
+    }
+  }, [profile.open, balanceAt, fetches, keepInProfile]);
+
+  // Girovo 7: the profile open on the login screen (no bank logged in after
+  // the unlock) closes by itself after the idle time, as a session would.
+  // It counts from the last key or click, and waits while a login is asked.
+  useEffect(() => {
+    if (!profile.open || view !== 'login' || profileSigningIn) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(fire, idleMinutes * 60_000);
+    };
+    const fire = () => {
+      if (connectAttemptRef.current || busyRef.current || waitRef.current.open) arm();
+      else lockProfile();
+    };
+    window.addEventListener('keydown', arm, true);
+    window.addEventListener('pointerdown', arm, true);
+    arm();
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('keydown', arm, true);
+      window.removeEventListener('pointerdown', arm, true);
+    };
+  }, [profile.open, view, profileSigningIn, idleMinutes, lockProfile]);
+
+  // No profile yet on a desktop that keeps one: Girovo 7 needs one (owner,
+  // 2026-11-15), so after a login its dialog comes up and stays until it is
+  // made, the further banks the login opened logged in first, so they move
+  // in with it. Abmelden is the only other way out; "Später" only where this
+  // computer cannot keep a profile at all (CreateProfileDialog).
+  useEffect(() => {
+    if (view !== 'dashboard' || busy || addBankKept || openedLinkedRef.current.length || profileDeferredRef.current) return;
+    // Only over saved data that was read: not while it is unreadable (reset
+    // first, in Einstellungen) and not after a wipe, which keeps nothing this session.
+    if (!profile.served || profile.exists || vaultStatus !== 'ready') return;
+    const timer = setTimeout(() => setProfileCreateOpen(true), 1200);
+    return () => clearTimeout(timer);
+  }, [view, busy, addBankKept, profile.served, profile.exists, vaultStatus]);
+
   const categoryRules = vault?.categoryRules;
   // As shown: entries not moved yet under the booking they lead to (shownFiled).
   const txCategories = shownFiled.txCategories;
@@ -5257,6 +5883,17 @@ function useFintsState() {
     store.set('fints.notice.dining', '1');
     if (own.includes('leisure')) toast(msgs().provider.diningSplit, 'info', 9000);
   }, [vault, toast]);
+
+  // Girovo AI's cleaned names on the desktop (components/insights/ai/useAiNames.ts):
+  // shown through the same txText path as Nano's brands, asked in the background.
+  const aiNames = useAiNames({ vault, updateVault, txByAccount, pending: pendingFetched, noted: notedFetched });
+  // Until they are on, the desktop shows every name as the bank sent it (lib/format.ts setNameTidying); the phone tidies.
+  useMemo(() => {
+    setNameTidying(IS_ANDROID || aiNames !== null);
+    setAiNames(aiNames);
+  }, [aiNames]);
+  // The lists' names as one value: a new map when either kind changes, so rows and rankings redraw.
+  const shownNames = useMemo(() => (aiNames ? new Map(brandNames) : brandNames), [brandNames, aiNames]);
 
   // Gemini Nano's clean names for the lists (lib/nano-names.ts) — Android
   // only, where Nano is; the desktop's route answers "unavailable". Card
@@ -5354,7 +5991,7 @@ function useFintsState() {
     return (tx: SerializedTransaction): CategoryResult => {
       const hit = memo.get(tx);
       if (hit) return hit;
-      const merchant = merchants[getMerchantKey(tx)] ?? merchants[counterpartyName(tx)] ?? null;
+      const merchant = merchantFor(merchants, tx);
       let result: CategoryResult;
       try {
         result = categorize(tx, {
@@ -5383,7 +6020,7 @@ function useFintsState() {
     return (tx: SerializedTransaction): CategoryGuess => {
       const hit = memo.get(tx);
       if (hit) return hit;
-      const merchant = merchants[getMerchantKey(tx)] ?? merchants[counterpartyName(tx)] ?? null;
+      const merchant = merchantFor(merchants, tx);
       let result: CategoryGuess;
       try {
         result = explainGuess(tx, { ownIbans: own, merchantLabel: merchant?.label ?? null, modelGuesses });
@@ -5632,14 +6269,9 @@ function useFintsState() {
     // A counterparty with neither IBAN, creditor ID nor name cannot carry a rule.
     if (opts.rule && who !== 'name:?') {
       const stale = new Set([key, ...olds]);
-      const loaded = [
-        ...Object.values(txCache).flatMap((e) => e.txs),
-        ...Object.values(pendingFetched).flatMap((e) => e.txs),
-        ...Object.values(notedFetched).flatMap((e) => e.txs),
-      ];
       // Every loaded booking the rule files, in either spelling.
       const reach = { ...vaultRef.current?.categoryRules, [who]: id };
-      for (const t of loaded) {
+      for (const t of loadedTxs) {
         if (counterpartyRuleKey(reach, t) !== who) continue;
         stale.add(txKey(t));
         for (const k of leadingRef.current(txKey(t))) stale.add(k);
@@ -5657,7 +6289,7 @@ function useFintsState() {
       const overrides = dropKeys(v.txCategories, olds);
       return v.txCategories[key] === id && overrides === v.txCategories ? v : { ...v, txCategories: { ...overrides, [key]: id } };
     });
-  }, [txCache, pendingFetched, notedFetched, updateVault]);
+  }, [loadedTxs, updateVault]);
 
   /**
    * Splits one booking across categories (lib/splits.ts) — `parts` in whole
@@ -5759,6 +6391,31 @@ function useFintsState() {
       return rest as VaultData;
     });
   }, [updateVault]);
+
+  /** Aufteilen's requests from a booking (lib/split-requests.ts), kept so Girovo AI can say who still owes what. */
+  const recordSplitRequests = useCallback((tx: SerializedTransaction, people: { name: string; cents: number }[]) => {
+    if (!people.length) return;
+    updateVault((v) => ({ ...v, splitRequests: withRequests(v.splitRequests ?? [], txKey(tx), people, dayKey(new Date())) }));
+  }, [updateVault]);
+
+  // A request is paid once money from that person comes in (lib/split-requests.ts settleRequests).
+  const splitRequests = vault?.splitRequests;
+  useEffect(() => {
+    if (!splitRequests?.some((r) => !r.paid)) return;
+    const incoming: Incoming[] = Object.values(txByAccount).flat().filter((tx) => tx.amount > 0).map((tx) => ({
+      key: txKey(tx),
+      day: bankDay(tx),
+      cents: Math.round(tx.amount * 100),
+      names: [counterpartyName(tx), String(tx.remoteName ?? '')].filter(Boolean),
+      // A creditor's money or a salary is never a friend paying back (a legal form in the name is checked there too).
+      business: !!txCreditorId(tx) || categoryOf(tx).id === 'income',
+    }));
+    updateVault((v) => {
+      const list = v.splitRequests ?? [];
+      const settled = settleRequests(list, incoming);
+      return settled === list ? v : { ...v, splitRequests: [...settled] };
+    });
+  }, [splitRequests, txByAccount, categoryOf, updateVault]);
 
   const setBudgets = useCallback((next: Budgets) => {
     updateVault((v) => {
@@ -5992,6 +6649,14 @@ function useFintsState() {
     }
   }, [accounts, bankOf, toast]);
 
+  /** A Kündigungsschreiben (lib/cancel-letter.ts) as a PDF: the user's letter, sent by nobody but them. */
+  const printLetter = useCallback((letter: CancelLetter, file: string) => {
+    setPrintJob({ kind: 'letter', letter, file });
+    if (typeof window === 'undefined' || !window.electronPDF) {
+      toast(msgs().provider.printAsPdf, 'info', 6000);
+    }
+  }, [toast]);
+
   const closePrintJob = useCallback(() => setPrintJob(null), []);
 
   return {
@@ -5999,7 +6664,7 @@ function useFintsState() {
     view, meta, popularBanks, logoFiles, bank, sessionId, userId,
     bankChecking, staleBank,
     tanMethods, selectedMethod, mediaChoice, tanMethodError,
-    accounts, activeAccount, balances, transactions, pendingCache, pendingInfo, txError, merchants,
+    accounts, activeAccount, balances, transactions, pendingCache, pendingInfo, loadedTxs, txError, merchants,
     txErrors, balanceErrors, balanceLoading, loadingAllBalances,
     portfolios, portfolioErrors, portfolioLoading, loadPortfolio,
     docs, docsLocked, docsResettable, loadDocs, resetDocs, readDoc, openDoc, removeDoc, keepReceipt, receiptsOf, receiptKeys,
@@ -6032,7 +6697,7 @@ function useFintsState() {
     forgetDevice, logout, stayLoggedIn, toast, dismissToast,
     requestLogout, closeLogoutConfirm, setForgetDeviceOpen,
     retryWait, cancelWait, closeWait, submitTan, printStatement, printTransaction, printMessage, closePrintJob,
-    printTaxYear, loadRange,
+    printTaxYear, printLetter, loadRange,
     makeBackup, restoreBackup, inspectBankFile, importBankFile,
     togglePrivacy, setIdleMinutes, setSingleKeyShortcuts, setBalancesAtLogin, setBookingsAtLogin,
     setLogoConsent,
@@ -6048,10 +6713,10 @@ function useFintsState() {
     categoryOf, setCategory, setSplit,
     removeCategoryRule,
     addCustomCategory, renameCustomCategory, deleteCustomCategory,
-    modelGuesses, brandNames,
+    modelGuesses, brandNames: shownNames,
     // Girovo Plus (lib/plus.ts)
     plus, plusOpen, openPlus, closePlus,
-    categoryGuessOf, setBudgets, setGoal, noteOf, setNote,
+    categoryGuessOf, setBudgets, setGoal, recordSplitRequests, noteOf, setNote,
     // more banks (lib/linked-banks.ts)
     links, banks, bankOf, activeBank, addBank,
     openAddBank, closeAddBank, pickAddBank, connectAddBank, chooseAddBankMethod, clearAddBankMedia, addBankBack,
@@ -6061,12 +6726,13 @@ function useFintsState() {
     forgetLinkedPin,
     // Windows Hello in place of the first login's PIN on the desktop (lib/windows-hello.ts)
     windowsHello, setWindowsHello,
+    // Girovo 7: the profile above all banks on the desktop (lib/profile.ts)
+    profile, profileSigningIn, profileCreateOpen, openProfileCreate, closeProfileCreate,
+    unlockProfile, lockProfile, createProfile, renameProfile, changeProfilePassword, setProfileHello, deleteProfile, forgetProfile,
     securityKeys, addSecurityKey, renameSecurityKey, removeSecurityKey,
     // "Neue Umsätze melden" (lib/background-check.ts)
     backgroundChecks, backgroundAsk, setBackgroundChecks, openBackgroundAsk, closeBackgroundAsk,
     backgroundAlerts, sendAlertWatch, askCategory,
-    // "Neu in Girovo 6" (components/NewInSix.tsx)
-    newInSix, openNewInSix, closeNewInSix,
     // sync between devices (lib/sync.ts)
     sync, syncOpen, openSync, closeSync, syncNow, createSync, syncCode, joinSync, leaveSync,
   };
@@ -6147,6 +6813,21 @@ const withoutReminder = (v: VaultData, id: string): VaultData => {
   return Object.keys(left).length ? { ...rest, contractReminders: left } : rest;
 };
 
+/**
+ * What the profile's locks take beside the way in (lib/profile.ts): the desktop
+ * shell's DPAPI secret; on the phone the server keeps the device's own and
+ * needs none from the page (app/api/profile), so any word stands in for it.
+ */
+async function profileSecret(): Promise<string | null> {
+  return IS_ANDROID ? 'phone' : linkedUnlockSecret();
+}
+
+/** Android's fingerprint prompt for the profile: opening it, or setting the fingerprint up for it. */
+function fingerprintTexts(enroll: boolean) {
+  const said = msgs().profile.prompt;
+  return { title: enroll ? said.enrollTitle : said.unlockTitle, subtitle: said.subtitle, cancel: msgs().common.cancel };
+}
+
 /** The desktop shell's secret for the further banks' PINs (src-tauri/src/secret.rs); null anywhere else. */
 async function linkedUnlockSecret(): Promise<string | null> {
   if (IS_ANDROID || typeof window === 'undefined' || !window.electronLinkedUnlock) return null;
@@ -6174,8 +6855,8 @@ export function useFints(): FintsApi {
  */
 export function useMerchant(tx: SerializedTransaction): Merchant | null {
   const { merchants } = useFints();
-  const key = useMemo(() => getMerchantKey(tx), [tx]);
-  return useMemo(() => merchants[key] ?? merchants[counterpartyName(tx)] ?? null, [merchants, key, tx]);
+  // One lookup for every face of a booking (components/transactions/model.ts merchantFor).
+  return useMemo(() => merchantFor(merchants, tx), [merchants, tx]);
 }
 
 /** Convenience: the logo filename for a brand, or undefined for a monogram. */

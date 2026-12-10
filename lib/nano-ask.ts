@@ -27,7 +27,8 @@ import { CATEGORIES, counterpartyName, type BuiltinCategoryId, type CategoryId }
 import { foldText } from './categorize.ts';
 import type { SerializedTransaction } from './fints-types.ts';
 
-export type AskKind = 'sum' | 'count' | 'largest' | 'last' | 'average' | 'rank' | 'compare';
+/** 'list': the bookings themselves ("Zeig alle Zahlungen an Amazon"), the newest first. */
+export type AskKind = 'sum' | 'count' | 'largest' | 'last' | 'average' | 'rank' | 'compare' | 'list';
 export type AskDir = 'out' | 'in' | 'all';
 export type AskPeriod =
   | { kind: 'all' }
@@ -60,6 +61,8 @@ export type AskQuery = {
   rank?: AskRank;
   /** kind 'compare': the period `period` is set against ("letzten Monat" in "mehr als letzten Monat?"). */
   against?: AskPeriod;
+  /** kind 'average': per month (the default, also when left out) or per year ("pro Jahr", "jährlich"). */
+  per?: 'month' | 'year';
 };
 
 /** The categories Nano may name: those a question can mean. */
@@ -211,6 +214,7 @@ const CATEGORY_WORDS: Array<[BuiltinCategoryId, string[]]> = [
   ['dining', [
     'RESTAURANT', 'ESSEN GEHEN', 'ESSEN BESTELL', 'AUSWAERTS', 'LIEFERDIENST', 'GASTRONOMIE', 'IMBISS', 'CAFES', 'KNEIPE',
     'DOENER', 'SUSHI', 'FAST FOOD', 'EATING OUT', 'DINING', 'TAKEAWAY', 'TAKE AWAY', 'FOOD DELIVERY',
+    'GEGESSEN', 'EAT OUT', 'ATE OUT', 'TAKEOUT',
   ]],
   ['leisure', [
     'FREIZEIT', 'KINO', 'KONZERT', 'THEATER', 'URLAUB', 'HOTEL', 'FITNESS', 'VIDEOSPIEL', 'GAMES', 'GAMING', 'CINEMA',
@@ -228,27 +232,56 @@ const CATEGORY_WORDS: Array<[BuiltinCategoryId, string[]]> = [
 const NOT_A_SEARCH = new Set(
   ('GELD AUSGABE AUSGABEN AUSGEGEBEN EINNAHMEN UMSATZ UMSAETZE BUCHUNG BUCHUNGEN KONTO ZAHLUNG ZAHLUNGEN UEBERWEISUNG UEBERWEISUNGEN '
     + 'ALLES INSGESAMT MICH MIR MEIN MEINE MEINEN MEINEM MEINER DEN DIE DAS DEM DER EIN EINE EINEN SACHEN DINGE '
-    + 'MONEY SPENDING SPENT PAYMENTS PAYMENT ALL TOTAL AVERAGE ME MY THE IT THAT THIS THINGS STUFF').split(' '),
+    + 'WEN WEM WER WAS WELCHE WELCHEN WELCHEM WELCHER WELCHES IHR IHM IHN IHNEN SIE ER ES UNS EUCH DIR DICH DU '
+    + 'MONEY SPENDING SPENT PAYMENTS PAYMENT ALL TOTAL AVERAGE ME MY THE IT THAT THIS THINGS STUFF HER HIM THEM WHOM WHO WHICH YOU MOST OFTEN').split(' '),
 );
 
 const KIND_RULES: Array<[RegExp, AskKind]> = [
-  [/\bZULETZT\b|\bLETZTE[SN]? MAL\b|^WANN\b|\bLAST TIME\b|^WHEN\b|\bMOST RECENT\b/, 'last'],
+  [/\bZULETZT\b|\bLETZTE[SN]? MAL\b|^WANN\b|\bLAST TIME\b|^WHEN\b|\bMOST RECENT\b|\bLETZTE[NSR]? (?:BUCHUNG|UMSATZ|ZAHLUNG|UEBERWEISUNG|EINGANG|ABBUCHUNG)\b|\bLAST (?:PAYMENT|TRANSACTION|BOOKING|TRANSFER)\b/, 'last'],
   [/\b(?:GROESSTE[NMRS]?|TEUERSTE[NMRS]?|HOECHSTE[NMRS]?|LARGEST|BIGGEST|HIGHEST|MOST EXPENSIVE)\b/, 'largest'],
   [/\bWIE OFT\b|\bWIE HAEUFIG\b|\bWIE VIELE (?:MAL|BUCHUNGEN|UMSAETZE|ZAHLUNGEN)\b|\bANZAHL\b|\bHOW OFTEN\b|\bHOW MANY\b/, 'count'],
   [/\bPRO MONAT\b|\bIM MONAT\b|\bMONATLICH|\bIM SCHNITT\b|\bDURCHSCHNITT|\bPER MONTH\b|\bA MONTH\b|\bMONTHLY\b|\bAVERAGE\b/, 'average'],
 ];
 
+/**
+ * An average per year: "pro Jahr", "im Jahr", "jährlich", "a year". Not "im
+ * Jahr 2025" (a period), not "half a year" or "a year ago".
+ */
+const PER_YEAR = /\bPRO JAHR\b|\bIM JAHRE?\b(?! (?:19|20)\d\d\b| DAVOR\b| ZUVOR\b| VORHER\b)|\bJAEHRLICH|\bJEDES JAHR\b|\bAUFS JAHR\b|\bAUF EIN JAHR\b|\bJAHRES(?:SCHNITT|DURCHSCHNITT)\b|\bPER YEAR\b|(?<!\bHALF )\bA YEAR\b(?! AGO\b)|\bEVERY YEAR\b|\bYEARLY\b|\bANNUAL(?:LY)?\b|\bPER ANNUM\b/;
+/** An average said per month in so many words ("im Schnitt" alone says neither). */
+const PER_MONTH = /\bPRO MONAT\b|\bIM MONAT\b|\bMONATLICH|\bPER MONTH\b|\bA MONTH\b|\bMONTHLY\b/;
+
+/** The bookings themselves: "Zeig alle Zahlungen an Amazon", "Liste Rewe", "alle Umsätze bei Rewe", "Show me all …". */
+const LIST = new RegExp(
+  '^(?:BITTE |KANNST DU (?:MIR )?|PLEASE |CAN YOU )?(?:ZEIG|SHOW|LIST)\\b|\\bZEIG(?:E|ST)?\\b|\\bANZEIGEN\\b|\\bAUFLISTEN\\b|\\bLISTE\\b'
+  + '|\\bSHOW ME\\b|\\bLIST (?:ALL|MY|EVERY)\\b'
+  + '|\\bALLE (?:(?:MEINE[NR]? |DIE )?(?:ZAHLUNGEN|BUCHUNGEN|UMSAETZE|UEBERWEISUNGEN|ABBUCHUNGEN|LASTSCHRIFTEN|EINKAEUFE|AUSGABEN|EINGAENGE|BESTELLUNGEN) )?(?:AN|VON|VOM|BEI|BEIM|FUER)\\b'
+  + '|\\bALL (?:(?:MY|THE) )?(?:PAYMENTS|TRANSACTIONS|TRANSFERS|PURCHASES|CHARGES|BOOKINGS)\\b',
+);
+/** A total asked for: "Zeig mir, wie viel …" is a sum, not a list. */
+const ASKS_TOTAL = /\bWIE ?VIEL\b|\bINSGESAMT\b|\bZUSAMMEN\b|\bSUMME\b|\bHOW MUCH\b|\bIN TOTAL\b|\bTOTAL\b/;
+
 /** A ranking: "am meisten", "am häufigsten", "Top 5" … — and of what, and by what. */
-const RANK = /\bAM (?:MEISTEN|HAEUFIGSTEN|OEFTESTEN)\b|\bMEISTE[NS]? GELD\b|\bMOST\b|\bTOP(?: \d+)?\b|\bRANGLISTE\b|\bRANKING\b|\bHAUPTAUSGABEN\b|\bGROESSTEN (?:POSTEN|AUSGABEPOSTEN|KATEGORIEN)\b/;
-const RANK_PAYEE = /(?:^| )(?:WO|BEI WEM|AN WEN|VON WEM|WELCHE[NMRS]? (?:LAEDEN|LADEN|HAENDLERN?|SHOPS?|GESCHAEFTEN?|FIRMEN|FIRMA|EMPFAENGER|RESTAURANTS?|CAFES?)|WHERE|WHO|WHICH (?:SHOPS?|STORES?|MERCHANTS?|RESTAURANTS?|PAYEES?))(?= |$)/;
-const RANK_COUNT = /\bAM (?:HAEUFIGSTEN|OEFTESTEN)\b|\bMOST OFTEN\b|\bHOW OFTEN\b/;
+const RANK = /\bAM (?:MEISTEN|HAEUFIGSTEN|OEFTESTEN)\b|\bMEISTE[NS]? GELD\b|\bDIE MEISTEN\b|\b(?:TEUERSTEN|GROESSTEN|HOECHSTEN|BIGGEST|LARGEST|TOP) (?:KATEGORIEN|POSTEN|HAENDLER|LAEDEN|SHOPS|EMPFAENGER|CATEGORIES|MERCHANTS|STORES|PAYEES)\b|\bMOST\b|\bTOP(?: \d+)?\b|\bRANGLISTE\b|\bRANKING\b|\bHAUPTAUSGABEN\b|\bGROESSTEN (?:POSTEN|AUSGABEPOSTEN|KATEGORIEN)\b/;
+const PLACES = '(?:LAEDEN|LADEN|HAENDLERN?|SHOPS?|GESCHAEFTEN?|FIRMEN|FIRMA|EMPFAENGERN?|RESTAURANTS?|CAFES?|SUPERMAERKTEN?|SUPERMARKT|TANKSTELLEN?|TANKEN?|STORES?|MERCHANTS?|PAYEES?)';
+const RANK_PAYEE = new RegExp(`(?:^| )(?:WO|WER|BEI WEM|AN WEN|VON WEM|WELCHE[NMRS]? ${PLACES}|${PLACES}|WHERE|WHO|WHICH ${PLACES})(?= |$)`);
+/** A question for the places themselves ("Wo war ich essen?", "Und wo?", "Where did I shop?"): a ranking by payee, without "am meisten". */
+const WHERE = new RegExp(`^(?:UND )?WO(?= |$)|(?:^| )WO (?:WAR|WAREN|HABE|HAB|BIN|KAUFE|KAUFTE|GEHE|ESSE|TANKE|TANKTE)(?= |$)|(?:^| )BEI WEM(?= |$)|(?:^| )WHERE(?= |$)|(?:^| )(?:WELCHE[NMRS]?|WHICH) ${PLACES}(?= |$)`);
+const RANK_COUNT = /\bAM (?:HAEUFIGSTEN|OEFTESTEN)\b|\bMOST OFTEN\b|\bHOW OFTEN\b|\bMEISTEN (?:BUCHUNGEN|UMSAETZE|ZAHLUNGEN|EINKAEUFE)\b|\bMOST (?:TRANSACTIONS|PAYMENTS|PURCHASES)\b/;
 /** A comparison: needs a period on top ("mehr als 100 Euro" is none). */
-const COMPARE = /\bVERGLICHEN MIT\b|\bIM VERGLEICH\b|\bVERGLEICH\b|\bVS\b|\bVERSUS\b|\bGEGENUEBER\b|\b(?:MEHR|WENIGER)\b.*\bALS\b|\b(?:MORE|LESS)\b.*\bTHAN\b|\bCOMPARED\b|\bCOMPARE\b/;
+const COMPARE = /\bVERGLICHEN MIT\b|\bIM VERGLEICH\b|\bVERGLEICH\b|\bVS\b|\bVERSUS\b|\bGEGENUEBER\b|\b(?:HOEHER|NIEDRIGER|HIGHER|LOWER)\b|\b(?:MEHR|WENIGER)\b.*\bALS\b|\b(?:MORE|LESS)\b.*\bTHAN\b|\bCOMPARED\b|\bCOMPARE\b/;
+
+/** What a ranking is of, where the question says it: payees ("wo", "Händler") or categories ("wofür", "Kategorien"); null otherwise. */
+export function rankByFromQuestion(question: string): AskRank['by'] | null {
+  const text = fold(question);
+  if (RANK_PAYEE.test(text) || WHERE.test(text)) return 'payee';
+  return /\bWOFUER\b|\bKATEGORIE|\bWHAT (?:DO I|DID I) SPEND\b|\bCATEGOR/.test(text) ? 'category' : null;
+}
 
 /** A ranking the question asks for, or null. */
 export function rankFromQuestion(question: string): AskRank | null {
   const text = fold(question);
-  if (!RANK.test(text)) return null;
+  if (!RANK.test(text)) return WHERE.test(text) ? { by: 'payee', metric: RANK_COUNT.test(text) ? 'count' : 'sum' } : null;
   return { by: RANK_PAYEE.test(text) ? 'payee' : 'category', metric: RANK_COUNT.test(text) ? 'count' : 'sum' };
 }
 
@@ -271,9 +304,13 @@ function previousOf(running: AskPeriod): AskPeriod | null {
  * first — or null when the question compares nothing or names no period.
  */
 export function compareFromQuestion(question: string, today: string): { period: AskPeriod; against: AskPeriod } | null {
-  if (!COMPARE.test(fold(question))) return null;
+  const text = fold(question);
+  // "gegen" compares only between two periods ("2026 gegen 2025"); "gegen Hagel", "gegen Mitte September" do not.
+  const loose = !COMPARE.test(text) && /\bGEGEN\b/.test(text);
+  if (!COMPARE.test(text) && !loose) return null;
   const periods = periodsFromQuestion(question, today);
   if (periods.length >= 2) return { period: periods[0], against: periods[1] };
+  if (loose) return null;
   if (periods.length === 1) {
     const [only] = periods;
     const running = runningOf(only);
@@ -285,9 +322,19 @@ export function compareFromQuestion(question: string, today: string): { period: 
 }
 
 /** Words that say the money went out or came in; prepositions only where no such word does. */
-const OUT_WORDS = /\b(?:AUSGEGEBEN|AUSGABE|AUSGABEN|BEZAHLT|GEZAHLT|ZAHLE|ZAHLT|KOSTET|KOSTEN|GEKOSTET|UEBERWIESEN|SPENT|SPEND|PAID|PAY|COST|COSTS)\b/;
+const OUT_WORDS = /\b(?:AUSGEGEBEN|AUSGABE|AUSGABEN|ABBUCHUNG|ABBUCHUNGEN|LASTSCHRIFT|LASTSCHRIFTEN|BEZAHLT|GEZAHLT|ZAHLE|ZAHLT|KOSTET|KOSTEN|GEKOSTET|UEBERWIESEN|ABGEBUCHT|BERECHNET|ABGEZOGEN|EINGEZOGEN|SPENT|SPEND|PAID|PAY|COST|COSTS|CHARGED)\b/;
+/** Words for money taken, which "hat mir" does not turn around: "Was hat mir Vodafone abgebucht?" is money out. */
+const DEBIT_WORDS = /\b(?:ABGEBUCHT|BERECHNET|ABGEZOGEN|EINGEZOGEN|KOSTET|KOSTEN|GEKOSTET|CHARGED|COST|COSTS)\b/;
 const IN_WORDS = /BEKOMMEN|\b(?:ERHALTEN|EINGEGANGEN|EINGAENGE|EINGANG|EINGENOMMEN|EINNAHME|EINNAHMEN|VERDIENT|ERSTATTET|RECEIVED|EARNED|INCOME|REFUND)/;
 const OUT_TO = /\b(?:AN|BEI|FUER|TO|AT)\b/;
+/**
+ * Money to the asker: "Wer hat mir … überwiesen", "Was hat mir Lea geschickt", "Who sent me …",
+ * "How much did Lea send me?". Only with someone doing it: "Give me my spending at Amazon" and
+ * "Send me my Rewe total" ask the app for something and are no money in.
+ */
+const TO_ME = /\b(?:HAT|HABEN|HAETTE) MIR\b|\bAN MICH\b|\b\w+ (?:SENT|TRANSFERRED) ME\b|\b(?:DID|DOES|DO|HAS|HAVE|WILL) (?:\w+ ){1,3}(?:SEND|SENT|GIVE|GIVEN|PAY|PAID|TRANSFER|TRANSFERRED) ME\b|\b(?:PAID|GAVE|PAYS) ME\b|\bG(?:O|E)T PAID\b|\bBEEN PAID\b/;
+/** Both ways in so many words: "Ein- und Ausgaben", "Einnahmen und Ausgaben", "income and spending". */
+const BOTH_WAYS = /\bEIN UND AUSGABEN\b|\bEINNAHMEN UND AUSGABEN\b|\bAUSGABEN UND EINNAHMEN\b|\bINCOME AND (?:SPENDING|EXPENSES)\b|\b(?:SPENDING|EXPENSES) AND INCOME\b/;
 const IN_FROM = /\b(?:VON|VOM|FROM)\b/;
 
 /** The words before a name: "an Amazon", "bei Rewe", "von Nadine", "für Netflix", "on Uber". */
@@ -308,7 +355,7 @@ const RULES: Array<[RegExp, (m: RegExpExecArray) => AskPeriod]> = [
   [/\b(?:LETZTE[NMR]?|VORIGE[NMR]?|VERGANGENE[NMR]?) MONAT\b|\bVORMONAT\b|\bLAST MONTH\b|\bPREVIOUS MONTH\b/, () => ({ kind: 'lastMonth' })],
   [/\b(?:DIESE[NMR]?|LAUFENDE[NMR]?) MONAT\b|\bTHIS MONTH\b/, () => ({ kind: 'thisMonth' })],
   [/\b(?:LETZTE[NMS]?|VORIGE[NMS]?|VERGANGENE[NMS]?) JAHR\b|\bVORJAHR\b|\bLAST YEAR\b/, () => ({ kind: 'lastYear' })],
-  [/\b(?:DIESE[NMS]?|LAUFENDE[NMS]?) JAHR\b|\bHEUER\b|\bTHIS YEAR\b|\bSEIT JANUAR\b/, () => ({ kind: 'thisYear' })],
+  [/\b(?:DIESE[NMS]?|LAUFENDE[NMS]?|GANZE[NS]?) JAHR\b|\bHEUER\b|\bWHOLE YEAR\b|\bTHIS YEAR\b|\bSEIT JANUAR\b|\bSEIT (?:ANFANG|BEGINN) (?:DES|DIESES) JAHRES\b|\bSEIT JAHRES(?:ANFANG|BEGINN)\b|\bSINCE THE (?:START|BEGINNING) OF THE YEAR\b|\bYEAR TO DATE\b|\bYTD\b/, () => ({ kind: 'thisYear' })],
   [/\bHALBE[NS]? JAHR\b|\bHALF A YEAR\b|\bSECHS MONATE/, () => ({ kind: 'months', months: 6 })],
   [new RegExp(`\\b${LAST_N} (\\d{1,3}|[A-Z]+) (TAGE?N?|DAYS|WOCHEN|WEEKS|MONATE?N?|MONTHS)\\b`), (m) => {
     const n = /^\d+$/.test(m[1]) ? +m[1] : NUMBERS[m[1]] ?? 0;
@@ -327,6 +374,8 @@ const bare = (s: string) => foldText(s).replace(/[^A-Z0-9]/g, '');
 export function categoryFromQuestion(question: string): BuiltinCategoryId | null {
   const text = ` ${fold(question)}`;
   for (const [id, words] of CATEGORY_WORDS) if (words.some((w) => text.includes(` ${w}`))) return id;
+  // "Wo war ich im Oktober essen?": "essen" with "wo" is eating out, whatever else the noun can mean.
+  if (/ WO /.test(`${text} `) && / ESSEN(?= |$)/.test(text)) return 'dining';
   return null;
 }
 
@@ -364,12 +413,45 @@ export function searchFromQuestion(question: string): string | null {
 export function kindFromQuestion(question: string): AskKind | null {
   const text = fold(question);
   for (const [re, kind] of KIND_RULES) if (re.test(text)) return kind;
-  return null;
+  if (PER_YEAR.test(text)) return 'average';
+  return LIST.test(text) && !ASKS_TOTAL.test(text) ? 'list' : null;
+}
+
+/**
+ * Whether an average is asked per month or per year in so many words; null
+ * where the question says neither ("im Schnitt"). Per month where it says both.
+ */
+export function perFromQuestion(question: string): 'month' | 'year' | null {
+  const text = fold(question);
+  if (PER_MONTH.test(text)) return 'month';
+  return PER_YEAR.test(text) ? 'year' : null;
+}
+
+/** Whether the question asks for a total ("wie viel", "insgesamt", "how much"). */
+export function asksTotal(question: string): boolean {
+  return ASKS_TOTAL.test(fold(question));
+}
+
+/**
+ * A list's direction: both ways unless a word says which. "Buchungen von Lea"
+ * are hers to you and yours to her; "an Amazon", "bei Rewe" go out.
+ */
+export function listDir(question: string, dir: AskDir | null): AskDir {
+  if (saysDirection(question)) return dir ?? 'out';
+  return dir === 'out' ? 'out' : 'all';
+}
+
+/** Whether the question has a word for money going out or coming in (not just "an", "bei", "von"). */
+export function saysDirection(question: string): boolean {
+  const text = fold(question);
+  return TO_ME.test(text) || OUT_WORDS.test(text) || IN_WORDS.test(text);
 }
 
 /** Out or in, as the question's verbs say — or its "an"/"von" where no verb does; null where it says neither or both. */
 export function dirFromQuestion(question: string): AskDir | null {
   const text = fold(question);
+  if (BOTH_WAYS.test(text)) return 'all';
+  if (TO_ME.test(text) && !DEBIT_WORDS.test(text)) return 'in';
   const out = OUT_WORDS.test(text);
   const into = IN_WORDS.test(text);
   if (out && into) return 'all';
@@ -399,6 +481,8 @@ function monthIn(word: string, beforeYear = false): number | null {
  */
 export function periodFromQuestion(question: string, today: string): AskPeriod | null {
   const folded = fold(question);
+  const part = partOfYear(folded, today);
+  if (part) return part;
   for (const [re, make] of RULES) {
     const m = re.exec(folded);
     if (m) {
@@ -419,6 +503,60 @@ export function periodFromQuestion(question: string, today: string): AskPeriod |
   }
   const y = words.find((w) => /^(?:19|20)\d{2}$/.test(w));
   return y && +y <= year ? { kind: 'year', year: +y } : null;
+}
+
+// i18n-data-start — quarters and halves, German and English
+// "Q1" alone may be a name (the fuel chain): a quarter only after "im", "in", "das" or before a year.
+const QUARTER_NTH = /\b(?:(ERSTE|ZWEITE|DRITTE|VIERTE|FIRST|SECOND|THIRD|FOURTH)[NMS]? (?:QUARTAL|QUARTER)|(?:IM|IN|DAS|THE) Q([1-4])|Q([1-4])(?= (?:(?:19|20)\d{2}\b|(?:LETZTE|VORIGE)[NMS]? JAHR|VORJAHR|LAST YEAR)))\b/;
+const LAST_YEAR_WORDS = /\b(?:(?:LETZTE|VORIGE|VERGANGENE)[NMS]? JAHR(?:ES)?|VORJAHR(?:ES)?|LAST YEAR)\b/;
+const QUARTER_LAST = /\b(?:(?:LETZTE|VORIGE|VERGANGENE)[NMS]? QUARTAL|VORQUARTAL|LAST QUARTER|PREVIOUS QUARTER)\b/;
+const QUARTER_THIS = /\b(?:(?:DIESE|LAUFENDE)[NMS]? QUARTAL|THIS QUARTER)\b/;
+const HALF_NTH = /\b(?:(ERSTE|ZWEITE)[NMS]? HALBJAHR|(FIRST|SECOND) HALF)\b/;
+const LAST_WEEKEND = /\b(?:(?:LETZTE|VORIGE|VERGANGENE)[NMS]? WOCHENENDE|LAST WEEKEND)\b/;
+const MONTH_SPAN = /\b(?:ZWISCHEN|VON|BETWEEN|FROM) ([A-Z]+) (?:UND|BIS|AND|TO|UNTIL) ([A-Z]+)\b/;
+const NTH: Record<string, number> = { ERSTE: 1, ZWEITE: 2, DRITTE: 3, VIERTE: 4, FIRST: 1, SECOND: 2, THIRD: 3, FOURTH: 4 };
+// i18n-data-end
+
+/** A quarter or half of a year the question names, as days; a part not yet begun this year is last year's. */
+function partOfYear(folded: string, today: string): AskPeriod | null {
+  const [year, month] = today.split('-').map(Number);
+  const range = (y: number, first: number, months: number): AskPeriod => {
+    const last = first + months - 1;
+    const end = `${y}-${String(last).padStart(2, '0')}-${String(new Date(Date.UTC(y, last, 0)).getUTCDate()).padStart(2, '0')}`;
+    return { kind: 'range', from: `${y}-${String(first).padStart(2, '0')}-01`, to: end < today ? end : today };
+  };
+  // A year the question names ("Q1 2025", "erstes Halbjahr letztes Jahr"); else this year's, or last year's for a part not yet begun.
+  const named = /\b((?:19|20)\d{2})\b/.exec(folded);
+  const namedYear = named && +named[1] <= year ? +named[1] : LAST_YEAR_WORDS.test(folded) ? year - 1 : null;
+  const nth = (n: number, months: number) => {
+    const first = (n - 1) * months + 1;
+    return range(namedYear ?? (first > month ? year - 1 : year), first, months);
+  };
+  const thisQuarter = Math.floor((month - 1) / 3) + 1;
+  let m: RegExpExecArray | null;
+  if (LAST_WEEKEND.test(folded)) {
+    // The Saturday and Sunday before this week (Monday its first day).
+    const weekday = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+    const day = (add: number) => {
+      const d = new Date(`${today}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + add);
+      return d.toISOString().slice(0, 10);
+    };
+    return { kind: 'range', from: day(-weekday - 2), to: day(-weekday - 1) };
+  }
+  if ((m = MONTH_SPAN.exec(folded))) {
+    const a = monthIn(m[1]);
+    const b = monthIn(m[2]);
+    if (a && b && a <= b) {
+      const y = namedYear ?? (b > month ? year - 1 : year);
+      return range(y, a, b - a + 1);
+    }
+  }
+  if (QUARTER_THIS.test(folded) && namedYear == null) return nth(thisQuarter, 3);
+  if (QUARTER_LAST.test(folded) && namedYear == null) return thisQuarter === 1 ? range(year - 1, 10, 3) : nth(thisQuarter - 1, 3);
+  if ((m = QUARTER_NTH.exec(folded))) return nth(m[1] ? NTH[m[1]] : +(m[2] ?? m[3]), 3);
+  if ((m = HALF_NTH.exec(folded))) return nth(NTH[m[1] ?? m[2]], 6);
+  return null;
 }
 
 /** Every period the question names, in the order it names them ("diesen vs. letzten Monat"). */
@@ -494,9 +632,10 @@ export function readQuestion(
   return {
     ...(rank ? { rank } : {}),
     ...(compare ? { against: compare.against } : {}),
+    ...(kind === 'average' && perFromQuestion(q) === 'year' ? { per: 'year' as const } : {}),
     kind: kind ?? 'sum',
     // Income is what comes in, whatever else was said of the direction.
-    dir: category === 'income' ? 'in' : dir ?? nano?.dir ?? 'out',
+    dir: category === 'income' ? 'in' : kind === 'list' ? listDir(q, dir) : dir ?? nano?.dir ?? 'out',
     category,
     search,
     period: period ?? { kind: 'all' },
@@ -522,9 +661,9 @@ const NOT_TOPIC = new Set(
     + 'KOSTEN KOSTET GEKOSTET ZAHLE ZAHLT ZAHLST ES SIND IST WAR WAREN HATTE HATTEN HABEN HAST WIR DU MIR MICH UNS EIN EINE EINEN '
     + 'EINEM EINER INSGESAMT ETWA UNGEFAEHR DENN EIGENTLICH SO NOCH SCHON MEHR WENIGER ALS GEGENUEBER VERGLICHEN VERGLEICH MIT '
     + 'ZU ZUM ZUR AUF AUS NACH UEBER UNTER FUERS INS BIS DAFUER DAVON MONATLICH JAEHRLICH WOECHENTLICH TAEGLICH AUSGEBEN BEZAHLE '
-    + 'GEBE GEBEN GEGEBEN KAUFE KAUFT GEKAUFT EINGEKAUFT EINKAUFEN '
+    + 'GEBE GEBEN GEGEBEN KAUFE KAUFT GEKAUFT EINGEKAUFT EINKAUFEN JEDES AUFS '
     + 'HOW MUCH MANY OFTEN AVERAGE PER BIGGEST LARGEST HIGHEST WHEN WHERE WHO WHOM WHICH WHAT DID DO DOES I WE YOU IS ARE WAS WERE '
-    + 'HAVE HAS HAD IN ON AT BY WITH ABOUT A AN MORE LESS THAN COMPARED VS MONTHLY YEARLY WEEKLY BUY BOUGHT PAY SPEND COST').split(' '),
+    + 'HAVE HAS HAD IN ON AT BY WITH ABOUT A AN MORE LESS THAN COMPARED VS MONTHLY YEARLY WEEKLY ANNUAL ANNUALLY ANNUM EVERY BUY BOUGHT PAY SPEND COST').split(' '),
 );
 // i18n-data-end
 
@@ -711,12 +850,20 @@ export type AskAnswer = {
   months: number;
   /** Cents like `cents`, of the bookings inside those whole months only: what the average divides. 0 when none is. */
   monthCents: number;
+  /**
+   * An average per year, when a whole month is loaded: with 12 or more whole
+   * months the real sum of the last 12 (`last12`), else the monthly average
+   * over all of them times 12.
+   */
+  year?: { cents: number; last12: boolean };
   /** Matching bookings in a currency other than the one summed, left out (as lib/analytics.ts does). */
   otherCurrency: number;
   /** The currency every figure here is in. */
   currency: string;
-  /** kind 'rank': the first few, largest first. */
+  /** kind 'rank': every category or payee, first by the ranking's measure. */
   rank?: AskRankRow[];
+  /** kind 'list': the newest LIST_ROWS bookings counted, newest first. */
+  latest?: SerializedTransaction[];
   /** kind 'compare': the asked period and the one it is set against, worked out alike. */
   compare?: { a: AskAnswer; b: AskAnswer };
 };
@@ -734,8 +881,11 @@ export type AskRankRow = {
   filter: TxFilter;
 };
 
-/** How many lines a ranking shows. */
+/** How many lines the phone's tile shows of a ranking (components/insights/Ask.tsx). */
 export const RANK_ROWS = 5;
+
+/** How many bookings a list answer shows; "Umsätze zeigen" opens all of them. */
+export const LIST_ROWS = 5;
 
 /**
  * The earlier side of a comparison, cut to the running side's length: the
@@ -756,6 +906,32 @@ function againstSpan(period: AskPeriod, against: AskPeriod, today: string): AskP
     return { kind: 'range', from: days.from, to: last < days.to ? last : days.to };
   }
   return against;
+}
+
+/**
+ * A question asked on `day`, shown again on a later `today` (a conversation
+ * kept in the vault, lib/ask-saved.ts): every period that moves with the date
+ * named by its days as they were then, so "letzten Monat" stays the month it
+ * meant and "diesen Monat" the days it had. The same query when nothing in it
+ * moves, or `day` is today.
+ */
+export function pinQuery(q: AskQuery, day: string, today: string): AskQuery {
+  if (day >= today) return q;
+  const pin = (p: AskPeriod): AskPeriod => {
+    const d = periodDays(p, day);
+    if (!d) return p;
+    if (p.kind === 'lastMonth') return { kind: 'month', month: d.from.slice(0, 7) };
+    if (p.kind === 'lastYear') return { kind: 'year', year: Number(d.from.slice(0, 4)) };
+    if (p.kind === 'today' || p.kind === 'thisMonth' || p.kind === 'thisYear' || p.kind === 'since' || p.kind === 'days' || p.kind === 'months') {
+      return { kind: 'range', from: d.from, to: d.to };
+    }
+    return p;
+  };
+  // The earlier side of a comparison, cut to the running side's length as it was on that day.
+  const against = q.against ? pin(q.kind === 'compare' ? againstSpan(q.period, q.against, day) : q.against) : undefined;
+  const period = pin(q.period);
+  if (period === q.period && against === q.against) return q;
+  return { ...q, period, ...(against ? { against } : {}) };
 }
 
 /**
@@ -829,8 +1005,22 @@ export function computeAnswer(
     return !!whole && day >= whole.from && day <= whole.to;
   };
   const monthCents = whole ? sums(matched.filter(inWhole)).cents : 0;
+  // Per year: the last 12 whole months as they were, where that many are loaded; else the monthly average times 12.
+  let year: AskAnswer['year'];
+  let counted = whole;
+  if (query.kind === 'average' && query.per === 'year' && whole) {
+    if (whole.months >= 12) {
+      const [y, m] = whole.to.split('-').map(Number);
+      const start = y * 12 + (m - 1) - 11;
+      counted = { months: 12, from: `${Math.floor(start / 12)}-${pad((start % 12) + 1)}-01`, to: whole.to };
+      const span = counted;
+      year = { cents: sums(matched.filter((t) => bookingDay(t) >= span.from && bookingDay(t) <= span.to)).cents, last12: true };
+    } else {
+      year = { cents: Math.round((monthCents * 12) / whole.months), last12: false };
+    }
+  }
   // The way to the bookings follows what was counted.
-  const shown: TxFilter = query.kind === 'average' && whole ? { ...filter, from: whole.from, to: whole.to } : filter;
+  const shown: TxFilter = query.kind === 'average' && counted ? { ...filter, from: counted.from, to: counted.to } : filter;
 
   let tx: SerializedTransaction | null = null;
   if (query.kind === 'largest') {
@@ -842,11 +1032,22 @@ export function computeAnswer(
   return {
     query, filter: shown, from, to, outside, partial: !outside && asked.from < loaded.from,
     count: matched.length, cents, outCents, inCents, tx, months: whole?.months ?? 0, monthCents, otherCurrency, currency,
+    ...(year ? { year } : {}),
     ...(query.kind === 'rank' && query.rank ? { rank: rankRows(matched, query, filter, ctx.categoryOf, ctx.payeeOf ?? counterpartyName) } : {}),
+    ...(query.kind === 'list' ? { latest: newest(matched, LIST_ROWS) } : {}),
   };
 }
 
-/** The first RANK_ROWS categories or payees of the matched bookings, by money or by count. */
+/** The `n` newest bookings, newest first; of one day, in the order they came. */
+export function newest(list: readonly SerializedTransaction[], n: number): SerializedTransaction[] {
+  return list
+    .map((tx, i) => ({ tx, i, day: bookingDay(tx) }))
+    .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.i - b.i))
+    .slice(0, n)
+    .map((x) => x.tx);
+}
+
+/** Every category or payee of the matched bookings, by money or by count. */
 function rankRows(
   matched: readonly SerializedTransaction[],
   query: AskQuery,
@@ -874,8 +1075,7 @@ function rankRows(
   const measure = (g: { cents: number; count: number }) => (rank.metric === 'count' ? g.count : g.cents);
   const total = [...groups.values()].reduce((s, g) => s + measure(g), 0) || 1;
   return [...groups.entries()]
-    .sort(([, x], [, y]) => measure(y) - measure(x) || y.cents - x.cents)
-    .slice(0, RANK_ROWS)
+    .sort(([, x], [, y]) => measure(y) - measure(x) || y.cents - x.cents || y.count - x.count)
     .map(([key, g]) => ({
       key, category: g.category, name: g.name, cents: g.cents, count: g.count, share: measure(g) / total,
       filter: g.category ? { ...filter, category: g.category } : { ...filter, query: g.name ?? '' },

@@ -4,7 +4,7 @@
 // since the desktop followed it (2026-10-24); self-hosted as a subset of the
 // glyphs named here (public/fonts/material-symbols-rounded.woff2,
 // app/material.css). `filled` sets its fill axis — the current place in the
-// navigation, as Android draws it. A glyph that is a picture (Gemini's spark,
+// navigation, as Android draws it. A glyph that is a picture (Girovo's AI mark,
 // an avatar) has no symbol and stays drawn. Every icon still carries its line
 // drawing (a 24-unit grid, a 1.8 stroke, round caps and joins): what `Icon`
 // draws without a symbol.
@@ -595,25 +595,67 @@ export function CodeIcon(p: IconProps) {
   return <Icon ms="code" {...p}><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14" /></Icon>;
 }
 
-const SPARK = 'M12 3.5c.6 4.4 2.9 6.9 7.5 8.5-4.6 1.6-6.9 4.1-7.5 8.5-.6-4.4-2.9-6.9-7.5-8.5 4.6-1.6 6.9-4.1 7.5-8.5z';
+/**
+ * Girovo's AI mark ("Strich-Funke", owner's pick 2026-11-11,
+ * .impeccable/mocks/decision/next-ai/mark/; balanced on 2026-11-14,
+ * .impeccable/mocks/decision/ai-brand/logos2.html 3): a twinkle drawn with
+ * the G€ plate's rounded strokes, four bars, the upright ones a little longer
+ * than the level ones, and two short diagonals at full strength, in one colour (--ai-mark, app/material.css: Girovo Next's violet,
+ * a brand colour, so no wallpaper reaches it). It marks what Girovo's AI
+ * wrote or does: Fragen, the month recap, the asking bars, Einstellungen.
+ * Drawn, not a font glyph: a picture, like the plate.
+ */
+/** The AI mark's strokes, for whatever draws it (AiMarkIcon, "Girovo AI ist bereit"). */
+export const AI_MARK_ARMS = ['M12 8.4V1.8', 'M15.2 12h5.4', 'M12 15.6v6.6', 'M8.8 12H3.4'] as const;
+export const AI_MARK_BARS = 'M12 1.8v6.6M12 15.6v6.6M3.4 12h5.4M15.2 12h5.4';
+export const AI_MARK_BAR_WIDTH = 2.9;
+export const AI_MARK_DIAGONALS = 'M16.6 5.4l-1.5 1.5M7.4 18.6l1.5-1.5';
+export const AI_MARK_DIAGONAL_WIDTH = 2.4;
+
+export function AiMarkIcon({ size = 18, className, ...rest }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      aria-hidden="true"
+      className={join('shrink-0 text-[var(--ai-mark)]', className)}
+      {...rest}
+    >
+      <path d={AI_MARK_BARS} strokeWidth={AI_MARK_BAR_WIDTH} />
+      <path d={AI_MARK_DIAGONALS} strokeWidth={AI_MARK_DIAGONAL_WIDTH} />
+    </svg>
+  );
+}
 
 /**
- * Gemini's spark: filled with Gemini's blue, purple and rose (the
- * --gemini-* tokens, app/material.css) — a brand mark, so no theme reaches it.
+ * Girovo API's mark ("Klammern", owner's pick 2026-11-14,
+ * .impeccable/mocks/decision/ai-wordmark/pair.html): two angle brackets
+ * around a point, the sign for code, in the AI mark's rounded strokes but
+ * none of its four arms (the first pick, "Knoten", read too much like it
+ * beside it in the sidebar). Girovo's blue (--api-mark, app/material.css), a
+ * brand colour like the AI mark's violet.
  */
-export function GeminiSparkIcon({ size = 18, ...rest }: IconProps) {
-  const id = `gemini-${useId().replace(/:/g, '')}`;
+export function ApiMarkIcon({ size = 18, className, ...rest }: IconProps) {
   return (
-    <Icon size={size} stroke="none" {...rest}>
-      <defs>
-        <linearGradient id={id} x1="4" y1="20" x2="20" y2="4" gradientUnits="userSpaceOnUse">
-          <stop offset="0" style={{ stopColor: 'var(--gemini-blue)' }} />
-          <stop offset="0.55" style={{ stopColor: 'var(--gemini-purple)' }} />
-          <stop offset="1" style={{ stopColor: 'var(--gemini-rose)' }} />
-        </linearGradient>
-      </defs>
-      <path d={SPARK} fill={`url(#${id})`} />
-    </Icon>
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={join('shrink-0 text-[var(--api-mark)]', className)}
+      {...rest}
+    >
+      <path d="M8.6 6.2 3.4 12l5.2 5.8M15.4 6.2 20.6 12l-5.2 5.8" strokeWidth={2.7} />
+      <circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none" />
+    </svg>
   );
 }
 

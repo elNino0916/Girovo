@@ -31,6 +31,7 @@ import { PeriodControl } from '../transactions/PeriodControl';
 import { TxFilterBar } from '../transactions/TxFilterBar';
 import { TxList } from '../transactions/TxList';
 import { sinceShort } from './AccountsOverview';
+import { AiNoteLine } from './AiNoteLine';
 import { daySpan } from './MonthFigures';
 import { Button, FilterChip, IconButton, Overlay, Sheet, Spinner } from '../ui';
 import { PendingPanel } from '../transactions/PendingPanel';
@@ -101,7 +102,8 @@ export function Ledger() {
   }, [layers, txByAccount, accountLabel]);
   const searchCtx = useMemo<SearchContext & { categoryOf: typeof categoryOf }>(
     () => ({ categoryOf, shownText: searchText, noteOf }),
-    [categoryOf, noteOf, t],
+    // brandNames: the shown names (Girovo AI's or Nano's) are what the search reads.
+    [categoryOf, noteOf, brandNames, t],
   );
   const sorted = useMemo(() => newestFirst([...layerOf.keys()]), [layerOf]);
   const filtered = useMemo(() => filterTransactions(sorted, txFilter, searchCtx), [sorted, txFilter, searchCtx]);
@@ -264,6 +266,9 @@ export function Ledger() {
           </dl>
         )}
       </div>
+
+      {/* Girovo AI's most pressing note, one line between the sum and the bookings (nothing while there is none). */}
+      <AiNoteLine className="mx-7 mt-5" />
 
       <div className="px-7 pt-5 pb-1">
         <TxFilterBar

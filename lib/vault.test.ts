@@ -158,6 +158,41 @@ test('accountOrder and accountGrouping: kept when well formed, dropped otherwise
   assert.equal(bad && 'accountGrouping' in bad, false);
 });
 
+test('own groups: kept when well formed and within the caps; folds only of groups that are there', () => {
+  const out = vault.sanitizeVault(base({
+    accountGroups: [
+      { id: 'g1', name: 'Alltag', accounts: ['1001', '2002@12345678', '1001'] },
+      { id: 'g1', name: 'Zweimal', accounts: [] },
+      { id: 'g2', name: 'x'.repeat(80), accounts: ['k'.repeat(65)] },
+    ],
+    accountGroupsOn: true,
+    accountGroupsFolded: ['g2', 'g7', 'rest'],
+  }));
+  assert.deepEqual(out?.accountGroups, [
+    { id: 'g1', name: 'Alltag', accounts: ['1001', '2002@12345678'] },
+    { id: 'g2', name: 'x'.repeat(40), accounts: [] },
+  ]);
+  assert.equal(out?.accountGroupsOn, true);
+  assert.deepEqual(out?.accountGroupsFolded, ['g2', 'rest']);
+  // Every group deleted is still an answer: Eigene with everything in Weitere Konten.
+  assert.deepEqual(vault.sanitizeVault(base({ accountGroups: [] }))?.accountGroups, []);
+  const bad = vault.sanitizeVault(base({ accountGroups: 'g1' as never, accountGroupsOn: 'yes' as never, accountGroupsFolded: 'g1' as never }));
+  assert.equal(bad && ('accountGroups' in bad || 'accountGroupsOn' in bad || 'accountGroupsFolded' in bad), false);
+});
+
+test('own groups in a backup: this computer\'s while it has groups, else the backup\'s with its choice and folds', () => {
+  const backup = base({ accountGroups: [{ id: 'g1', name: 'Alt', accounts: ['1'] }], accountGroupsOn: true, accountGroupsFolded: ['g1'] });
+  const fresh = vault.mergeVaults(base(), backup);
+  assert.deepEqual(fresh.accountGroups, backup.accountGroups);
+  assert.equal(fresh.accountGroupsOn, true);
+  assert.deepEqual(fresh.accountGroupsFolded, ['g1']);
+  const here = base({ accountGroups: [{ id: 'g3', name: 'Neu', accounts: ['2'] }] });
+  const merged = vault.mergeVaults(here, backup);
+  assert.deepEqual(merged.accountGroups, here.accountGroups);
+  assert.equal(merged.accountGroupsOn, undefined, 'this computer left Eigene: the backup does not switch it on');
+  assert.equal(merged.accountGroupsFolded, undefined);
+});
+
 test('keptBalances and netWorth: kept when well formed; switched off, neither is kept', () => {
   const kept = { '1234': { cents: 78011, currency: 'EUR', readAt: '2026-11-02T18:02:00.000Z' } };
   const days = [{ day: '2026-11-02', total: 78011, assets: 78011, liabilities: 0 }];
@@ -186,6 +221,16 @@ test('a restored backup brings its Sparziele; this computer\'s stay where both h
   const here = vault.sanitizeVault(base({ goals: [mine] }))!;
   const backup = vault.sanitizeVault(base({ goals: [theirs, other] }))!;
   assert.deepEqual(vault.mergeVaults(here, backup).goals?.map((g) => g.name), ['Urlaub', 'Auto']);
+});
+
+test('Aufteilen\'s requests are kept, and a restored backup brings the ones this computer lacks', () => {
+  const mine = { tx: 'A', name: 'Lea', cents: 1000, on: '2026-11-01', paid: { on: '2026-11-03', by: 'k1' } };
+  const theirs = { tx: 'A', name: 'lea', cents: 1000, on: '2026-11-01' };
+  const other = { tx: 'B', name: 'Max', cents: 700, on: '2026-11-02' };
+  const here = vault.sanitizeVault(base({ splitRequests: [mine, { tx: 'C', name: 'Tom', cents: -5, on: '2026-11-01' }] as never }))!;
+  assert.deepEqual(here.splitRequests, [mine]);
+  const backup = vault.sanitizeVault(base({ splitRequests: [theirs, other] }))!;
+  assert.deepEqual(vault.mergeVaults(here, backup).splitRequests, [other, mine]);
 });
 
 test('aliases: clipped, empty ones dropped, at most 50 (newest kept)', () => {
@@ -509,4 +554,23 @@ test('restoring a backup from before the move keeps the newer entries under the 
     assert.deepEqual(d.vault.txCategories, { [N]: 'leisure' }, d.name);
     assert.deepEqual(d.vault.notes, { [N]: 'Kuchen für Oma' }, d.name);
   }
+});
+
+test('the Girovo API switch, apps and Verlauf are kept here and never come in from a backup', () => {
+  const grant = { exe: 'C:/Apps/Haushalt.exe', publisher: { kind: 'verified', name: 'Beispiel GmbH' }, name: 'Haushaltsbuch', permissions: ['accounts.read'], at: '2026-11-14T10:00:00.000Z' };
+  const log = [{ at: '2026-11-14T10:00:00.000Z', app: 'k', name: 'Haushaltsbuch', method: 'accounts.list', ok: true }];
+  const here = vault.sanitizeVault({ ...EMPTY_VAULT, apiOn: true, apiGrants: [grant], apiLog: log })!;
+  assert.equal(here.apiOn, true);
+  assert.deepEqual(here.apiGrants, [grant]);
+  assert.deepEqual(here.apiLog, log);
+  assert.equal(vault.sanitizeVault({ ...EMPTY_VAULT, apiOn: 'yes', apiGrants: [{ exe: 'x' }], apiLog: 'x' })!.apiOn, undefined);
+  const other = { ...grant, exe: 'C:/Other.exe' };
+  const backup = vault.sanitizeVault({ ...EMPTY_VAULT, apiOn: true, apiGrants: [other], apiLog: [] })!;
+  const merged = vault.mergeVaults(here, backup);
+  assert.deepEqual(merged.apiGrants, [grant], 'the apps of this computer, none of the backup');
+  assert.deepEqual(merged.apiLog, log);
+  const fresh = vault.mergeVaults(EMPTY_VAULT, backup);
+  assert.equal(fresh.apiOn, undefined);
+  assert.equal(fresh.apiGrants, undefined);
+  assert.equal(vault.withoutDeviceApi(backup).apiGrants, undefined);
 });

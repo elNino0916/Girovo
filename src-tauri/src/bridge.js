@@ -42,10 +42,12 @@
     },
   });
 
-  // Tauri's events: the handler gets the payload.
-  var listen = function (event, callback) {
+  // Tauri's events: the handler gets the payload. `registered`, when given,
+  // collects the promise that settles once the shell hears the listener.
+  var listen = function (event, callback, registered) {
     var handler = tauri.transformCallback(function (e) { callback(e && e.payload); });
     var id = invoke('plugin:event|listen', { event: event, target: { kind: 'Any' }, handler: handler });
+    if (registered) registered.push(id.catch(function () {}));
     return function () {
       id.then(function (eventId) { return invoke('plugin:event|unlisten', { event: event, eventId: eventId }); }).catch(function () {});
     };
@@ -124,6 +126,15 @@
     open: function (salt, credentials) { return invoke('security_key_open', { salt: salt, credentials: credentials }); },
   });
 
+  // MT-Media as the publisher (src/publisher_cert.rs, Windows only): the
+  // certificate's state in the machine's trust stores, and putting it in or
+  // taking it out through girovo-cert.exe (UAC asks). Each answers with the state.
+  define('electronPublisherCert', {
+    status: function () { return invoke('publisher_cert_status'); },
+    install: function () { return invoke('publisher_cert_install'); },
+    remove: function () { return invoke('publisher_cert_remove'); },
+  });
+
   // In-app updates (src/updater). Every call answers with the updater's
   // state; onState hears every change, download progress included, and
   // returns its own unsubscribe.
@@ -150,6 +161,100 @@
       if (typeof callback !== 'function') return function () {};
       return listen('updater:state', callback);
     },
+  });
+
+  // Girovo Next's "Fragen" on this computer (src/gemma.rs): Gemma 4 E2B run by
+  // llama.cpp, downloaded only when the user asks. Every call but prompt
+  // answers with the state; onState hears every change, download progress
+  // included (four times a second at most), and returns its own unsubscribe.
+  // prompt answers the model's text, or null for anything that went wrong; the
+  // server's port and key stay in the shell.
+  var text = function (value) { return typeof value === 'string' ? value : String(value == null ? '' : value); };
+  define('electronGemma', {
+    getState: function () { return invoke('gemma_state'); },
+    download: function () { return invoke('gemma_download'); },
+    cancel: function () { return invoke('gemma_cancel'); },
+    remove: function () { return invoke('gemma_remove'); },
+    prompt: function (system, user, maxTokens, json) {
+      var max = Number.isInteger(maxTokens) && maxTokens > 0 ? maxTokens : 256;
+      return invoke('gemma_prompt', { system: text(system), user: text(user), maxTokens: max, json: json === true })
+        .catch(function () { return null; });
+    },
+    onState: function (callback) {
+      if (typeof callback !== 'function') return function () {};
+      return listen('gemma:state', callback);
+    },
+  });
+
+  // The Girovo API (src/api/, docs/girovo-api.md): other apps on this
+  // computer call Girovo over a pipe or socket the shell keeps. The shell says
+  // who each caller is and hands every request to the page as onCall's
+  // { id, connection, client, method, params }; the page answers it with
+  // reply(id, { result }) or reply(id, { error: { code, message, data } }).
+  // setEnabled answers { running, address }, status adds connections, icon
+  // gives the caller's icon as a PNG data URL or null. onCall and onClosed
+  // return their own unsubscribe. notify sends one connection a JSON-RPC
+  // notification (events.subscribe) and answers false once that connection
+  // is gone; focus brings Girovo's window to the front for the dialog or an
+  // approval and answers whether it got there (else its taskbar button flashes).
+  // mcpPath gives the full path of Girovo MCP (girovo-mcp) for an assistant's
+  // configuration, or null where there is none.
+  // setEnabled is the user's switch, which the shell remembers across starts
+  // (status's `on`); ready says whether the page can answer (logged in, the
+  // vault open). Calls that come while it can't wait in the shell, which
+  // says who waits through onWaiting's { clients } (waiting() asks) and hands
+  // them on once the page is ready: ready(true) goes out only after every
+  // onCall listener so far is registered, so none of them is missed, and the
+  // ready calls keep their order.
+  var callListeners = [];
+  var readyTurn = Promise.resolve();
+  define('electronGirovoApi', {
+    setEnabled: function (on) { return invoke('api_set_enabled', { on: on === true }); },
+    status: function () { return invoke('api_status'); },
+    ready: function (ready) {
+      var listening = callListeners.splice(0);
+      readyTurn = readyTurn
+        .then(function () { return Promise.all(listening); })
+        .then(function () { return invoke('api_page_ready', { ready: ready === true }); })
+        .catch(function () {});
+      return readyTurn;
+    },
+    waiting: function () {
+      return invoke('api_waiting').then(function (c) { return Array.isArray(c) ? c : []; }).catch(function () { return []; });
+    },
+    onWaiting: function (callback) {
+      if (typeof callback !== 'function') return function () {};
+      return listen('api:waiting', callback);
+    },
+    icon: function (exe) {
+      return invoke('api_client_icon', { exe: typeof exe === 'string' ? exe : '' }).catch(function () { return null; });
+    },
+    onCall: function (callback) {
+      if (typeof callback !== 'function') return function () {};
+      return listen('api:call', callback, callListeners);
+    },
+    onClosed: function (callback) {
+      if (typeof callback !== 'function') return function () {};
+      return listen('api:closed', callback);
+    },
+    reply: function (id, payload) {
+      var p = payload && typeof payload === 'object' ? payload : {};
+      var args = { id: String(id) };
+      if (p.error && typeof p.error === 'object') {
+        args.error = { code: String(p.error.code || 'internal'), message: String(p.error.message == null ? '' : p.error.message) };
+        if (p.error.data !== undefined) args.error.data = p.error.data;
+      } else {
+        args.result = p.result === undefined ? null : p.result;
+      }
+      return invoke('api_reply', args);
+    },
+    // A notification without params goes with null, which the shell leaves off the wire.
+    notify: function (connection, method, params) {
+      return invoke('api_notify', { connection: String(connection), method: String(method), params: params === undefined ? null : params })
+        .catch(function () { return false; });
+    },
+    focus: function () { return invoke('api_focus_window').catch(function () { return false; }); },
+    mcpPath: function () { return invoke('api_mcp_path').catch(function () { return null; }); },
   });
 
   // Saving a file the app made (the CSV export, a backup) through a native

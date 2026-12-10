@@ -37,8 +37,14 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { sanitizeFolded, sanitizeOwnGroups } from './account-groups.ts';
 import { isGrouping, sanitizeAccountOrder } from './account-overview.ts';
+import { mergeAskConversations, sanitizeAskConversations } from './ask-saved.ts';
+import { isAskLength, isAskTone } from './ask-style-fields.ts';
 import { isRecord } from './guards.ts';
+import { mergeAiNames, sanitizeAiNames } from './ai-names-store.ts';
+import { sanitizeClosedNotes } from './ask-notes-line.ts';
+import { sanitizeApiGrants, sanitizeApiLog } from './api/grants.ts';
 import { sanitizeContractNames, sanitizeNoticed, sanitizeReminders } from './contract-watch.ts';
 import { sanitizeManual, sanitizeManualDays } from './manual-contracts.ts';
 import { sanitizeKeptBalances, sanitizeNetWorth } from './kept-balances.ts';
@@ -56,7 +62,9 @@ import { sanitizeNotes } from './notes.ts';
 import { sanitizeLinkedBanks } from './linked-banks.ts';
 import { sanitizeGoals } from './savings-goal.ts';
 import { moveAside, removeFamily, serialized, writeFileAtomic } from './sealed-file.ts';
+import { isProfileOpen, ProfileError, profileFile, profileKey, profileVault, saveProfileVault } from './profile.ts';
 import { sanitizeSentOrders } from './sent-orders.ts';
+import { sanitizeSplitRequests, splitRequestId } from './split-requests.ts';
 import { categoryValidator, sanitizeCustomCategories, sanitizeSplits } from './splits.ts';
 import { STATE_DIR } from './state-store.ts';
 
@@ -242,12 +250,18 @@ export function sanitizeVault(input: unknown, now = Date.now()): VaultData | nul
   // else an entry carries (a PIN, say) never reaches the file.
   const linkedBanks = sanitizeLinkedBanks(input.linkedBanks);
   const goals = sanitizeGoals(input.goals);
+  const splitRequests = sanitizeSplitRequests(input.splitRequests);
   const accountOrder = sanitizeAccountOrder(input.accountOrder, VAULT_LIMITS.accountKey);
   const accountsHidden = sanitizeAccountOrder(input.accountsHidden, VAULT_LIMITS.accountKey);
+  // Girovo Next's own groups (lib/account-groups.ts): ids, names and account keys within their caps.
+  const accountGroups = sanitizeOwnGroups(input.accountGroups, VAULT_LIMITS.accountKey);
+  const accountGroupsFolded = sanitizeFolded(input.accountGroupsFolded, accountGroups);
   // Switched off, nothing of them is kept, whatever the file says.
   const keepBalances = input.keepBalances !== false;
   const keptBalances = keepBalances ? sanitizeKeptBalances(input.keptBalances, VAULT_LIMITS.accountKey) : {};
   const netWorth = keepBalances ? sanitizeNetWorth(input.netWorth) : [];
+  // Girovo AI's conversations (lib/ask-saved.ts): known readings only, strings clipped, the newest within the caps.
+  const askConversations = sanitizeAskConversations(input.askConversations, known);
   return {
     version: 1,
     templates: templates(input.templates),
@@ -282,15 +296,38 @@ export function sanitizeVault(input: unknown, now = Date.now()): VaultData | nul
     ...(input.keepBookings === true ? { keepBookings: true as const } : {}),
     // One goal per savings account, well formed and within the caps (lib/savings-goal.ts).
     ...(goals.length ? { goals } : {}),
+    // Aufteilen's requests, one per booking and person, within the caps (lib/split-requests.ts).
+    ...(splitRequests.length ? { splitRequests } : {}),
     // "Konten anordnen" (lib/account-overview.ts): account keys each once, and one of the three groupings.
     ...(accountOrder.length ? { accountOrder } : {}),
     ...(isGrouping(input.accountGrouping) ? { accountGrouping: input.accountGrouping } : {}),
+    // "Eigene": the groups (an empty list stays one), whether it is chosen, and the folded groups.
+    ...(accountGroups ? { accountGroups } : {}),
+    ...(input.accountGroupsOn === true ? { accountGroupsOn: true as const } : {}),
+    ...(accountGroupsFolded.length ? { accountGroupsFolded } : {}),
     // Konten als Ebenen: the accounts unticked in the desktop's sidebar, each once.
     ...(accountsHidden.length ? { accountsHidden } : {}),
     // The last balances and the daily figures (lib/kept-balances.ts), unless switched off.
     ...(Object.keys(keptBalances).length ? { keptBalances } : {}),
     ...(netWorth.length ? { netWorth } : {}),
     ...(keepBalances ? {} : { keepBalances: false as const }),
+    // Girovo Next: asking switched off, and its sheet seen once.
+    ...(input.askOff === true ? { askOff: true as const } : {}),
+    ...(input.askIntroSeen === true ? { askIntroSeen: true as const } : {}),
+    // Girovo AI's answer style (lib/ask-style.ts): each only while it is not the default.
+    ...(isAskTone(input.askTone) && input.askTone !== 'friendly' ? { askTone: input.askTone } : {}),
+    ...(isAskLength(input.askLength) && input.askLength !== 'short' ? { askLength: input.askLength } : {}),
+    ...(input.askNameOff === true ? { askNameOff: true as const } : {}),
+    ...(askConversations.length ? { askConversations } : {}),
+    // Girovo AI's cleaned names on the desktop (lib/ai-names-store.ts): the switch, and the names within their cap.
+    ...(input.aiNamesOn === true ? { aiNamesOn: true as const } : {}),
+    ...(sanitizeAiNames(input.aiNames) ? { aiNames: sanitizeAiNames(input.aiNames)! } : {}),
+    // Girovo AI's notes closed on the desktop Übersicht's line (lib/ask-notes-line.ts): keys, the newest within the cap.
+    ...(sanitizeClosedNotes(input.aiNotesClosed) ? { aiNotesClosed: sanitizeClosedNotes(input.aiNotesClosed)! } : {}),
+    // The Girovo API (lib/api/grants.ts): the switch, the apps allowed and the Verlauf, well formed and within their caps.
+    ...(input.apiOn === true ? { apiOn: true as const } : {}),
+    ...(sanitizeApiGrants(input.apiGrants).length ? { apiGrants: sanitizeApiGrants(input.apiGrants) } : {}),
+    ...(sanitizeApiLog(input.apiLog).length ? { apiLog: sanitizeApiLog(input.apiLog) } : {}),
     updatedAt: iso(input.updatedAt) ?? EMPTY_VAULT.updatedAt,
   };
 }
@@ -333,6 +370,8 @@ const unlocked = new WeakMap<Session, Unlocked>();
  * file name. Null until the vault was loaded or saved this session.
  */
 export function vaultKeyOf(s: Session): { key: Buffer; salt: Buffer; base: string } | null {
+  // Girovo 7: with the profile open, what is kept beside the vault is kept beside the profile.
+  if (isProfileOpen()) return profileKey();
   const entry = unlocked.get(s);
   if (!entry) return null;
   return { key: entry.key, salt: entry.salt, base: path.basename(entry.file, '.vault') };
@@ -411,6 +450,40 @@ async function writeVault(entry: Unlocked, data: VaultData): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// The profile (Girovo 7 on the desktop, lib/profile.ts)
+// ---------------------------------------------------------------------------
+//
+// With a profile open, the vault is the profile's, whichever bank's session
+// asks: no bank holds the data any more. Each operation below takes this way
+// first. A profile that exists but is closed never lets a bank's own vault be
+// written: the data moved into the profile, and an old file written behind
+// its back would only fork it. Reading one stays possible, so the profile can
+// take a 6.x vault over when it begins (app/api/profile).
+
+/** Whether a profile exists on this computer, open or not. */
+function profileExists(): boolean {
+  try {
+    return fs.existsSync(profileFile());
+  } catch {
+    return false;
+  }
+}
+
+async function writeToProfile(data: VaultData): Promise<VaultPutResponse> {
+  const updatedAt = new Date().toISOString();
+  const next = { ...data, updatedAt };
+  if (Buffer.byteLength(JSON.stringify(next), 'utf8') > VAULT_LIMITS.bytes) throw new VaultError(msgs().provider.vault.tooLarge, 413);
+  try {
+    await saveProfileVault(next);
+  } catch (err) {
+    if (err instanceof ProfileError && err.code === 'tooLarge') throw new VaultError(msgs().provider.vault.tooLarge, 413);
+    if (err instanceof ProfileError && err.code === 'locked') throw new VaultError(msgs().provider.vault.locked, 409);
+    throw new VaultError(msgs().provider.vault.write, 500);
+  }
+  return { ok: true, updatedAt };
+}
+
+// ---------------------------------------------------------------------------
 // Operations (one per /api/vault op)
 // ---------------------------------------------------------------------------
 
@@ -420,6 +493,15 @@ async function writeVault(entry: Unlocked, data: VaultData): Promise<void> {
  * untouched until the user resets it.
  */
 export async function loadVault(s: Session): Promise<VaultGetResponse> {
+  if (isProfileOpen()) {
+    const raw = profileVault();
+    if (raw == null) return { status: 'ready', data: null };
+    const data = sanitizeVault(raw);
+    return data ? { status: 'ready', data } : { status: 'error', reason: 'corrupt' };
+  }
+  // A closed profile: the bank's old file is stale, and edits could not be
+  // saved anyway. Reading it for the profile's beginning happens before one exists.
+  if (profileExists()) return { status: 'error', reason: 'decrypt' };
   const id = identityOf(s);
   const file = vaultFile(id);
   return serialized(file, async (): Promise<VaultGetResponse> => {
@@ -439,9 +521,11 @@ export async function loadVault(s: Session): Promise<VaultGetResponse> {
  * Refused (409) while the file on disk cannot be opened with this PIN.
  */
 export async function saveVault(s: Session, input: unknown): Promise<VaultPutResponse> {
-  const id = identityOf(s);
   const data = sanitizeVault(input);
   if (!data) throw new VaultError(msgs().provider.vault.format, 400);
+  if (isProfileOpen()) return writeToProfile(data);
+  if (profileExists()) throw new VaultError(msgs().provider.vault.locked, 409);
+  const id = identityOf(s);
   const file = vaultFile(id);
   return serialized(file, async (): Promise<VaultPutResponse> => {
     let entry = unlocked.get(s);
@@ -467,6 +551,9 @@ export async function saveVault(s: Session, input: unknown): Promise<VaultPutRes
  * set the real vault aside and begin an empty one under the typo (409).
  */
 export async function resetVault(s: Session): Promise<VaultPutResponse> {
+  // The profile always opens once it is open: starting over is an empty vault in it.
+  if (isProfileOpen()) return writeToProfile(EMPTY_VAULT);
+  if (profileExists()) throw new VaultError(msgs().provider.vault.locked, 409);
   if (s?.pinAccepted !== true) throw new VaultError(msgs().provider.vault.notYet, 409);
   const id = identityOf(s);
   const file = vaultFile(id);
@@ -505,6 +592,10 @@ export async function wipeVault(s: Session): Promise<number> {
   const blz = s?.meta?.blz;
   const userId = s?.client?.config?.userId;
   if (!blz || !userId) throw new VaultError(msgs().provider.vault.unavailable, 409);
+  // With the profile open its vault is emptied first (the banks and their PINs
+  // stay: "Profil löschen" is the way to end it), then this login's own 6.x
+  // file goes as before, since it holds the same kind of data.
+  if (isProfileOpen()) await writeToProfile(EMPTY_VAULT);
   const stem = `${vaultBaseName(String(blz), String(userId))}.vault`;
   const file = path.join(STATE_DIR, stem);
   return serialized(file, async () => {
@@ -521,6 +612,20 @@ export async function wipeVault(s: Session): Promise<number> {
       throw new VaultError(msgs().provider.vault.wipe, 500);
     }
     console.log(`[vault] wiped ${removed} file(s)${failed ? `, ${failed} left` : ''} (blz=${blz})`);
+    if (failed) throw new VaultError(msgs().provider.vault.wipe, 500);
+    return removed;
+  });
+}
+
+/**
+ * Girovo 7: a login's 6.x vault and every copy of it, without a session or
+ * its PIN. "Profil löschen" takes the files the profile was made from along
+ * (app/api/profile), so the next login with that bank cannot bring them back.
+ */
+export async function removeLegacyVault(blz: string, userId: string): Promise<number> {
+  const stem = `${vaultBaseName(blz, userId)}.vault`;
+  return serialized(path.join(STATE_DIR, stem), async () => {
+    const { removed, failed } = await removeFamily(STATE_DIR, stem, (code) => console.warn('[vault] could not delete a file:', code));
     if (failed) throw new VaultError(msgs().provider.vault.wipe, 500);
     return removed;
   });
@@ -554,7 +659,8 @@ function newestKept(backup: VaultData['keptBalances'], current: VaultData['keptB
  * withoutMovedLegacy) — beside it, it would come back over the newer one.
  */
 export function mergeVaults(current: VaultData, fromBackup: VaultData): VaultData {
-  const backup = withoutMovedLegacy(fromBackup, current);
+  // The Girovo API's switch, apps and Verlauf are this computer's: a backup's never come in (`...current` keeps these).
+  const backup = withoutDeviceApi(withoutMovedLegacy(fromBackup, current));
   const own = new Map(current.customCategories.map((c) => [c.name.toLocaleLowerCase('de'), c.id]));
   const ids = new Set(current.customCategories.map((c) => c.id));
   const idMap = new Map<CategoryId, CategoryId>();
@@ -576,6 +682,12 @@ export function mergeVaults(current: VaultData, fromBackup: VaultData): VaultDat
       const here = new Set((current.goals ?? []).map((g) => g.accountNumber));
       const goals = [...(current.goals ?? []), ...(backup.goals ?? []).filter((g) => !here.has(g.accountNumber))];
       return goals.length ? { goals } : {};
+    })(),
+    // Aufteilen's requests: this computer's where both have one, the backup's for the rest.
+    ...(() => {
+      const here = new Set((current.splitRequests ?? []).map(splitRequestId));
+      const splitRequests = [...(backup.splitRequests ?? []).filter((r) => !here.has(splitRequestId(r))), ...(current.splitRequests ?? [])];
+      return splitRequests.length ? { splitRequests } : {};
     })(),
     aliases: { ...backup.aliases, ...current.aliases },
     customCategories: [...current.customCategories, ...added],
@@ -602,9 +714,25 @@ export function mergeVaults(current: VaultData, fromBackup: VaultData): VaultDat
       ? { linkedBanks: [...(current.linkedBanks ?? []), ...(backup.linkedBanks ?? [])] }
       : {}),
     ...(current.keepBookings || backup.keepBookings ? { keepBookings: true as const } : {}),
+    // Girovo AI's cleaned names: this computer's, the backup's added where they are of the same prompt version.
+    ...(mergeAiNames(current.aiNames, backup.aiNames) ? { aiNames: mergeAiNames(current.aiNames, backup.aiNames)! } : {}),
     // How the accounts are arranged is this computer's while it says anything; else the backup's.
     ...(current.accountOrder || !backup.accountOrder ? {} : { accountOrder: backup.accountOrder }),
     ...(current.accountGrouping || !backup.accountGrouping ? {} : { accountGrouping: backup.accountGrouping }),
+    // The own groups likewise, with their choice and folds: this computer's once it has groups, else the backup's.
+    ...(current.accountGroups || !backup.accountGroups ? {} : {
+      accountGroups: backup.accountGroups,
+      ...(backup.accountGroupsOn ? { accountGroupsOn: true as const } : {}),
+      ...(backup.accountGroupsFolded ? { accountGroupsFolded: backup.accountGroupsFolded } : {}),
+    }),
+    // Girovo AI's answer style: this computer's where it chose one, else the backup's.
+    ...(current.askTone || !backup.askTone ? {} : { askTone: backup.askTone }),
+    ...(current.askLength || !backup.askLength ? {} : { askLength: backup.askLength }),
+    ...(current.askNameOff || !backup.askNameOff ? {} : { askNameOff: true as const }),
+    // Girovo AI's conversations: this computer's, and the backup's it does not have (the caps keep the newest).
+    ...(current.askConversations || backup.askConversations
+      ? { askConversations: mergeAskConversations(current.askConversations, backup.askConversations) }
+      : {}),
     // The newest read of each account, and every day either of them knows — unless this computer said no.
     ...(current.keepBalances === false ? {} : {
       keptBalances: newestKept(backup.keptBalances, current.keptBalances),
@@ -612,6 +740,19 @@ export function mergeVaults(current: VaultData, fromBackup: VaultData): VaultDat
     }),
   };
   return sanitizeVault(merged) ?? current;
+}
+
+/**
+ * The vault without the Girovo API's switch, apps and Verlauf: they are the
+ * computer's they were allowed on, so a backup brings none of them along.
+ */
+export function withoutDeviceApi(v: VaultData): VaultData {
+  if (!v.apiOn && !v.apiGrants && !v.apiLog) return v;
+  const rest = { ...v };
+  delete rest.apiOn;
+  delete rest.apiGrants;
+  delete rest.apiLog;
+  return rest;
 }
 
 /**
@@ -624,5 +765,5 @@ export async function restoreVault(s: Session, backup: unknown): Promise<VaultPu
   if (!incoming) throw new VaultError(msgs().provider.vault.format, 400);
   const current = await loadVault(s);
   if (current.status === 'error') throw new VaultError(msgs().provider.vault.locked, 409);
-  return saveVault(s, current.data ? mergeVaults(current.data, incoming) : incoming);
+  return saveVault(s, current.data ? mergeVaults(current.data, incoming) : withoutDeviceApi(incoming));
 }
