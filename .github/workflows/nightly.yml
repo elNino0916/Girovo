@@ -258,7 +258,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/tauri-debs
-          key: tauri-debs-1-${{ steps.image.outputs.id }}
+          key: tauri-debs-2-${{ steps.image.outputs.id }}
       - name: Tauri's system packages
         if: hashFiles('src-tauri/Cargo.toml') != ''
         run: |
@@ -270,7 +270,7 @@ jobs:
           fi
           mkdir -p "$DEBS/partial"
           sudo apt-get -o Acquire::Retries=5 update
-          sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$DEBS" install -y $PKGS
+          sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$DEBS" install -y -f $PKGS
           sudo rm -rf "$DEBS/partial" "$DEBS/lock"
           sudo chown -R "$USER" "$DEBS"
       - name: Rust

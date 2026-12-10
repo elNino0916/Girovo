@@ -201,7 +201,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/tauri-debs
-          key: tauri-debs-1-${{ steps.image.outputs.id }}
+          key: tauri-debs-2-${{ steps.image.outputs.id }}
       - name: Install Tauri's system packages
         run: |
           PKGS="libwebkit2gtk-4.1-dev librsvg2-dev patchelf file"
@@ -212,7 +212,7 @@ jobs:
           fi
           mkdir -p "$DEBS/partial"
           sudo apt-get -o Acquire::Retries=5 update
-          sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$DEBS" install -y $PKGS
+          sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$DEBS" install -y -f $PKGS
           sudo rm -rf "$DEBS/partial" "$DEBS/lock"
           sudo chown -R "$USER" "$DEBS"
       - name: Set up Rust
