@@ -1,0 +1,8 @@
+<en-US>
+• Rooted or unlocked phone: you can now let Girovo keep its data right from the login screen
+• Fingerprint login then works on that phone too
+</en-US>
+<de-DE>
+• Gerootetes oder entsperrtes Telefon: Du kannst jetzt direkt beim Anmelden erlauben, dass Girovo trotzdem speichert
+• Danach geht dort auch die Anmeldung per Fingerabdruck
+</de-DE>
