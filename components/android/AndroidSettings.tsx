@@ -10,10 +10,10 @@
 // where each renders nothing.
 
 import { useEffect, useState } from 'react';
-import { integrityClass, keepsNothing, mayAllowSaving, unsafePhone } from '@/lib/device-integrity';
+import { integrityClass, keepsNothing, mayAllowSaving, mayUseFingerprint } from '@/lib/device-integrity';
 import { fmtBytes } from '@/lib/format';
 import { useIntegrity } from './IntegrityNotice';
-import { HoldButton, SaveAnywayWarning } from './SaveAnyway';
+import { SaveAnywayWarning } from './SaveAnyway';
 import { useT } from '@/lib/i18n/react';
 import { IS_ANDROID } from '@/lib/platform';
 import { useFints } from '../FintsProvider';
@@ -52,10 +52,10 @@ export function FingerprintSwitch() {
   }, [bank, userId, demo]);
 
   if (demo || !available || !bank || !userId || !sessionId || integrity === undefined) return null;
-  // Turning it on stores the PIN on the phone: never on an unsafe one, even
-  // where the user lets Girovo keep its data anyway. Off stays possible — it
+  // Turning it on stores the PIN on the phone: on an unsafe one only once the
+  // user lets Girovo keep its data there anyway. Off stays possible — it
   // deletes what an earlier start sealed.
-  const refused = unsafePhone(integrity) && !on;
+  const refused = !mayUseFingerprint(integrity) && !on;
 
   const change = async (next: boolean) => {
     const mobile = window.girovoMobile;
@@ -223,7 +223,7 @@ export function IntegrityRow() {
   const nothing = keepsNothing(integrity);
   // Kept anyway, past the warning: said in red wherever "keeps nothing" would stand.
   const kept = !!integrity?.savingAllowed && mayAllowSaving(integrity);
-  // Held for 10 s, "Schließen" opens the warning — only where saving may be allowed and is not.
+  // The way to the red warning, in plain sight: only where saving may be allowed and is not.
   const canAllow = nothing && mayAllowSaving(integrity);
   // The verdict as the row's mark, one for each of its three answers
   // (integrityClass): a check in Credit Green for a phone its hardware
@@ -255,11 +255,7 @@ export function IntegrityRow() {
           open
           onClose={() => setOpen(false)}
           title={m.title}
-          actions={canAllow ? (
-            <HoldButton onClick={() => setOpen(false)} onHeld={() => setWarning(true)}>{t.common.close}</HoldButton>
-          ) : (
-            <Button variant="primary" data-autofocus onClick={() => setOpen(false)}>{t.common.close}</Button>
-          )}
+          actions={<Button variant="primary" data-autofocus onClick={() => setOpen(false)}>{t.common.close}</Button>}
         >
           <div className="flex flex-col gap-3 text-[15px] leading-normal text-ink-2">
             {/* A modified phone is said in Soll Red, as the login's warning says it. */}
@@ -269,6 +265,11 @@ export function IntegrityRow() {
             {foreign && <p className="text-red">{m.foreign}</p>}
             {integrity?.copy === 'development' && <p>{m.development}</p>}
             {nothing && <p className="text-ink">{m.keepsNothing}</p>}
+            {canAllow && (
+              <Button variant="tertiary" size="sm" className="-ml-3 self-start" onClick={() => setWarning(true)}>
+                {m.saveAnyway.open}
+              </Button>
+            )}
             {kept && (
               <>
                 <p className="font-semibold text-red">{m.saveAnyway.kept}</p>

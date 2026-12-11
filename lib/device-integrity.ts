@@ -332,7 +332,8 @@ export function keepsNothing(i: Integrity | null): boolean {
 
 /**
  * A phone that is modified, or cannot prove it is not — whatever the user
- * chose to keep on it: no PIN is ever sealed behind a fingerprint there.
+ * chose to keep on it. Unless the user lets Girovo keep its data there anyway
+ * (mayAllowSaving), nothing is kept and no PIN is sealed behind a fingerprint.
  *
  * Both kinds of insufficient evidence are handled alike: the phone that
  * cannot attest its boot, and the one whose attested boot has a sign of a
@@ -354,4 +355,13 @@ export function unsafePhone(i: Integrity | null): boolean {
  */
 export function mayAllowSaving(i: Integrity | null): i is Integrity {
   return !!i && unsafePhone(i) && i.copy !== 'foreign';
+}
+
+/**
+ * Whether a PIN may go behind the fingerprint here: wherever Girovo keeps its
+ * data, a safe phone or an unsafe one the user allowed past the red warning
+ * (issue #27). The warning says the PIN then rests on that phone.
+ */
+export function mayUseFingerprint(i: Integrity | null): boolean {
+  return !keepsNothing(i);
 }

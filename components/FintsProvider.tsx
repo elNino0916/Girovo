@@ -46,7 +46,7 @@ import {
   type SecurityKeyInfo,
 } from '@/lib/security-key-client';
 import { withNoticed, type ContractNotice, type ContractReminder } from '@/lib/contract-watch';
-import { keepsNothing, unsafePhone } from '@/lib/device-integrity';
+import { keepsNothing, mayUseFingerprint } from '@/lib/device-integrity';
 import { msgs, type Messages } from '@/lib/i18n';
 import { useLocale, useT } from '@/lib/i18n/react';
 import { bankAnswerLines, notAboutPin } from '@/lib/bank-answer';
@@ -3792,7 +3792,7 @@ function useFintsState() {
    * Android, with fingerprint login on: a further bank logged in with its PIN
    * typed is sealed beside the first login's, after a fingerprint of its own
    * — the prompt is the question, "Nicht jetzt" the answer for this session.
-   * Never on a phone no PIN may be sealed on.
+   * Never on a phone no PIN may be sealed on (mayUseFingerprint).
    */
   const offerSeal = useCallback(async (link: LinkedLogin) => {
     const phone = IS_ANDROID ? window.girovoMobile : undefined;
@@ -3802,7 +3802,7 @@ function useFintsState() {
     const declined = `${link.bank.blz}|${link.userId}`;
     if (!phone || !primary || !own || !name || !link.sessionId || sealDeclinedRef.current.has(declined)) return;
     if (!(await phone.biometric.isOn(own.blz, name))) return;
-    if (unsafePhone(await phone.integrity().catch(() => null)) || !isCurrent(primary)) return;
+    if (!mayUseFingerprint(await phone.integrity().catch(() => null)) || !isCurrent(primary)) return;
     const bio = msgs().android.biometric;
     const result = await phone.biometric.seal(primary, [link.sessionId], {
       title: bio.sealTitle,

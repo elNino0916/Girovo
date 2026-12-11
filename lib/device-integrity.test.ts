@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bootContradicted, copyVerdict, deviceVerdict, doubtSigns, integrityClass, integrityOf, integrityWarning, keepsNothing,
-  mayAllowSaving, modifiedByPair, RELEASE_SIGNERS, strongSigns, unsafePhone, weakSigns,
+  mayAllowSaving, mayUseFingerprint, modifiedByPair, RELEASE_SIGNERS, strongSigns, unsafePhone, weakSigns,
   type IntegrityFacts, type RuntimeCheck, type SystemFacts,
 } from './device-integrity.ts';
 
@@ -67,11 +67,14 @@ test('an inconclusive phone is handled as one that cannot prove itself, and says
   // Nothing is kept and no PIN goes behind a fingerprint, until the user allows the keeping.
   assert.equal(unsafePhone(phone), true);
   assert.equal(keepsNothing(phone), true);
+  assert.equal(mayUseFingerprint(phone), false);
   assert.equal(mayAllowSaving(phone), true);
   const allowed = integrityOf({ ...attested, runtime: doubt }, 'inconclusive');
   assert.equal(allowed.savingAllowed, true);
   assert.equal(keepsNothing(allowed), false);
-  assert.equal(unsafePhone(allowed), true, 'still no PIN behind a fingerprint');
+  // Still unsafe, but the user allowed it: the PIN may go behind the fingerprint (issue #27).
+  assert.equal(unsafePhone(allowed), true);
+  assert.equal(mayUseFingerprint(allowed), true);
   // The choice was made for this verdict: allowed while unprovable is asked again, and so is a phone that turns out modified.
   assert.equal(keepsNothing(integrityOf({ ...attested, runtime: doubt }, 'unknown')), true);
   assert.equal(keepsNothing(integrityOf({ ...attested, runtime: [...doubt, { id: 'maps', status: 'found', detail: 'zygisk' }] }, 'inconclusive')), true);
@@ -297,9 +300,11 @@ test('past the warning, an unsafe phone keeps its data — for the verdict it wa
   const allowed = integrityOf(rooted, 'modified');
   assert.equal(allowed.savingAllowed, true);
   assert.equal(keepsNothing(allowed), false);
-  // Still a modified phone: the login warns, no PIN goes behind a fingerprint.
+  // Still a modified phone: the login warns; the fingerprint is the user's choice now.
   assert.equal(integrityWarning(allowed), 'modified');
   assert.equal(unsafePhone(allowed), true);
+  assert.equal(mayUseFingerprint(allowed), true);
+  assert.equal(mayUseFingerprint(integrityOf(rooted)), false);
   // Allowed while it could not prove anything, then found modified: asked again.
   assert.equal(keepsNothing(integrityOf(rooted, 'unknown')), true);
   assert.equal(keepsNothing(integrityOf({ ...attested, attestation: 'software' }, 'unknown')), false);
