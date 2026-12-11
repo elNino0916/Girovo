@@ -264,13 +264,22 @@ jobs:
         run: |
           PKGS="libwebkit2gtk-4.1-dev librsvg2-dev patchelf file"
           DEBS="$HOME/tauri-debs"
-          if compgen -G "$DEBS/*.deb" > /dev/null && sudo dpkg -i "$DEBS"/*.deb > /dev/null; then
-            echo "From the cache: $(ls "$DEBS"/*.deb | wc -l) packages"
-            exit 0
+          # apt, not dpkg -i: dpkg unpacks the whole set before it configures
+          # any of it, so an upgrade in the set that pre-depends on another
+          # one (mount on libblkid1) failed every time. apt orders them, and
+          # with --no-download it changes nothing unless the set is complete.
+          if compgen -G "$DEBS/*.deb" > /dev/null; then
+            if sudo apt-get install -y --no-download "$DEBS"/*.deb > /dev/null; then
+              echo "From the cache: $(ls "$DEBS"/*.deb | wc -l) packages"
+              exit 0
+            fi
+            echo "::warning::The cached packages did not install: from the mirror instead"
           fi
           mkdir -p "$DEBS/partial"
           sudo apt-get -o Acquire::Retries=5 update
-          sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$DEBS" install -y -f $PKGS
+          # Repairs anything left half installed; apt repairs only without a package list.
+          sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$DEBS" install -y -f
+          sudo apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$DEBS" install -y $PKGS
           sudo rm -rf "$DEBS/partial" "$DEBS/lock"
           sudo chown -R "$USER" "$DEBS"
       - name: Rust
