@@ -6,14 +6,16 @@
 // someone else; on a phone that cannot prove its state, a note that Girovo
 // keeps nothing on it (no remembered device: an approval at every login). A
 // custom system with a locked bootloader is said in Einstellungen only. The
-// login itself is never blocked: it is the user's phone. Renders nothing off
-// Android.
+// login itself is never blocked: it is the user's phone. Where saving may be
+// allowed anyway (mayAllowSaving), the notice offers the red warning
+// (SaveAnyway.tsx) with a quiet button. Renders nothing off Android.
 
 import { useEffect, useState } from 'react';
-import { integrityWarning, keepsNothing } from '@/lib/device-integrity';
+import { integrityWarning, keepsNothing, mayAllowSaving } from '@/lib/device-integrity';
 import { useT } from '@/lib/i18n/react';
 import { IS_ANDROID } from '@/lib/platform';
-import { Alert } from '../ui';
+import { Alert, Button } from '../ui';
+import { SaveAnywayWarning } from './SaveAnyway';
 
 /** The check's answer: undefined while it runs, null when it failed. Off Android, always undefined. */
 export function useIntegrity(): GirovoIntegrity | null | undefined {
@@ -34,19 +36,34 @@ export function IntegrityNotice({ className }: { className?: string }) {
   const t = useT();
   const m = t.android.integrity;
   const integrity = useIntegrity();
+  const [open, setOpen] = useState(false);
   const warning = integrityWarning(integrity ?? null);
+  // Never for a foreign copy, and not once the user has allowed it.
+  const canAllow = !!integrity && keepsNothing(integrity) && mayAllowSaving(integrity);
+  const action = canAllow && (
+    <Button variant="tertiary" size="sm" className="-ml-3" onClick={() => setOpen(true)}>{m.saveAnyway.open}</Button>
+  );
+  const sheet = open && integrity && (
+    <SaveAnywayWarning verdict={integrity.device} onCancel={() => setOpen(false)} />
+  );
   if (warning) {
     return (
-      <Alert tone="warn" title={warning === 'foreign' ? m.foreignTitle : m.modifiedTitle} className={className} role="status">
-        {warning === 'foreign' ? m.foreignLogin : m.modifiedLogin}
-      </Alert>
+      <>
+        <Alert tone="warn" title={warning === 'foreign' ? m.foreignTitle : m.modifiedTitle} className={className} role="status" action={action}>
+          {warning === 'foreign' ? m.foreignLogin : m.modifiedLogin}
+        </Alert>
+        {sheet}
+      </>
     );
   }
   // Still being checked: nothing to say yet.
   if (integrity === undefined || !keepsNothing(integrity)) return null;
   return (
-    <Alert tone="info" title={m.keepsNothingTitle} className={className} role="status">
-      {m.keepsNothingLogin}
-    </Alert>
+    <>
+      <Alert tone="info" title={m.keepsNothingTitle} className={className} role="status" action={action}>
+        {m.keepsNothingLogin}
+      </Alert>
+      {sheet}
+    </>
   );
 }

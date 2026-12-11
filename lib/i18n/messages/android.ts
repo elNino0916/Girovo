@@ -107,8 +107,10 @@ export const de = {
     modifiedLogin: 'Das System ist verändert oder nicht geprüft. Eine App mit Root-Rechten könnte deine PIN mitlesen. Melde dich nur an, wenn du diesem Telefon vertraust.',
     foreignTitle: 'Das ist nicht die offizielle Girovo-App',
     foreignLogin: 'Sie könnte deine PIN weitergeben. Gib sie hier nicht ein und lade Girovo von GitHub (elNino0916/Girovo) oder aus Google Play.',
-    /** Keeping data on an unsafe phone anyway (components/android/SaveAnyway.tsx): held "Schließen" for 10 s. */
+    /** Keeping data on an unsafe phone anyway (components/android/SaveAnyway.tsx): from the login's notice and the Gerätesicherheit dialog. */
     saveAnyway: {
+      /** The quiet button that opens the red warning. */
+      open: 'Trotzdem speichern?',
       kicker: 'Warnung',
       title: 'Daten auf einem unsicheren Telefon speichern?',
       leadModified: 'Dieses Telefon ist gerootet oder verändert. Apps mit Root-Rechten können alles lesen, was Girovo hier ablegt.',
@@ -117,7 +119,7 @@ export const de = {
       risks: [
         'Kontostände, Umsätze, IBANs, Notizen und Dokumente liegen dann lesbar für jede App mit Root-Rechten.',
         'Ein gemerktes Gerät erspart die Freigabe beim Anmelden, dir und jedem, der dein Telefon samt PIN in die Hände bekommt.',
-        'Deine PIN speichert Girovo trotzdem nie, und die Anmeldung per Fingerabdruck bleibt aus. Beim Tippen kann eine Root-App sie aber mitlesen.',
+        'Mit der Anmeldung per Fingerabdruck liegt auch deine PIN verschlüsselt auf dem Telefon. Eine Root-App kann sie beim Tippen mitlesen.',
       ],
       still: 'Erlaube das nur, wenn du jede App mit Root-Rechten auf diesem Telefon kennst und ihr vertraust.',
       understood: 'Ich verstehe das Risiko',
@@ -263,6 +265,7 @@ export const en: typeof de = {
     foreignTitle: "This isn't the official Girovo app",
     foreignLogin: 'It could pass your PIN on. Don’t enter it here, and get Girovo from GitHub (elNino0916/Girovo) or Google Play.',
     saveAnyway: {
+      open: 'Keep data anyway?',
       kicker: 'Warning',
       title: 'Keep data on an unsafe phone?',
       leadModified: 'This phone is rooted or modified. Apps with root rights can read everything Girovo keeps here.',
@@ -271,7 +274,7 @@ export const en: typeof de = {
       risks: [
         'Balances, transactions, IBANs, notes and documents become readable to any app with root rights.',
         'A remembered device skips the approval at login, for you and for anyone who gets hold of your phone and your PIN.',
-        'Girovo still never keeps your PIN, and fingerprint login stays off. A root app can read it as you type it, though.',
+        'With fingerprint login, your PIN is kept encrypted on the phone too. A root app can read it as you type it.',
       ],
       still: 'Only allow this if you know and trust every app with root rights on this phone.',
       understood: 'I understand the risk',

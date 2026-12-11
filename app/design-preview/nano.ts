@@ -24,7 +24,7 @@
 // ?integrity=modified|unknown|inconclusive|kept gives the integrity check an
 // answer instead (inconclusive: a proven boot with a root manager app beside it;
 // kept: a rooted phone the user lets keep its data anyway), for Gerätesicherheit's
-// dialog, its 10-second "Schließen" and the warning it opens.
+// dialog, the login's notice and the warning their "Trotzdem speichern?" opens.
 
 export const INTEGRITY_SCENARIOS = ['modified', 'unknown', 'inconclusive', 'kept'] as const;
 export const PLUS_SCENARIOS = ['free', 'active', 'inactive', 'unavailable'] as const;

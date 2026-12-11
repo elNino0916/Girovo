@@ -105,10 +105,13 @@ möglich"). Data stays.
 
 Handled as `unknown` is today: nothing is kept and nothing kept earlier is
 read, the login says so in a neutral notice (no red warning), the fingerprint
-switch is refused. The user may allow the keeping: hold "Schließen" in
-Gerätesicherheit for 10 seconds, read the red warning, tick "Ich verstehe das
+switch is refused. The user may allow the keeping: "Trotzdem speichern?" on
+the login's notice or in Gerätesicherheit (a hidden 10-second hold on
+"Schließen" until issue #27), read the red warning, tick "Ich verstehe das
 Risiko". The choice is remembered for this verdict; a phone that later reads
-`modified` is asked again.
+`modified` is asked again. Since issue #27 the choice also opens the
+fingerprint switch (`mayUseFingerprint`): the PIN may then be sealed on that
+phone, and the warning says so.
 
 - Security: phone 1 is told what root apps can read before anything is kept,
   and decides. Nothing rests on the phone unasked. This is the existing rule
@@ -117,7 +120,7 @@ Risiko". The choice is remembered for this verdict; a phone that later reads
 - Usability: until the user allows it, every start is a first start: bank
   list, login name, an approval from the bank at each login, no kept Umsätze,
   no notes or categories, no "Neue Umsätze melden". Phone 2 gets out by
-  removing the app or by the 10-second hold. The Einstellungen dialog says
+  removing the app or through the red warning. The Einstellungen dialog says
   which app was found and that removing it helps.
 - What was kept before is not deleted. It is back once keeping is allowed.
 

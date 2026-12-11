@@ -3,89 +3,20 @@
 // Letting Girovo keep its data on an unsafe phone anyway (lib/device-integrity.ts
 // mayAllowSaving): rooted, unlocked or unprovable, running the genuine app.
 //
-// Hidden on purpose: held for 10 seconds, the Gerätesicherheit dialog's
-// "Schließen" opens it — a tap still just closes. What opens is no dialog but
-// the whole screen in Soll Red, the warning sign large, what can happen said
-// plainly, and nothing allowed until "Ich verstehe das Risiko" is ticked; the
-// safe answer, "Nichts speichern", leads. Focus starts at the heading, so the
-// warning is read from its top. The
-// choice starts the app afresh (mobile/bridges/integrity.ts chooseSaving).
+// Offered in plain sight since issue #27 (it was a hidden 10-second hold on
+// "Schließen"): a quiet button on the login's notice (IntegrityNotice) and in
+// the Gerätesicherheit dialog. The caution lives in what it opens: no dialog
+// but the whole screen in Soll Red, the warning sign large, what can happen
+// said plainly, and nothing allowed until "Ich verstehe das Risiko" is ticked;
+// the safe answer, "Nichts speichern", leads. Focus starts at the heading, so
+// the warning is read from its top. The choice starts the app afresh
+// (mobile/bridges/integrity.ts chooseSaving).
 
-import { useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { DeviceVerdict } from '@/lib/device-integrity';
 import { useT } from '@/lib/i18n/react';
 import { AlertTriangleIcon } from '../icons';
 import { Button, Checkbox, Overlay } from '../ui';
-import { haptic } from './haptics';
-
-/** How long "Schließen" must be held. */
-export const HOLD_MS = 10_000;
-/** The fill shows only after this: a tap, or a slow one, shows nothing. */
-const HOLD_SHOWN_AFTER_MS = 1_000;
-
-/**
- * A button that does its click on a tap and `onHeld` when held for HOLD_MS.
- * Its fill sweeps across while held, from the first second on; let go early
- * and it is gone. The wrapper takes the pointer: M3E's button gets the click.
- */
-export function HoldButton({ onHeld, onClick, children }: { onHeld: () => void; onClick: () => void; children: ReactNode }) {
-  const [holding, setHolding] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The click that follows a completed hold is not a tap.
-  const held = useRef(false);
-
-  const stop = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    setHolding(false);
-  };
-  useEffect(() => stop, []);
-
-  return (
-    <span
-      className="relative inline-flex overflow-hidden rounded-full select-none [-webkit-touch-callout:none] [touch-action:manipulation]"
-      onPointerDown={() => {
-        held.current = false;
-        stop();
-        setHolding(true);
-        timer.current = setTimeout(() => {
-          held.current = true;
-          setHolding(false);
-          haptic('threshold');
-          onHeld();
-        }, HOLD_MS);
-      }}
-      onPointerUp={stop}
-      onPointerCancel={stop}
-      onPointerLeave={stop}
-      // A long press must not open the WebView's own menu.
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <Button
-        variant="primary"
-        data-autofocus
-        onClick={() => {
-          if (held.current) {
-            held.current = false;
-            return;
-          }
-          onClick();
-        }}
-      >
-        {children}
-      </Button>
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 origin-left bg-red/45"
-        style={{
-          transform: holding ? 'scaleX(1)' : 'scaleX(0)',
-          transition: holding ? `transform ${HOLD_MS - HOLD_SHOWN_AFTER_MS}ms linear ${HOLD_SHOWN_AFTER_MS}ms` : 'none',
-        }}
-      />
-    </span>
-  );
-}
 
 /** The whole screen in red: what keeping data on this phone means, and the choice. */
 export function SaveAnywayWarning({ verdict, onCancel }: { verdict: DeviceVerdict; onCancel: () => void }) {
