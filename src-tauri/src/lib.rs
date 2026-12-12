@@ -71,6 +71,11 @@ pub fn run() {
   // running window forward instead. Not for a test run (GIROVO_DATA_DIR): a
   // copy of its own, which must never hand itself over to the installed app.
   let test_run = std::env::var_os("GIROVO_DATA_DIR").is_some_and(|d| !d.is_empty());
+  // Linux: a copy still running from before a package update is not handed
+  // this start, it is ended (leftover.rs). It would show the old version.
+  if !test_run {
+    leftover::end_replaced_copies();
+  }
   let builder =
     if test_run { builder } else { builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
       // A .girovoupdate double-clicked while Girovo runs.
@@ -93,6 +98,9 @@ pub fn run() {
     .setup(|app| {
       // Before any window: a copy stuck on its way out would freeze this one's page (leftover.rs).
       leftover::end_stuck_copies();
+      // Linux: a SIGTERM quits cleanly, the page's writes first.
+      #[cfg(target_os = "linux")]
+      leftover::quit_on_sigterm(app.handle().clone());
       // The deletes the last run could not finish (a kept PIN's file a scanner
       // held): before the page or anything here reads the saved files (files.rs).
       files::finish_owed_deletes();

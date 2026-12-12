@@ -117,3 +117,173 @@ pub fn end_stuck_copies() -> usize {
 pub fn end_stuck_copies() -> usize {
   0
 }
+
+// Linux: the .deb (and its updates) never close a running Girovo. With "Neue
+// Umsätze melden" on, closing only hides it in the tray, so a copy from before
+// an update can live on for days. Every later start then hands itself over to
+// that copy (the single-instance plugin) and the old version is what shows,
+// "Update verfügbar" and all, however often the new one is installed
+// (reported 2026-12-12: 6.3.2 installed, 6.3.1 on screen). The package
+// replaced its file on the disk, so the kernel names such a copy's exe
+// "<path> (deleted)": a start ends those before the plugin looks.
+
+/// Whether a process whose exe link reads `link` runs an older file of the
+/// exe at `me`: one an update replaced on the disk.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn replaced_copy(link: &str, me: &str) -> bool {
+  link.strip_suffix(" (deleted)") == Some(me)
+}
+
+/// Whether a process's /proc/<pid>/stat says it is dead: a zombie (Z) or
+/// past it (X). Its files, the D-Bus connection among them, are closed by then.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn dead_state(stat: &str) -> bool {
+  // The name in parentheses may hold spaces and ')': the state follows the last one.
+  matches!(stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().next()), Some("Z" | "X"))
+}
+
+/// Ends this user's copies of this exe that run a replaced file: politely
+/// first (SIGTERM, which a copy from this version on answers by quitting as
+/// the tray's "Beenden" does), for good after 8 seconds: the page's writes
+/// (3 s at most), telemetry's last word (1.5 s) and a file still being
+/// written (2 s) fit in that. Then waits until
+/// none of them holds the single-instance name on the session bus any more:
+/// a name not yet let go would make the plugin hand this start to a copy
+/// that is gone, and the start would fail. Answers how many it found.
+/// Another user's processes cannot be read, so they are never touched.
+#[cfg(target_os = "linux")]
+pub fn end_replaced_copies() -> usize {
+  use std::time::{Duration, Instant};
+  let Ok(me) = std::env::current_exe() else { return 0 };
+  let me = me.to_string_lossy().into_owned();
+  let my_pid = std::process::id();
+  let Ok(entries) = std::fs::read_dir("/proc") else { return 0 };
+  let old: Vec<i32> = entries
+    .flatten()
+    .filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()))
+    .filter(|&pid| pid as u32 != my_pid)
+    .filter(|&pid| {
+      std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|link| replaced_copy(&link.to_string_lossy(), &me))
+    })
+    .collect();
+  if old.is_empty() {
+    return 0;
+  }
+  let gone = |pid: i32| std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |stat| dead_state(&stat));
+  let wait = |limit: Duration| {
+    let deadline = Instant::now() + limit;
+    while old.iter().any(|&p| !gone(p)) && Instant::now() < deadline {
+      std::thread::sleep(Duration::from_millis(50));
+    }
+  };
+  for &pid in &old {
+    eprintln!("[start] ending pid {pid}: a copy from before an update");
+    unsafe { libc::kill(pid, libc::SIGTERM) };
+  }
+  wait(Duration::from_secs(8));
+  for &pid in old.iter().filter(|&&p| !gone(p)) {
+    unsafe { libc::kill(pid, libc::SIGKILL) };
+  }
+  wait(Duration::from_secs(2));
+  let _ = wait_for_bus_names(&old, Duration::from_secs(2));
+  old.len()
+}
+
+/// Waits until no name ending in ".SingleInstance" on the session bus
+/// belongs to one of `pids`, up to `limit`. No session bus: nothing to wait for.
+#[cfg(target_os = "linux")]
+fn wait_for_bus_names(pids: &[i32], limit: std::time::Duration) -> zbus::Result<()> {
+  use std::time::Instant;
+  use zbus::names::BusName;
+  let connection = zbus::blocking::Connection::session()?;
+  let bus = zbus::blocking::fdo::DBusProxy::new(&connection)?;
+  let deadline = Instant::now() + limit;
+  loop {
+    let held = bus.list_names()?.iter().filter(|n| n.as_str().ends_with(".SingleInstance")).any(|n| {
+      BusName::try_from(n.as_str())
+        .ok()
+        .and_then(|name| bus.get_connection_unix_process_id(name).ok())
+        .is_some_and(|pid| pids.contains(&(pid as i32)))
+    });
+    if !held || Instant::now() >= deadline {
+      return Ok(());
+    }
+    std::thread::sleep(std::time::Duration::from_millis(50));
+  }
+}
+
+/// Linux: a SIGTERM (a newer start ending this copy, the session logging out)
+/// quits as the tray's "Beenden" does, the page's writes first, instead of
+/// ending on the spot. The signal handler only writes a byte into a pipe; a
+/// thread waiting on it does the rest on the main thread.
+#[cfg(target_os = "linux")]
+pub fn quit_on_sigterm(app: tauri::AppHandle) {
+  use std::sync::atomic::{AtomicI32, Ordering};
+  static PIPE_WRITE: AtomicI32 = AtomicI32::new(-1);
+  extern "C" fn on_term(_: libc::c_int) {
+    // write() may set errno: the interrupted thread's is put back.
+    let errno = unsafe { *libc::__errno_location() };
+    let fd = PIPE_WRITE.load(Ordering::Relaxed);
+    if fd >= 0 {
+      unsafe { libc::write(fd, [1u8].as_ptr().cast(), 1) };
+    }
+    unsafe { *libc::__errno_location() = errno };
+  }
+  let mut fds = [0 as libc::c_int; 2];
+  if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+    return;
+  }
+  // The handler never waits on a full pipe.
+  unsafe { libc::fcntl(fds[1], libc::F_SETFL, libc::O_NONBLOCK) };
+  PIPE_WRITE.store(fds[1], Ordering::Relaxed);
+  unsafe { libc::signal(libc::SIGTERM, on_term as *const () as libc::sighandler_t) };
+  std::thread::spawn(move || {
+    let mut byte = 0u8;
+    loop {
+      let n = unsafe { libc::read(fds[0], (&mut byte as *mut u8).cast(), 1) };
+      if n == 1 {
+        break;
+      }
+      if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+        continue;
+      }
+      return;
+    }
+    eprintln!("[shell] SIGTERM: quitting");
+    // A second one, should this quit hang, ends the process on the spot.
+    unsafe { libc::signal(libc::SIGTERM, libc::SIG_DFL) };
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || crate::background::quit(&handle));
+  });
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn end_replaced_copies() -> usize {
+  0
+}
+
+#[cfg(test)]
+mod replaced_tests {
+  use super::{dead_state, replaced_copy};
+
+  #[test]
+  fn the_state_follows_the_last_parenthesis() {
+    assert!(dead_state("4242 (Girovo) Z 1 4242 4242 0 -1"));
+    assert!(dead_state("4242 (a (b) c) X 1"));
+    assert!(!dead_state("4242 (Girovo) S 1 4242 4242 0 -1"));
+    assert!(!dead_state("4242 (we) Z (ird) S 1"));
+    assert!(!dead_state(""));
+  }
+
+  #[test]
+  fn only_a_replaced_file_of_this_very_exe_counts() {
+    assert!(replaced_copy("/usr/bin/Girovo (deleted)", "/usr/bin/Girovo"));
+    // Still the file on the disk: the same version, handed over as before.
+    assert!(!replaced_copy("/usr/bin/Girovo", "/usr/bin/Girovo"));
+    // Another exe, or a copy from an AppImage's own mount.
+    assert!(!replaced_copy("/usr/bin/Other (deleted)", "/usr/bin/Girovo"));
+    assert!(!replaced_copy("/tmp/.mount_GirovoX/usr/bin/Girovo (deleted)", "/usr/bin/Girovo"));
+    // This copy's own file was replaced too: nothing to compare with.
+    assert!(!replaced_copy("/usr/bin/Girovo (deleted)", "/usr/bin/Girovo (deleted)"));
+  }
+}

@@ -85,6 +85,8 @@ windows-future = "0.3"
 # The shell secret on Linux (src/secret/linux.rs): the Secret Service over
 # zbus, which the tray (ksni) already brings.
 [target.'cfg(target_os = "linux")'.dependencies]
+# Ending a copy from before an update (leftover.rs end_replaced_copies).
+libc = "0.2"
 keyring-core = "1"
 zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
 # Electron's sealed secret (src/secret/os_crypt.rs): the password Chromium kept

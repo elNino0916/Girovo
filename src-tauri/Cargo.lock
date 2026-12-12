@@ -1532,6 +1532,7 @@ dependencies = [
  "gethostname",
  "if-addrs",
  "keyring-core",
+ "libc",
  "libloading",
  "open",
  "ort",
