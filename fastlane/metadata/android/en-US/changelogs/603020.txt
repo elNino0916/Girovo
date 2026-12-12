@@ -1,0 +1,1 @@
+Rooted or unlocked phone: you can now let Girovo keep its data right from the login screen. Fingerprint login then works on that phone too.

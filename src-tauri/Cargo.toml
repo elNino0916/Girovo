@@ -67,6 +67,7 @@ windows = { version = "0.62", features = [
   "Win32_Security_Cryptography_Sip",
   "Win32_Security_WinTrust",
   "Win32_Storage_FileSystem",
+  "Win32_Storage_Packaging_Appx",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_JobObjects",
   "Win32_System_LibraryLoader",
@@ -106,7 +107,8 @@ zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-cr
 secret-service = { version = "5", features = ["rt-async-io-crypto-rust"] }
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 # The local model's server ends with Girovo, even after a crash (src/gemma.rs:
-# PR_SET_PDEATHSIG). Already in the tree through the crates above.
+# PR_SET_PDEATHSIG), and a copy from before an update is ended (leftover.rs
+# end_replaced_copies). Already in the tree through the crates above.
 libc = "0.2"
 
 # The PDF export through WebView2's own DevTools protocol (pdf.rs) — the very
