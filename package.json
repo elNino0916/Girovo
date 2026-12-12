@@ -68,7 +68,7 @@
 		"tslib": "^2.9.1"
 	},
 	"devDependencies": {
-		"@capacitor/cli": "^9.0.0-beta.0",
+		"@capacitor/cli": "^9.2.0",
 		"@tailwindcss/postcss": "^4.3.4",
 		"@tauri-apps/api": "3.0.0-alpha.3",
 		"@tauri-apps/cli": "3.0.0-alpha.5",
