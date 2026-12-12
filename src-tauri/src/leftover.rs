@@ -219,6 +219,7 @@ fn wait_for_bus_names(pids: &[i32], limit: std::time::Duration) -> zbus::Result<
 #[cfg(target_os = "linux")]
 pub fn quit_on_sigterm(app: tauri::AppHandle) {
   use std::sync::atomic::{AtomicI32, Ordering};
+  use tauri::Manager;
   static PIPE_WRITE: AtomicI32 = AtomicI32::new(-1);
   extern "C" fn on_term(_: libc::c_int) {
     // write() may set errno: the interrupted thread's is put back.
