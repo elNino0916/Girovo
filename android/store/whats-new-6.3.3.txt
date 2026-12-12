@@ -1,0 +1,8 @@
+<en-US>
+• Linux: after an update Girovo shows the new version, even if the old one was still running in the background
+• No changes on Android
+</en-US>
+<de-DE>
+• Linux: Nach einem Update zeigt Girovo die neue Version, auch wenn die alte noch im Hintergrund lief
+• Keine Änderungen für Android
+</de-DE>

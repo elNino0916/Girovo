@@ -1,0 +1,1 @@
+Linux: Nach einem Update zeigt Girovo die neue Version, auch wenn die alte noch im Hintergrund lief. Keine Änderungen für Android.
