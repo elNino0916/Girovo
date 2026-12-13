@@ -1,0 +1,19 @@
+name: Wunsch oder Idee (Feature request)
+description: Etwas fehlt dir in Girovo oder könnte besser sein.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Deutsch oder Englisch, wie es dir leichter fällt. Issues sind öffentlich: Bitte keine PIN, keine TAN, keine IBAN und keine Beträge, auch nicht in Screenshots.
+  - type: textarea
+    id: wunsch
+    attributes:
+      label: Was wünschst du dir?
+    validations:
+      required: true
+  - type: textarea
+    id: wozu
+    attributes:
+      label: Wobei würde es dir helfen?
+      description: Ein Beispiel aus deinem Alltag mit Girovo hilft am meisten.

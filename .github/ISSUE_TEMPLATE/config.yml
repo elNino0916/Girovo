@@ -1,0 +1,7 @@
+# Every issue comes through one of the forms. A security hole is the one
+# thing that does not belong here: it goes by mail (SECURITY.md).
+blank_issues_enabled: false
+contact_links:
+  - name: Sicherheitslücke melden (Security)
+    url: https://github.com/elNino0916/Girovo/security/policy
+    about: Bitte nicht öffentlich. Wie du sie meldest, steht in der Sicherheitsrichtlinie.

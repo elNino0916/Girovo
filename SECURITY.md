@@ -14,7 +14,9 @@ subject. German or English, whichever is easier for you. Please include:
 - whether you want to be named in the release notes of the fix.
 
 Please do not open a public issue, and give us time to ship a fix before you
-publish. We never ask for your PIN, a TAN or your bank login — leave them out
+publish. This address is for security reports only: questions, bugs and
+wishes go to
+[GitHub issues](https://github.com/elNino0916/Girovo/issues/new/choose). We never ask for your PIN, a TAN or your bank login — leave them out
 of every report, screenshot and log.
 
 Only the latest release gets fixes. The desktop app and the GitHub APK offer
