@@ -648,7 +648,7 @@ it current from this repository's releases, beside the app's own update check:
 [<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/elNino0916/Girovo)
 
 F-Droid, Droid-ify or Neo Store can add Girovo's own F-Droid repository
-(since 5.16.0). It serves the F-Droid build — no Google code, signed with the
+(since 5.16.0). It serves the F-Droid build — no Google Play services, signed with the
 GitHub APK's key — and its updates:
 
 ```

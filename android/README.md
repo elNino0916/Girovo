@@ -349,13 +349,15 @@ Android installs no older version over a newer one.
 
 ### F-Droid (the `fdroid` flavour)
 
-The GitHub build without any of Google's code, signed with the GitHub APK's
+The GitHub build without Google Play services, signed with the GitHub APK's
 key and served by Girovo's own F-Droid repository, https://girovo.de/fdroid/repo
 (since 5.16.0). IzzyOnDroid turns down apps written in part with generative
 AI, and F-Droid's own repository builds from source and signs with its own
 key; neither carries Girovo (2026-11-02).
 
-- **No Google libraries.** ML Kit's plugins live in `app/src/gms` (Play and
+- **No Google Play services.** The one Google library inside is LiteRT-LM
+  (Apache 2.0, open source, prebuilt by Google), which runs Girovo AI's own
+  model on the phone (`GemmaPlugin`, since 7.0.0). ML Kit's plugins live in `app/src/gms` (Play and
   GitHub builds); `app/src/fdroid` has its own of the same names. "GiroCode
   scannen" is ZXing's camera screen (`zxing-android-embedded`, Apache 2.0),
   which asks for the camera permission itself. The document scanner is

@@ -8,7 +8,7 @@
 // Usage:
 //   node scripts/build-android.mjs                       debug APK, "github" flavour
 //   node scripts/build-android.mjs --flavor play         … "play" flavour
-//   node scripts/build-android.mjs --flavor fdroid       … "fdroid" flavour: no Google code, Tesseract inside
+//   node scripts/build-android.mjs --flavor fdroid       … "fdroid" flavour: no Google Play services, Tesseract inside
 //   node scripts/build-android.mjs --release             signed release APK (github, fdroid) / AAB (play)
 //   node scripts/build-android.mjs --install             … and install it on the connected device
 //   node scripts/build-android.mjs --web-only            steps 1–3 only (Android Studio builds the rest)
