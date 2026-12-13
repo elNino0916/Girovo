@@ -1077,9 +1077,16 @@ Girovo is provided by MT-Media (owner Moritz Krug). The
 [legal notice (Impressum)](https://girovo.de/impressum) and the
 [privacy policy](https://girovo.de/datenschutz) cover every version —
 Google Play, the GitHub APK and the desktop app — and are linked in the app
-under *Einstellungen → Über Girovo*, as are Girovo's website,
-[girovo.de](https://girovo.de), and its contact address,
-[contact@girovo.de](mailto:contact@girovo.de).
+under *Einstellungen → Über Girovo*, as is Girovo's website,
+[girovo.de](https://girovo.de).
+
+## Help and bug reports
+
+Questions, bugs and wishes go to
+[GitHub issues](https://github.com/elNino0916/Girovo/issues/new/choose), in
+German or English. Issues are public, so leave out your PIN, TANs, IBANs
+and amounts. A security hole is the one thing to report by mail: see
+[SECURITY.md](SECURITY.md).
 
 ## License
 

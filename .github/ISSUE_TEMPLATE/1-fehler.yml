@@ -1,0 +1,55 @@
+name: Fehler melden (Bug)
+description: Etwas in Girovo geht nicht oder stimmt nicht.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Deutsch oder Englisch, wie es dir leichter fällt. Issues sind öffentlich: Bitte keine PIN, keine TAN, keine IBAN und keine Beträge, auch nicht in Screenshots.
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert?
+      description: Und was hast du stattdessen erwartet?
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Wie kommt es dazu?
+      description: Die Schritte bis zum Fehler, so kurz wie möglich.
+      placeholder: |
+        1. Einstellungen öffnen
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Steht unter Einstellungen → Über Girovo.
+      placeholder: 6.3.3
+    validations:
+      required: true
+  - type: dropdown
+    id: woher
+    attributes:
+      label: Wo läuft Girovo?
+      options:
+        - Windows
+        - Linux
+        - Android (Google Play)
+        - Android (APK von GitHub)
+        - Android (F-Droid)
+    validations:
+      required: true
+  - type: input
+    id: bank
+    attributes:
+      label: Bank
+      description: Nur der Name der Bank, falls der Fehler mit ihr zu tun hat.
+      placeholder: Sparkasse Musterstadt
+  - type: textarea
+    id: meldung
+    attributes:
+      label: Fehlermeldung
+      description: Der Text der Meldung, falls Girovo eine zeigt.
+      render: text

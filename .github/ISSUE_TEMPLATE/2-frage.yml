@@ -1,0 +1,30 @@
+name: Frage stellen (Question)
+description: Du kommst mit Girovo nicht weiter oder willst etwas wissen.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Deutsch oder Englisch, wie es dir leichter fällt. Issues sind öffentlich: Bitte keine PIN, keine TAN, keine IBAN und keine Beträge, auch nicht in Screenshots.
+  - type: textarea
+    id: frage
+    attributes:
+      label: Deine Frage
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Steht unter Einstellungen → Über Girovo.
+      placeholder: 6.3.3
+  - type: dropdown
+    id: woher
+    attributes:
+      label: Wo läuft Girovo?
+      options:
+        - Windows
+        - Linux
+        - Android (Google Play)
+        - Android (APK von GitHub)
+        - Android (F-Droid)

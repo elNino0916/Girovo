@@ -176,9 +176,10 @@ laut Bank". On Android the device is the "Telefon", never the "Rechner".
 
 ## Evidence on Hand
 
-- **Website and contact (owner, 2026-10-23):** girovo.de is Girovo's
-  website, and contact@girovo.de its contact address. Both are linked in
-  Einstellungen → Über Girovo, as are the privacy policy
+- **Website and contact (owner, 2026-10-23, 2026-12-13):** girovo.de is
+  Girovo's website. Support goes through GitHub issues; contact@girovo.de is
+  for security reports and the legal pages only. Website and issue forms are
+  linked in Einstellungen → Über Girovo, as are the privacy policy
   (girovo.de/datenschutz, also on the login screen) and the Impressum.
 - `README.md`: features, security model, update model, architecture.
 - `/design-preview` (dev only) renders every screen with generated data; use

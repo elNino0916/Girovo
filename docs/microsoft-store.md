@@ -60,7 +60,7 @@ In Partner Center → Girovo → **Neue Übermittlung starten**:
 | Bereich | Was |
 |---|---|
 | Preise und Verfügbarkeit | Kostenlos, Märkte: mindestens Deutschland (Girovo spricht nur mit deutschen Banken) |
-| Eigenschaften | Kategorie **Finanzen**. Datenschutzrichtlinie: `https://girovo.de/datenschutz`. Website: `https://girovo.de`. Support: `contact@girovo.de` |
+| Eigenschaften | Kategorie **Finanzen**. Datenschutzrichtlinie: `https://girovo.de/datenschutz`. Website: `https://girovo.de`. Support: `https://github.com/elNino0916/Girovo/issues/new/choose` |
 | Altersfreigaben | Fragebogen ausfüllen (keine Gewalt, keine Käufe, Internetzugriff ja) |
 | Pakete | `dist/Girovo-<version>-x64.msix` hochladen |
 | Store-Einträge | Deutsch (und Englisch): Beschreibung, mindestens 1 Screenshot (1920×1080 oder größer), Hinweise siehe unten |
