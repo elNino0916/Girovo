@@ -60,6 +60,11 @@ export const de = {
     hint: 'Oft hilft es, AICore und Private Compute Services im Play Store zu aktualisieren.',
     update: 'AICore aktualisieren',
   },
+  /** On a phone without Gemini Nano v4 that can run Girovo's own model: the tile sends to its download. */
+  needsModel: {
+    text: 'Girovo AI braucht ein Modell auf diesem Telefon. Du lädst es einmal.',
+    open: 'Modell laden',
+  },
   /** The figure's name. */
   spent: 'Ausgegeben',
   received: 'Bekommen',
@@ -752,6 +757,10 @@ export const en: typeof de = {
     none: 'This phone doesn’t offer Gemini Nano.',
     hint: 'Updating AICore and Private Compute Services in the Play Store often helps.',
     update: 'Update AICore',
+  },
+  needsModel: {
+    text: 'Girovo AI needs a model on this phone. You download it once.',
+    open: 'Download model',
   },
   spent: 'Spent',
   received: 'Received',

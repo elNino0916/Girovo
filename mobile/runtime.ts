@@ -20,6 +20,7 @@ import { chooseSaving, integrity } from './bridges/integrity';
 import * as plus from './bridges/plus';
 import * as review from './bridges/review';
 import * as categories from './bridges/categories';
+import { installGemma } from './bridges/gemma';
 import { installRipple } from './bridges/ripple';
 import { startPhoneServer } from './bridges/server';
 import { installSheetDrag } from './bridges/sheet-drag';
@@ -162,6 +163,8 @@ window.girovoMobile = {
     void GirovoDevice.haptic({ kind }).catch(() => {});
   },
 };
+// Girovo AI's model, under the desktop shell's name: Gemini Nano 4 or Girovo's own download (bridges/gemma.ts).
+window.electronGemma = installGemma();
 window.dispatchEvent(new Event(MOBILE_READY_EVENT));
 
 void revealWhenReady([ready, appearance, updates]);

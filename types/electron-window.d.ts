@@ -230,9 +230,15 @@ declare global {
     starting: boolean;
     /** This system has a runtime to download (Windows and Linux, x64 and arm64); false: hide the feature. */
     supported: boolean;
+    /**
+     * On a phone (mobile/bridges/gemma.ts), which model answers: Gemini Nano
+     * through AICore (nothing to download or delete) or Girovo's own download.
+     * Absent on the desktop.
+     */
+    backend?: 'nano' | 'own';
   }
 
-  /** window.electronGemma (src-tauri/src/bridge.js). */
+  /** window.electronGemma (src-tauri/src/bridge.js; on Android mobile/bridges/gemma.ts). */
   interface GirovoGemmaBridge {
     getState: () => Promise<GirovoGemmaState>;
     /** Starts the download (runtime, then model) unless ready or under way; answers at once, progress comes through onState. */

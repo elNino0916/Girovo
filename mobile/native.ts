@@ -72,13 +72,37 @@ export interface GirovoNanoPlugin {
    */
   classify(opts: { system: string; prefix: string; items: { id: string; text: string }[] }): Promise<{ answers: Record<string, string | null> }>;
   /** One prompt on a worker of its own ("Frag deine Umsätze"); null after an error AICore calls final. */
-  prompt(opts: { system: string; text: string; maxTokens?: number }): Promise<{ text: string | null }>;
+  /**
+   * `json`: the answer is one JSON object (Girovo AI's planner, lib/ask-planner.ts);
+   * the page's checks read it leniently either way.
+   */
+  prompt(opts: { system: string; text: string; maxTokens?: number; json?: boolean }): Promise<{ text: string | null }>;
   progress(): Promise<NanoProgress>;
   addListener(event: 'progress', fn: (progress: NanoProgress) => void): Promise<PluginListenerHandle>;
   addListener(event: 'download', fn: (status: NanoStatus) => void): Promise<PluginListenerHandle>;
 }
 
 export const GirovoNano = registerPlugin<GirovoNanoPlugin>('GirovoNano');
+
+// ---------------------------------------------------------------------------
+// Girovo AI's own model: Gemma 4 E2B, downloaded once and run with LiteRT-LM
+// (GemmaPlugin.java), for phones AICore gives no Gemini Nano 4. Its state has
+// the desktop shell's shape (types/electron-window.d.ts GirovoGemmaState).
+
+export interface GirovoGemmaPlugin {
+  state(): Promise<GirovoGemmaState>;
+  /** Starts or resumes the download; answers at once, progress comes as 'state'. */
+  download(): Promise<GirovoGemmaState>;
+  /** Stops the download and keeps what came. */
+  cancel(): Promise<GirovoGemmaState>;
+  /** Unloads the model and deletes it, a partial file too. */
+  remove(): Promise<GirovoGemmaState>;
+  /** One prompt, one answer, one at a time; null when the model is not ready or gave nothing. */
+  prompt(opts: { system: string; user: string; maxTokens: number; json?: boolean }): Promise<{ text: string | null }>;
+  addListener(event: 'state', fn: (state: GirovoGemmaState) => void): Promise<PluginListenerHandle>;
+}
+
+export const GirovoGemma = registerPlugin<GirovoGemmaPlugin>('GirovoGemma');
 
 // ---------------------------------------------------------------------------
 // The device: wallpaper colours, printing, saving, sharing, the screen-capture guard.

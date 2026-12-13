@@ -353,7 +353,7 @@ function Overview() {
       <Slot name="hero"><AccountHero /></Slot>
       {/* A Depot has no Umsätze to add up. */}
       {!depot && <Slot className="max-sm:hidden"><MonthFigures /></Slot>}
-      {/* Girovo AI's most pressing note, one line: the desktop's frame only (nothing while there is none). */}
+      {/* Girovo AI's most pressing note, one line (nothing while there is none). */}
       {!depot && <Slot><AiNoteLine /></Slot>}
       <Slot><MerchantLogoConsent /></Slot>
       <Slot><UsageConsentTile /></Slot>

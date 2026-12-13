@@ -1,9 +1,10 @@
 'use client';
 
-// Girovo Next on the desktop: the shell's Gemma (src-tauri/src/gemma.rs,
-// window.electronGemma). Absent in a browser, on Android and in older shells:
-// then nothing here answers and the page asks as before (the built-in model
-// reads the question, the templates say the answer).
+// Girovo AI's model: the desktop shell's Gemma (src-tauri/src/gemma.rs) and,
+// on a phone, Gemini Nano 4 or Girovo's own download (mobile/bridges/gemma.ts),
+// both as window.electronGemma. Absent in a browser and in older shells: then
+// nothing here answers and the page asks as before (the built-in model reads
+// the question, the templates say the answer).
 
 import { useEffect, useState } from 'react';
 
@@ -11,7 +12,7 @@ export type GemmaState = GirovoGemmaState;
 
 const bridge = () => (typeof window === 'undefined' ? undefined : window.electronGemma);
 
-/** The shell's Gemma as it stands; null where there is none (a browser, Android, an older shell). */
+/** The model as it stands; null where there is none (a browser, an older shell). */
 export function useGemma(): GemmaState | null {
   const [state, setState] = useState<GemmaState | null>(null);
   useEffect(() => {
@@ -27,6 +28,13 @@ export function useGemma(): GemmaState | null {
   }, []);
   return state;
 }
+
+/**
+ * Whether this model also sorts Sonstiges and cleans names: the desktop's, and
+ * a phone's own download. A phone with Gemini Nano keeps Nano's own category
+ * guesses and brand names (mobile/server/categories.ts).
+ */
+export const gemmaWorks = (s: GemmaState | null): boolean => !!s?.supported && s.backend !== 'nano';
 
 /** Whether Gemma can answer now: loaded, and not given up on for this run (it would not start here). */
 export const gemmaUsable = (s: GemmaState | null): boolean => s?.state === 'ready' && !s.unavailable;

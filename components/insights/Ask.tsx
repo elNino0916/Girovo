@@ -39,6 +39,7 @@ import { Button, Chip, DotList, IconButton, Input, Spinner, Tag, TileHeader } fr
 import { PlusTeaser } from '../android/PlusTeaser';
 import { searchText, txText } from '../transactions/model';
 import type { ScopeData } from './analysis-model';
+import { useGemma } from './gemma';
 import { LoadHistoryButton, RoundMoney, useShowInList } from './shared';
 
 /**
@@ -111,10 +112,20 @@ type Phase = 'idle' | 'reading' | 'failed' | 'notUnderstood' | 'answered';
 
 export function AskTile({ data }: { data: ScopeData }) {
   const status = useNanoStatus();
+  const gemma = useGemma();
   const { plus } = useFints();
   // The desktop reads questions with its own model: nothing to wait for, nothing to unlock.
   if (!IS_ANDROID) return <AskForm data={data} />;
   if (!status) return null;
+  // The bridge has not answered yet: a moment, not a wrong tile.
+  if (!gemma && typeof window !== 'undefined' && window.electronGemma) return null;
+  // A phone that runs Girovo's own model (mobile/bridges/gemma.ts): Plus first in the Play
+  // build, since nobody should load 2,6 GB for something still locked; then the way to the download.
+  if (gemma?.supported && gemma.backend === 'own') {
+    if (!askAllowed(plus.state)) return <AskLocked />;
+    // Ready: the recap stands here (AnalysisAskHead); this tile's own form would ask Gemini Nano.
+    return gemma.state === 'ready' ? null : <AskNeedsModel />;
+  }
   // Questions need Gemini Nano v4: an older one, or none, says so — and what may
   // help. Plus can't fix that, so it is said before Plus is asked for.
   if (status.state !== 'available' || !asksWith(status.askModel ?? status.model)) return <AskUnsupported status={status} />;
@@ -139,6 +150,33 @@ function AskLocked() {
       />
       <div className="px-4 pb-4 sm:px-5">
         <PlusTeaser text={t.plus.askTeaser} />
+      </div>
+    </section>
+  );
+}
+
+/** Girovo AI on a phone that has to load its model first: one line, and the way to Einstellungen → Girovo AI. */
+function AskNeedsModel() {
+  const t = useT();
+  const words = t.ask.needsModel;
+  const { openSettings } = useFints();
+  const titleId = useId();
+  return (
+    <section className="panel" aria-labelledby={titleId}>
+      <TileHeader
+        titleId={titleId}
+        title={(
+          <span className="inline-flex items-center gap-2">
+            <AiMarkIcon size={22} />
+            <AiWordmark />
+          </span>
+        )}
+      />
+      <div className="px-4 pb-4 sm:px-5">
+        <p className="text-[14px] leading-snug text-ink">{words.text}</p>
+        <Button variant="secondary" size="sm" className="mt-3" onClick={() => openSettings('ask')}>
+          {words.open}
+        </Button>
       </div>
     </section>
   );

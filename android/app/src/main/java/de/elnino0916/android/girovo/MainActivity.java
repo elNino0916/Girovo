@@ -34,6 +34,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DevicePlugin.class);
         registerPlugin(BiometricPlugin.class);
         registerPlugin(NanoPlugin.class);
+        registerPlugin(GemmaPlugin.class);
         registerPlugin(LaunchPlugin.class);
         registerPlugin(ScannerPlugin.class);
         registerPlugin(DocScannerPlugin.class);

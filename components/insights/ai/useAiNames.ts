@@ -1,6 +1,6 @@
 'use client';
 
-// Girovo Next on the desktop, "Namen mit Girovo AI aufräumen": the cleaned
+// Girovo Next, "Namen mit Girovo AI aufräumen": the cleaned
 // names the lists show, and the background work that asks Gemma for them.
 //
 // Called once, in the provider (components/FintsProvider.tsx), which hands the
@@ -13,7 +13,8 @@
 // bookings not cleaned yet is asked, one at a time, so a question to Girovo AI
 // waits for one name at most; new bookings are asked as they load. Answers go
 // to the vault in small batches (lib/ai-names-store.ts). Off: no names, at
-// once; what was cleaned stays for the next time. Never on Android.
+// once; what was cleaned stays for the next time. Never on a phone with Gemini
+// Nano, which has Nano's brands.
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { CLEAN_PROMPT_VERSION, CLEAN_SHOTS, CLEAN_SYSTEM, cleanText, parseCleanAnswer } from '@/lib/ai-names';
@@ -21,7 +22,7 @@ import { aiNameKey, aiNamesMap, namesToClean, withCleanedNames, type AiNameSourc
 import type { VaultData } from '@/lib/app-types';
 import type { SerializedTransaction } from '@/lib/fints-types';
 import { IS_ANDROID } from '@/lib/platform';
-import { gemmaPrompt, gemmaUsable, useGemma } from '../gemma';
+import { gemmaPrompt, gemmaUsable, gemmaWorks, useGemma } from '../gemma';
 
 /** Names cleaned in this round and how many it has: the settings row's line. Null while nothing is asked. */
 export type AiNamesProgress = { done: number; total: number } | null;
@@ -58,14 +59,16 @@ type Lists = {
   txByAccount: Record<string, readonly SerializedTransaction[]>;
   pending: Record<string, { txs: readonly SerializedTransaction[] }>;
   noted: Record<string, { txs: readonly SerializedTransaction[] }>;
+  /** The Play build without Plus: no names, nothing asked. */
+  locked: boolean;
 };
 
-/** The cleaned names by aiNameKey while switched on, null while off (or on Android). */
-export function useAiNames({ vault, updateVault, txByAccount, pending, noted }: Lists): ReadonlyMap<string, string> | null {
+/** The cleaned names by aiNameKey while switched on, null while off (or on a phone with Gemini Nano, whose brands show instead). */
+export function useAiNames({ vault, updateVault, txByAccount, pending, noted, locked }: Lists): ReadonlyMap<string, string> | null {
   const gemma = useGemma();
   // As components/insights/ask-gate.ts useModelReady says it on the desktop: the model is on the disk.
   // Girovo AI switched off (vault.askOff): the bank's names, and nothing asked.
-  const on = !IS_ANDROID && !!vault?.aiNamesOn && !vault.askOff && !!gemma?.supported && gemma.state === 'ready';
+  const on = !!vault?.aiNamesOn && !vault.askOff && gemmaWorks(gemma) && gemma?.state === 'ready' && !locked;
   // Asking needs more: not given up on in this run.
   const usable = on && gemmaUsable(gemma);
   const cache = vault?.aiNames;

@@ -177,6 +177,9 @@ dependencies {
     // Gemini Nano through AICore, for the category guess (NanoPlugin).
     playImplementation "com.google.mlkit:genai-prompt:1.0.0-beta4"
     githubImplementation "com.google.mlkit:genai-prompt:1.0.0-beta4"
+    // Girovo AI's own model, Gemma 4 E2B, run on the phone (GemmaPlugin): LiteRT-LM,
+    // Apache 2.0, no Play services, so in every build. Google publishes it prebuilt.
+    implementation "com.google.ai.edge.litertlm:litertlm-android:0.20.1"
     // The F-Droid build's "GiroCode scannen": ZXing's own camera screen
     // (Apache 2.0), which asks for the camera permission itself.
     fdroidImplementation "com.journeyapps:zxing-android-embedded:4.3.0"

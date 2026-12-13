@@ -23,12 +23,14 @@ import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useLocale, useT } from '@/lib/i18n/react';
 import { asksWith } from '@/lib/nano-ask';
 import { IS_ANDROID } from '@/lib/platform';
+import { askAllowed } from '@/lib/plus';
+import { PlusTeaser } from '../android/PlusTeaser';
 import { useFints } from '../FintsProvider';
 import { CheckCircleIcon, DownloadIcon, InfoIcon, LockIcon } from '../icons';
 import { AiCategorizeRow } from '../insights/ai/AiCategorize';
 import { AiNamesRow } from '../insights/ai/AiNamesSetting';
 import { useModelReady } from '../insights/ask-gate';
-import { useGemma } from '../insights/gemma';
+import { gemmaWorks, useGemma } from '../insights/gemma';
 import { Button, Progress } from '../ui';
 import { MainSwitch, SettingItem, SettingsGroup } from './rows';
 import { AskStyleGroup } from './AskStyle';
@@ -74,14 +76,21 @@ function useNanoStatus(): GirovoNanoStatus | null | undefined {
 export function AskPage() {
   const t = useT();
   const words = t.settings.ask;
-  const { vault, updateVault } = useFints();
+  const { vault, updateVault, plus } = useFints();
   const id = useId();
   // Names and categories need the shell's Gemma (as their rows check themselves): elsewhere no "Funktionen".
   const gemma = useGemma();
-  const features = !IS_ANDROID && !!gemma?.supported;
+  // In the Play build both rows need Plus, as asking does.
+  const locked = IS_ANDROID && !askAllowed(plus.state);
+  const features = gemmaWorks(gemma) && !locked;
   // On unless switched off (the field is there only while it is off), and only with the model here.
   const ready = useModelReady() === true;
   const on = ready && !vault?.askOff;
+  // What the switch waits for: a model to load below, or (a phone) Gemini Nano that Android is fetching.
+  // A phone that can run neither gets no line here: the model row says so.
+  const nano = useNanoStatus();
+  const nanoComing = nano?.state === 'downloading' || nano?.state === 'downloadable';
+  const waitsFor = locked ? null : !IS_ANDROID || gemma?.supported ? words.needsModel(false) : nanoComing ? words.needsModel(true) : null;
   // Off forgets that "Girovo AI ist bereit" was seen (components/insights/ai/AiReady.tsx): the next "on" shows it again.
   const setOn = (next: boolean) => updateVault((v) => {
     if (!next) {
@@ -105,13 +114,13 @@ export function AskPage() {
           checked={on}
           onChange={setOn}
           disabled={!ready}
-          describedBy={ready ? privateId : `${why} ${privateId}`}
+          describedBy={ready || !waitsFor ? privateId : `${why} ${privateId}`}
         />
         <div className="flex flex-col gap-1 px-6 pt-3 text-[14px] leading-5 text-ink-2">
-          {!ready && (
+          {!ready && waitsFor && (
             <p id={why} className="flex items-start gap-2.5">
               <InfoIcon size={18} className="mt-px shrink-0" />
-              {words.needsModel(IS_ANDROID)}
+              {waitsFor}
             </p>
           )}
           {/* Owner, 2026-11-14: said plainly. True on both: the desktop's model listens on 127.0.0.1 only
@@ -148,8 +157,26 @@ function ModelRow() {
   const t = useT();
   const words = t.settings.ask;
   const status = useNanoStatus();
+  const gemma = useGemma();
   // AICore has not answered yet: a moment, not a wrong row.
-  if (IS_ANDROID && status === null) return null;
+  if (IS_ANDROID && (status === null || !gemma)) return null;
+  // Girovo's own model on a phone, loaded, loading or to load (mobile/bridges/gemma.ts decides which model it is).
+  // While Android is still fetching Gemini Nano, its row stands above: either will do.
+  if (IS_ANDROID && gemma?.supported && gemma.backend === 'own') {
+    const coming = gemma.state !== 'ready' && (status?.state === 'downloading' || status?.state === 'downloadable');
+    return (
+      <>
+        {coming && (
+          <SettingItem
+            icon={<DownloadIcon />}
+            title={words.nano}
+            summary={status?.state === 'downloading' ? words.nanoDownloading : words.nanoDownloadable}
+          />
+        )}
+        <ModelDownloadRow />
+      </>
+    );
+  }
 
   if (status && (status.state === 'downloading' || status.state === 'downloadable')) {
     return (
@@ -171,7 +198,9 @@ function ModelRow() {
   }
   // The desktop with the shell's Gemma (src-tauri/src/gemma.rs): its download, for real.
   if (!IS_ANDROID && typeof window !== 'undefined' && window.electronGemma) return <ModelDownloadRow />;
-  // No Nano that can answer (or a shell without Gemma): the model Girovo will bring, not loadable yet.
+  // A phone that can run neither model.
+  if (IS_ANDROID) return <SettingItem icon={<InfoIcon />} title={words.model} summary={words.noModel} />;
+  // A shell without Gemma.
   return (
     <SettingItem
       icon={<DownloadIcon />}
@@ -198,7 +227,7 @@ function ModelDownloadRow() {
   const words = t.settings.ask;
   const { locale } = useLocale();
   const gemma = useGemma();
-  const { updateVault } = useFints();
+  const { updateVault, plus } = useFints();
   const g = typeof window === 'undefined' ? undefined : window.electronGemma;
   // The model gone, "Girovo AI ist bereit" shows again once it is back (components/insights/ai/AiReady.tsx).
   const removeReady = () => {
@@ -225,8 +254,10 @@ function ModelDownloadRow() {
       />
     );
   }
+  // The Play build without Plus: nobody should load 2,6 GB for something still locked. What is here or under way keeps its row.
+  if (IS_ANDROID && !askAllowed(plus.state) && gemma.state !== 'downloading' && !gemma.partial) return <PlusTeaser text={t.plus.askTeaser} />;
   if (gemma.state === 'downloading') {
-    const total = gemma.total || 3.4e9;
+    const total = gemma.total || (IS_ANDROID ? 2.6e9 : 3.4e9);
     return (
       <SettingItem
         icon={<DownloadIcon />}
@@ -241,9 +272,9 @@ function ModelDownloadRow() {
     <SettingItem
       icon={<DownloadIcon />}
       title={words.model}
-      summary={words.aiSize}
+      summary={IS_ANDROID ? words.modelSize(true) : words.aiSize}
       // The shell says what went wrong (a full disk, a broken file), not only that it did.
-      below={<span className="block text-[14px] leading-5 text-ink-2">{gemma.state === 'error' ? gemma.error || words.aiFailed : words.aiSource}</span>}
+      below={<span className="block text-[14px] leading-5 text-ink-2">{gemma.state === 'error' ? gemma.error || words.aiFailed : IS_ANDROID ? words.aiSourcePhone : words.aiSource}</span>}
       trailing={(
         <span className="flex items-center gap-1">
           {/* What already came of a cancelled or failed download can go too. */}

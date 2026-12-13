@@ -18,6 +18,7 @@ import { useT } from '@/lib/i18n/react';
 import { useFints } from '../FintsProvider';
 import { ChartIcon, FlagIcon, AiMarkIcon, SplitIcon } from '../icons';
 import { useAskable } from '../insights/Ask';
+import { useGemma } from '../insights/gemma';
 import { ActionItem } from '../settings/rows';
 import { AiWordmark, BrandPlate } from '../shell/BrandMark';
 import { Button, CopyButton, Dialog, Field, Input, Switch } from '../ui';
@@ -146,7 +147,9 @@ export function PlusScreen() {
   const [failed, setFailed] = useState(false);
   const [ownerView, setOwnerView] = useState(false);
   const taps = useRef({ count: 0, at: 0 });
-  const askable = useAskable();
+  // Girovo AI answers here, or can once its model is loaded.
+  const nanoAsks = useAskable();
+  const askable = !!useGemma()?.supported || nanoAsks;
   const bridge = typeof window === 'undefined' ? undefined : window.girovoMobile?.plus;
   if (!plusOpen) return null;
 

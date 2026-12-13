@@ -14,6 +14,11 @@
 # Capacitor reads @CapacitorPlugin(name, permissions) and @PluginMethod at run time.
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
 
+# LiteRT-LM (GemmaPlugin): its native library calls back into these classes by
+# name, and its AAR ships no rules of its own.
+-keep class com.google.ai.edge.litertlm.** { *; }
+-dontwarn com.google.ai.edge.litertlm.**
+
 # MainActivity's EdgeToEdge.enable() under its own name: renamed or inlined,
 # Play's scan no longer recognises it and reports the app as not edge to edge
 # for Android 14 and older (5.8.0 was).

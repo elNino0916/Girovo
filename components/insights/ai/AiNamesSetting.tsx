@@ -8,23 +8,24 @@
 
 import { useT } from '@/lib/i18n/react';
 import { IS_ANDROID } from '@/lib/platform';
+import { askAllowed } from '@/lib/plus';
 import { useFints } from '../../FintsProvider';
 import { TagIcon } from '../../icons';
 import { SwitchItem } from '../../settings/rows';
 import { useModelReady } from '../ask-gate';
-import { useGemma } from '../gemma';
+import { gemmaWorks, useGemma } from '../gemma';
 import { useAiNamesProgress } from './useAiNames';
 
 export function AiNamesRow() {
   const words = useT().settings.aiNames;
-  const { vault, updateVault } = useFints();
+  const { vault, updateVault, plus } = useFints();
   const gemma = useGemma();
   const ready = useModelReady() === true;
   const off = !!vault?.askOff;
   const on = ready && !off && !!vault?.aiNamesOn;
   const progress = useAiNamesProgress();
   // Only where the shell has Gemma for this system, as the categorize row: elsewhere nothing would clean the names.
-  if (IS_ANDROID || !gemma?.supported) return null;
+  if (!gemmaWorks(gemma) || (IS_ANDROID && !askAllowed(plus.state))) return null;
   const setOn = (next: boolean) => updateVault((v) => {
     if (next) return v.aiNamesOn ? v : { ...v, aiNamesOn: true };
     if (!v.aiNamesOn) return v;

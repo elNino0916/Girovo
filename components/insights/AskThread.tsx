@@ -129,7 +129,7 @@ export function AskReader() {
   const recurring = useRecurringModel();
   const contracts = useMemo(() => recurring.expense.flatMap((s) => [seriesTitle(s), s.name]), [recurring.expense]);
   const payees = useMemo(
-    () => (IS_ANDROID || !data ? [] : [...new Set(data.txs.map((tx) => ctx.payeeOf?.(tx) ?? '').filter(Boolean))]),
+    () => (!data ? [] : [...new Set(data.txs.map((tx) => ctx.payeeOf?.(tx) ?? '').filter(Boolean))]),
     [data, ctx],
   );
 
@@ -159,9 +159,10 @@ export function AskReader() {
             settleTurn(turn.id, { state: 'failed' });
             return;
           }
-          // The desktop with Gemma: Gemma plans the whole question (and a follow-up with the
-          // one before it); the checks keep only what can be true (lib/ask-planner.ts).
-          if (!mobile?.ask && gemmaReady) {
+          // With the model ready (the desktop's Gemma; on a phone Gemini Nano 4 or the own download):
+          // it plans the whole question (and a follow-up with the one before it); the checks keep
+          // only what can be true (lib/ask-planner.ts).
+          if (gemmaReady) {
             const ctx = { question: q, today, own, payees, prev: prevTurn?.query ? { question: prevTurn.question, query: prevTurn.query } : null };
             const planned = checkPlan(await gemmaPrompt(plannerSystem(today, own), plannerInput(ctx), 200, true), ctx);
             if (planned && 'offTopic' in planned) {
@@ -173,19 +174,20 @@ export function AskReader() {
               return;
             }
           }
-          // Otherwise (a phone with Gemini Nano, the desktop without Gemma, or no usable plan):
-          // the model reads, the rules decide (lib/ask-read.ts).
-          const raw = mobile?.ask ? await mobile.ask(ASK_SYSTEM, askText(q, own), ASK_MAX_TOKENS) : null;
-          const reading = mobile?.ask ? parseAskAnswer(raw, own) : await builtInReading(q, payees, askCategory);
+          // Otherwise (no usable plan, or no model): Gemini Nano's short reading on a phone that has
+          // it, the built-in model's elsewhere, and the rules decide (lib/ask-read.ts).
+          const nano = mobile?.ask && gemma?.backend !== 'own' ? mobile.ask : null;
+          const raw = nano ? await nano(ASK_SYSTEM, askText(q, own), ASK_MAX_TOKENS) : null;
+          const reading = nano ? parseAskAnswer(raw, own) : await builtInReading(q, payees, askCategory);
           const read = readAsked(q, prev, { today, own, reading, contracts });
           if ('offTopic' in read) settleTurn(turn.id, { state: 'offTopic' });
           else if ('query' in read) settleTurn(turn.id, { state: 'answered', query: read.query });
           else if ('intent' in read) settleTurn(turn.id, { state: 'answered', intent: read.intent });
-          else settleTurn(turn.id, { state: mobile?.ask && raw == null ? 'failed' : 'notUnderstood' });
+          else settleTurn(turn.id, { state: nano && raw == null ? 'failed' : 'notUnderstood' });
         })().finally(() => inflight.current.delete(turn.id));
       });
     }
-  }, [s, own, payees, askCategory, gemmaReady, contracts]);
+  }, [s, own, payees, askCategory, gemmaReady, gemma?.backend, contracts]);
   return null;
 }
 
@@ -768,6 +770,8 @@ function TurnView({ turn, data, ctx, own, onShown, latest, first }: {
     return nameFits(style.name, about) ? style.name : null;
   }, [first, style.name, answer, details, turn.question]);
   const writer = useWriter(turn, turn.state === 'answered' ? answer : null, ctx, own, latest, style, details, address);
+  // A phone with Girovo's own model has no Gemini Nano to name.
+  const ownModel = useGemma()?.backend === 'own';
   return (
     <li className="flex flex-col gap-3">
       {turn.question && (
@@ -780,7 +784,7 @@ function TurnView({ turn, data, ctx, own, onShown, latest, first }: {
         {turn.seed && (recap ? <RecapText recap={recap} own={own} onShown={onShown} /> : <p className="text-[16px] leading-6 sm:text-[14px]">{data ? words.outside : words.thread.notLoaded}</p>)}
         {turn.seed && recap && <AskNotes data={data} ctx={ctx} own={own} month={recap.month} onShown={onShown} />}
         {turn.state === 'failed' && <p className="text-[16px] leading-6 sm:text-[14px]">{words.failed}</p>}
-        {turn.state === 'notUnderstood' && <p className="text-[16px] leading-6 sm:text-[14px]">{IS_ANDROID ? words.notUnderstood : words.desktop.notUnderstood}</p>}
+        {turn.state === 'notUnderstood' && <p className="text-[16px] leading-6 sm:text-[14px]">{IS_ANDROID && !ownModel ? words.notUnderstood : words.desktop.notUnderstood}</p>}
         {turn.state === 'offTopic' && <p className="text-[16px] leading-6 sm:text-[14px]">{words.thread.offTopic}</p>}
         {turn.state === 'answered' && turn.intent && <IntentAnswer turn={turn} intent={turn.intent} onShown={onShown} />}
         {turn.state === 'answered' && turn.explain && <ExplainAnswer turn={turn} onShown={onShown} />}

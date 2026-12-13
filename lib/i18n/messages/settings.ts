@@ -259,8 +259,8 @@ export const de = {
     use: 'Girovo AI verwenden',
     /** Under the switch: what Girovo AI reads stays on the device (the model runs there). */
     private: 'Deine Fragen und Umsätze verlassen nie dein Gerät.',
-    /** Under the switch while the model is not here yet: on a phone, on the desktop (its model group is right below). */
-    needsModel: (phone: boolean): string => (phone ? 'Geht, sobald Gemini Nano bereit ist.' : 'Geht, sobald das Modell unten geladen ist.'),
+    /** Under the switch while the model is not here yet: on a phone waiting for Gemini Nano, and where the model is a download (its group is right below). */
+    needsModel: (nano: boolean): string => (nano ? 'Geht, sobald Gemini Nano bereit ist.' : 'Geht, sobald das Modell unten geladen ist.'),
     /** The group of what answers; "Sprachmodell" sounded wrong (owner, 2026-11-14). */
     group: 'Modell',
     /** The group of what Girovo AI does besides answering (the desktop: names, categories). */
@@ -304,6 +304,17 @@ export const de = {
     /** The desktop's model (src-tauri/src/gemma.rs): where it comes from, said before it loads. */
     aiSize: 'Etwa 3,4 GB',
     aiSource: 'Lädt einmal von Hugging Face und GitHub.',
+    /** The phone's own model (GemmaPlugin.java): one file, and the download runs only while Girovo is open. */
+    aiSourcePhone: 'Lädt einmal von Hugging Face. Am besten im WLAN und mit Girovo im Vordergrund.',
+    /** Why the phone's download or model failed, by the plugin's code (mobile/bridges/gemma.ts). */
+    aiErrors: {
+      space: 'Nicht genug Speicherplatz.',
+      network: 'Das Laden hat nicht geklappt. Versuch es später noch einmal.',
+      broken: 'Die Datei war beschädigt und wurde gelöscht. Lade sie noch einmal.',
+      start: 'Das Modell startet auf diesem Telefon nicht.',
+    },
+    /** A phone with neither Gemini Nano nor the memory for Girovo's own model. */
+    noModel: 'Dieses Telefon kann das Modell nicht ausführen.',
     aiLoading: (received: string, total: string) => `Lädt: ${received} von ${total}`,
     aiReady: 'Bereit',
     aiFailed: 'Das Laden hat nicht geklappt. Versuch es noch einmal.',
@@ -628,6 +639,14 @@ export const en: typeof de = {
     later: 'Coming in one of the next versions.',
     aiSize: 'About 3.4 GB',
     aiSource: 'Downloads once from Hugging Face and GitHub.',
+    aiSourcePhone: 'Downloads once from Hugging Face. Best on Wi-Fi with Girovo open.',
+    aiErrors: {
+      space: 'Not enough storage.',
+      network: 'The download didn\u2019t work. Try again later.',
+      broken: 'The file was damaged and has been deleted. Download it again.',
+      start: 'The model won\u2019t start on this phone.',
+    },
+    noModel: 'This phone can\u2019t run the model.',
     aiLoading: (received, total) => `Downloading: ${received} of ${total}`,
     aiReady: 'Ready',
     aiFailed: 'The download didn\u2019t work. Try again.',

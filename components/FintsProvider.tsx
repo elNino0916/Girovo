@@ -67,7 +67,7 @@ import {
 import { isCardPurpose, parseCardAcceptor } from '@/lib/card-purpose';
 import { merchantFor, setAiNames, setBrandNames } from './transactions/model';
 import { useAiNames } from './insights/ai/useAiNames';
-import { reminderDue, type PlusStatus } from '@/lib/plus';
+import { askAllowed, reminderDue, type PlusStatus } from '@/lib/plus';
 import { reviewMoment } from './android/review';
 import { parsePurpose } from '@/lib/sepa-purpose';
 import {
@@ -5886,7 +5886,10 @@ function useFintsState() {
 
   // Girovo AI's cleaned names on the desktop (components/insights/ai/useAiNames.ts):
   // shown through the same txText path as Nano's brands, asked in the background.
-  const aiNames = useAiNames({ vault, updateVault, txByAccount, pending: pendingFetched, noted: notedFetched });
+  const aiNames = useAiNames({
+    vault, updateVault, txByAccount, pending: pendingFetched, noted: notedFetched,
+    locked: IS_ANDROID && !askAllowed(plus.state),
+  });
   // Until they are on, the desktop shows every name as the bank sent it (lib/format.ts setNameTidying); the phone tidies.
   useMemo(() => {
     setNameTidying(IS_ANDROID || aiNames !== null);

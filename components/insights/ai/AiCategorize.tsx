@@ -1,6 +1,6 @@
 'use client';
 
-// Girovo Next on the desktop: "Mit Girovo AI kategorisieren". Gemma reads the
+// Girovo Next: "Mit Girovo AI kategorisieren". Gemma reads the
 // outgoing bookings still in Sonstiges, one prompt per counterparty, with the
 // phone's category prompt (lib/ai-categorize.ts); then a review lists every
 // suggestion with its own checkbox and the category menu, and nothing changes
@@ -11,8 +11,8 @@
 //
 // The way in: a row on Einstellungen' Girovo AI page and a line in the
 // Kategorie-Check's list of what has no category. Both are there only where
-// the shell has Gemma (not on Android: the phone keeps Gemini Nano's own
-// guesses), and stay disabled with one line while the model is not ready or
+// Gemma is (the desktop shell, a phone with Girovo's own download; a phone with
+// Gemini Nano keeps Nano's own guesses), and stay disabled with one line while the model is not ready or
 // Girovo AI is switched off.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -23,12 +23,13 @@ import { categoryLabel, type CategoryId } from '@/lib/categories';
 import type { GuessableCategory } from '@/lib/category-guess';
 import { useT } from '@/lib/i18n/react';
 import { IS_ANDROID } from '@/lib/platform';
+import { askAllowed } from '@/lib/plus';
 import { useFints } from '../../FintsProvider';
 import { AiMarkIcon, ChevronIcon } from '../../icons';
 import { ActionItem, SettingItem } from '../../settings/rows';
 import { menuGroups } from '../../transactions/TxDetail';
 import { Button, Checkbox, Dialog, Menu, MenuGroup, MenuItemRadio, Progress } from '../../ui';
-import { gemmaPrompt, gemmaUsable, useGemma } from '../gemma';
+import { gemmaPrompt, gemmaUsable, gemmaWorks, useGemma } from '../gemma';
 
 /**
  * Gemma's answers for this session, by prompt and prompt version
@@ -43,9 +44,10 @@ const GIVE_UP_AFTER = 3;
 /** Whether the way in shows, whether it works now, and what it would read. */
 function useAiCategorize() {
   const gemma = useGemma();
-  const { vault, txByAccount, pendingCache, loadedTxs, categoryOf } = useFints();
-  // Only where the shell has Gemma for this system: null in a browser and on Android.
-  const shown = !IS_ANDROID && !!gemma?.supported;
+  const { vault, txByAccount, pendingCache, loadedTxs, categoryOf, plus } = useFints();
+  // Only where Gemma is: the desktop shell, or a phone with the own download (in the Play build with Plus,
+  // as asking). A phone with Gemini Nano keeps Nano's guesses.
+  const shown = gemmaWorks(gemma) && (!IS_ANDROID || askAllowed(plus.state));
   const modelReady = shown && gemmaUsable(gemma);
   const off = !!vault?.askOff;
   // The listed bookings, Vorgemerkte included: the rule moves them too. The

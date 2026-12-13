@@ -156,7 +156,8 @@ export function useSettingsPages(): PageEntry[] {
     const kept = vaultStatus === 'ready' || vaultStatus === 'error' || vaultStatus === 'unavailable';
     const shown: Record<SettingsPage, boolean> = {
       ask: askPage,
-      api: true,
+      // Other programs on the same computer: nothing a phone has.
+      api: !IS_ANDROID,
       security: true,
       notifications: backgroundChecks !== null && !!bank,
       accounts: true,

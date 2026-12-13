@@ -433,7 +433,7 @@ public class NanoPlugin extends Plugin {
     public void prompt(PluginCall call) {
         String system = call.getString("system", "");
         String text = call.getString("text", "");
-        int maxTokens = Math.max(8, Math.min(256, call.getInt("maxTokens", 96)));
+        int maxTokens = Math.max(8, Math.min(512, call.getInt("maxTokens", 96)));
         questions.execute(() -> {
             String answer = fake() ? fakeQuestion(text) : ask(askModel(), system, text, maxTokens, false);
             JSObject out = new JSObject();
