@@ -86,7 +86,7 @@ import {
   type LinkedBankRef,
 } from '@/lib/linked-banks';
 import {
-  EMPTY_HISTORY, deliveredSpan, historyCoverage, mergeIntoHistory, planFetch, sanitizeHistory, savedPeriod, spanAt,
+  EMPTY_HISTORY, deliveredSpan, historyCoverage, mergeIntoHistory, planFetch, sanitizeHistory, savedPeriod, spanAt, withKeptBefore,
   type HistoryData, type HistoryGetResponse, type HistoryStatus,
 } from '@/lib/history';
 import {
@@ -5239,6 +5239,23 @@ function useFintsState() {
     return out;
   }, [txCache]);
 
+  /**
+   * What Girovo AI reads: each list with the kept Umsätze before it
+   * (withKeptBefore), so a question reaches as far back as Girovo has kept.
+   */
+  const askLists = useMemo(() => {
+    const txs: Record<string, SerializedTransaction[]> = { ...txByAccount };
+    const info: Record<string, StatementInfo> = { ...statementInfo };
+    for (const [acct, list] of Object.entries(txByAccount)) {
+      const own = statementInfo[acct];
+      const more = own ? withKeptBefore(list, own.from, keptHistory?.accounts[acct]) : null;
+      if (!more) continue;
+      txs[acct] = more.txs;
+      info[acct] = { ...own, from: more.from };
+    }
+    return { txByAccount: txs, statementInfo: info };
+  }, [txByAccount, statementInfo, keptHistory]);
+
   // Kept bookings a list adds get their company logos like the bank's —
   // only with the user's yes, and each booking offered once (a kept history
   // can run to thousands; resolveMerchants then asks for each name once).
@@ -6675,7 +6692,7 @@ function useFintsState() {
     busy, loadingAccount, pendingLoading, deviceRemembered, wait, toasts, printJob,
     pendingErrors,
     bankOrders, bankOrdersLoading, bankOrderErrors, orderDeletions,
-    range, statementInfo, txByAccount, ownIbans, balanceAt,
+    range, statementInfo, txByAccount, askLists, ownIbans, balanceAt,
     messages, messagesAsked, unreadCount, activity,
     vault, vaultStatus,
     keepBookings, historyStatus, historyCoverage: keptCoverage, savedRange,

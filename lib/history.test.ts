@@ -569,3 +569,21 @@ test('a kept booking and the same one fetched anew are one booking by their key'
   assert.equal('bankDay' in again!.accounts['1234567'].txs[0], false);
   assert.equal(txKey(again!.accounts['1234567'].txs[0]), txKey(fresh));
 });
+
+test('Girovo AI reads the kept Umsätze before a list, as far as they reach without a gap', () => {
+  const history = {
+    txs: [tx('2026-08-10', -5), tx('2026-06-20', -7), tx('2026-03-02', -9), tx('2026-01-15', -11)],
+    coverage: [{ from: '2026-01-01', to: '2026-01-31' }, { from: '2026-03-01', to: '2026-09-30' }],
+    balances: [],
+  };
+  const list = [tx('2026-09-01', -1), tx('2026-08-10', -5)];
+  const all = h.withKeptBefore(list, '2026-08-01', history);
+  assert.equal(all?.from, '2026-03-01');
+  // The list's own copy of a day stays the only one; January lies behind a gap.
+  assert.deepEqual(all?.txs.map((t) => h.bookingDay(t)), ['2026-09-01', '2026-08-10', '2026-06-20', '2026-03-02']);
+  // Kept days that end the day before the list count as reaching it.
+  assert.equal(h.withKeptBefore(list, '2026-10-01', history)?.from, '2026-03-01');
+  assert.equal(h.withKeptBefore(list, '2026-03-01', history), null);
+  assert.equal(h.withKeptBefore(list, '2026-02-10', history), null);
+  assert.equal(h.withKeptBefore(list, '2026-08-01', undefined), null);
+});

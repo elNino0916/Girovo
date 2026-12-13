@@ -77,8 +77,10 @@ type Own = readonly { id: string; name: string }[];
 
 /** Every loaded account's bookings: what a question is asked about. */
 export function useAskScope(): ScopeData | null {
-  const { activeAccount, accounts, transactions, txByAccount, statementInfo } = useFints();
-  return useScopeData({ scope: 'all', activeAccount, accounts, transactions, txByAccount, statementInfo });
+  const { activeAccount, accounts, transactions, askLists } = useFints();
+  // With the Umsätze Girovo has kept from before the lists on screen.
+  const own = activeAccount && transactions ? askLists.txByAccount[activeAccount.accountNumber] ?? transactions : transactions;
+  return useScopeData({ scope: 'all', activeAccount, accounts, transactions: own, txByAccount: askLists.txByAccount, statementInfo: askLists.statementInfo });
 }
 
 /** How the bookings are read for an answer: as the Umsätze list reads them, so both find the same ones. */
@@ -968,15 +970,39 @@ function Thread({ face, onClose }: { face: 'screen' | 'panel'; onClose: () => vo
   );
 }
 
+/**
+ * The part of the screen the keyboard leaves free, while `on`. Android's
+ * keyboard lies over the page and pushes it up to show the field, which cuts
+ * the field and takes the head away; a screen that fits this box keeps both.
+ */
+function useAboveKeyboard(on: boolean): CSSProperties | undefined {
+  const [box, setBox] = useState<{ height: number; top: number } | null>(null);
+  useEffect(() => {
+    const vv = typeof window === 'undefined' ? null : window.visualViewport;
+    if (!on || !vv) return;
+    const read = () => setBox(vv.height < window.innerHeight - 1 ? { height: vv.height, top: vv.offsetTop } : null);
+    read();
+    vv.addEventListener('resize', read);
+    vv.addEventListener('scroll', read);
+    return () => {
+      vv.removeEventListener('resize', read);
+      vv.removeEventListener('scroll', read);
+      setBox(null);
+    };
+  }, [on]);
+  return box ? { height: box.height, transform: `translateY(${box.top}px)` } : undefined;
+}
+
 /** The phone's face (and the classic shell's at any width): a full-screen view over the app. */
 export function AskThreadScreen() {
   const s = useAskThread();
   const canAsk = useCanAsk();
   const phone = usePhone();
   const t = useT();
+  const fit = useAboveKeyboard(IS_ANDROID && s.open && canAsk);
   return (
     <Overlay open={s.open && canAsk} onClose={closeAsk} align="right" label={t.ask.thread.title}>
-      <div className={cx('anim-drawer flex h-dvh w-full flex-col bg-paper', !phone && 'max-w-[480px] shadow-[var(--shadow-pop)]')}>
+      <div style={fit} className={cx('anim-drawer flex h-dvh w-full flex-col bg-paper', !phone && 'max-w-[480px] shadow-[var(--shadow-pop)]')}>
         <Thread face="screen" onClose={closeAsk} />
       </div>
     </Overlay>

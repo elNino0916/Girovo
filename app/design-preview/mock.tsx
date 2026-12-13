@@ -3053,7 +3053,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     busy, loadingAccount, pendingLoading, deviceRemembered, wait, toasts, printJob,
     pendingErrors,
     bankOrders, bankOrdersLoading, bankOrderErrors, orderDeletions,
-    range, statementInfo, txByAccount, ownIbans, balanceAt,
+    range, statementInfo, txByAccount, askLists: { txByAccount, statementInfo }, ownIbans, balanceAt,
     messages, messagesAsked: true, unreadCount, activity,
     vault, vaultStatus,
     keepBookings: vault?.keepBookings === true,

@@ -180,6 +180,25 @@ export function spanAt(spans: readonly DaySpan[] | null | undefined, day: string
 }
 
 /**
+ * A list that starts on `from`, with the kept Umsätze before it: as far back
+ * as the kept days reach from there without a gap. Girovo AI reads these, so
+ * a question may reach further back than the list on screen. Null when
+ * nothing kept lies before the list.
+ */
+export function withKeptBefore(
+  txs: readonly SerializedTransaction[], from: string, history: AccountHistory | undefined,
+): { txs: SerializedTransaction[]; from: string } | null {
+  const run = spanAt(history?.coverage, from) ?? spanAt(history?.coverage, addDaysKey(from, -1));
+  if (!history || !run || run.from >= from) return null;
+  const older = history.txs.filter((t) => {
+    const d = bookingDay(t);
+    return d >= run.from && d < from;
+  });
+  // The list's own bookings stand as they are; only days before it are added.
+  return { txs: newestFirst([...txs.filter((t) => bookingDay(t) >= from), ...older]), from: run.from };
+}
+
+/**
  * Newest first by Buchungstag (then value date), like serializeTransactions hands them over. Stable.
  * A bare yyyy-mm-dd (a booking read from a file) counts as that local day's midnight, like MT940's.
  */
