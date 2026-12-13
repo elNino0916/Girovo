@@ -67,11 +67,11 @@ export const de = {
   },
   idleHint: 'Eine Minute vorher fragt Girovo nach, aber nie während einer Freigabe.',
   licence: 'Quellcode verfügbar unter der PolyForm Perimeter License 1.0.1',
-  /** Über Girovo: the app's website (girovo.de) and its contact address. */
+  /** Über Girovo: the app's website (girovo.de) and where to ask or report (GitHub's issue forms). */
   website: 'Website',
   contact: 'Kontakt',
-  /** For a screen reader, after a link that opens the mail app. */
-  opensMail: '(öffnet die E-Mail-App)',
+  help: 'Hilfe und Fehler melden',
+  helpOn: 'Auf GitHub',
   source: 'Quellcode auf GitHub',
   privacyPolicy: 'Datenschutzerklärung',
   /** The privacy policy's name where a phone's line is short. */
@@ -473,7 +473,8 @@ export const en: typeof de = {
   licence: 'Source available under the PolyForm Perimeter License 1.0.1',
   website: 'Website',
   contact: 'Contact',
-  opensMail: '(opens your e-mail app)',
+  help: 'Help and bug reports',
+  helpOn: 'On GitHub',
   source: 'Source code on GitHub',
   privacyPolicy: 'Privacy policy',
   privacyShort: 'Privacy',

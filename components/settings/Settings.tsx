@@ -42,7 +42,7 @@
 import { createElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LOCALE_NAMES } from '@/lib/i18n/locale';
 import { rich, useLocale, useT } from '@/lib/i18n/react';
-import { CONTACT_MAIL, WEBSITE_URL, imprintUrl, privacyUrl, termsUrl } from '@/lib/links';
+import { SUPPORT_URL, WEBSITE_URL, imprintUrl, privacyUrl, termsUrl } from '@/lib/links';
 import { IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
 import { PAGE_CLUSTERS, PAGE_ORDER, hasUpdateRows, type SettingsPage } from '@/lib/settings-pages';
 import { setBlack, setThemePref } from '@/lib/theme';
@@ -57,8 +57,8 @@ import { hasNewer, isReady, updates, useUpdates } from '../updates/store';
 import { usageComesWithChannel } from '../telemetry/NightlyUsage';
 import { setUsageConsent, useUsageConsent } from '../telemetry/usage';
 import {
-  BellIcon, BuildingIcon, ChartIcon, CheckCircleIcon, ClockIcon, CodeIcon, DownloadIcon, FileIcon, AiMarkIcon, ApiMarkIcon, GlobeIcon, ImageIcon, InfoIcon, KeyboardIcon,
-  LockIcon, MailIcon, MonitorIcon, MoonIcon, PhoneIcon, ReceiptIcon, RefreshIcon, ShieldIcon, SunIcon, WalletIcon,
+  BellIcon, BuildingIcon, ChartIcon, CheckCircleIcon, ClockIcon, CodeIcon, DownloadIcon, FileIcon, AiMarkIcon, ApiMarkIcon, GlobeIcon, HelpIcon, ImageIcon, InfoIcon, KeyboardIcon,
+  LockIcon, MonitorIcon, MoonIcon, PhoneIcon, ReceiptIcon, RefreshIcon, ShieldIcon, SunIcon, WalletIcon,
 } from '../icons';
 import { AiWordmark, ApiWordmark, BrandName, BrandPlate } from '../shell/BrandMark';
 import { PAGE_TITLE_ID } from '../shell/ids';
@@ -703,10 +703,10 @@ function AboutPage() {
     <>
       <AboutHead />
 
-      {/* Girovo's own site, and the way to write to its maker (owner, 2026-10-23). */}
+      {/* Girovo's own site, and where to ask or report: GitHub's issue forms, no mail address (owner, 2026-12-13). */}
       <SettingsGroup title={t.settings.contact}>
         <LinkItem icon={<GlobeIcon />} title={t.settings.website} summary="girovo.de" href={WEBSITE_URL} opensExternally={t.shell.opensExternally} />
-        <LinkItem icon={<MailIcon />} title={t.settings.contact} summary={CONTACT_MAIL} href={`mailto:${CONTACT_MAIL}`} opensExternally={t.settings.opensMail} />
+        <LinkItem icon={<HelpIcon />} title={t.settings.help} summary={t.settings.helpOn} href={SUPPORT_URL} opensExternally={t.shell.opensExternally} />
         <LinkItem icon={<CodeIcon />} title={t.settings.source} href={SOURCE_URL} opensExternally={t.shell.opensExternally} />
       </SettingsGroup>
 

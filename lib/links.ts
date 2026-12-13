@@ -5,7 +5,8 @@
 import type { Locale } from './i18n/locale';
 
 export const WEBSITE_URL = 'https://girovo.de';
-export const CONTACT_MAIL = 'contact@girovo.de';
+/** Questions, bugs and wishes go to GitHub's issue forms (.github/ISSUE_TEMPLATE); only a security hole goes by mail (SECURITY.md). */
+export const SUPPORT_URL = 'https://github.com/elNino0916/Girovo/issues/new/choose';
 
 /** The privacy policy (girovo-website pages/privacy.vue). */
 export const privacyUrl = (locale: Locale): string =>

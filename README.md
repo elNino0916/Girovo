@@ -1084,7 +1084,8 @@ under *Einstellungen → Über Girovo*, as is Girovo's website,
 
 Questions, bugs and wishes go to
 [GitHub issues](https://github.com/elNino0916/Girovo/issues/new/choose), in
-German or English. Issues are public, so leave out your PIN, TANs, IBANs
+German or English. *Einstellungen → Über Girovo → Hilfe und Fehler melden*
+opens the same page. Issues are public, so leave out your PIN, TANs, IBANs
 and amounts. A security hole is the one thing to report by mail: see
 [SECURITY.md](SECURITY.md).
 
