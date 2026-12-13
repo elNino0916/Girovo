@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   OWN_GROUP_LIMITS, REST_GROUP, addGroup, cleanGroupName, deleteGroup, frameOrder, groupsFromKinds, moveGroup, moveIntoGroup,
-  keyOrder, nextGroupId, ownGroupFigure, ownGroupsOf, renameGroup, reorderGroup, sanitizeFolded, sanitizeOwnGroups, toggleFolded,
+  keyOrder, listedGroups, nextGroupId, ownGroupFigure, ownGroupsOf, renameGroup, reorderGroup, sanitizeFolded, sanitizeOwnGroups,
+  shownGrouping, toggleFolded,
   type OwnGroup,
 } from './account-groups.ts';
 import { MAX_ORDER, type AccountGroupKind, type AccountValue } from './account-overview.ts';
@@ -154,4 +155,26 @@ test('ownGroupFigure: the Gesamtsaldo\'s rules for a group head', () => {
   // A bank not logged in: its kept balances count, as in the Gesamtsaldo, even with nothing else on screen.
   assert.equal(ownGroupFigure(['giro'], valueOf, none, [{ cents: 30_000 }]).sum, 150_000);
   assert.equal(ownGroupFigure([], valueOf, none, [{ cents: -5_000 }]).sum, -5_000);
+});
+
+test('shownGrouping: Eigene while it is on, else the last of the three chosen', () => {
+  assert.equal(shownGrouping(null), 'type');
+  assert.equal(shownGrouping({}), 'type');
+  assert.equal(shownGrouping({ accountGrouping: 'bank' }), 'bank');
+  assert.equal(shownGrouping({ accountGrouping: 'bank', accountGroupsOn: true }), 'own', 'Eigene chosen on any device shows the groups');
+  assert.equal(shownGrouping({ accountGrouping: 'none' }), 'none');
+});
+
+test('listedGroups: a group with nothing to show is left out, kept balances of a bank not logged in count', () => {
+  const groups = [g('g1', 'Alltag', ['1', '9']), g('g2', 'Leer', []), g('g3', 'Fern', ['7']), g('g4', 'Gefiltert', ['2'])];
+  const accounts = [{ n: '1' }, { n: '3' }];
+  const shown = ownGroupsOf(accounts, groups, (a) => a.n);
+  const standIns = [{ key: '7', cents: 500 }, { key: '9', cents: 100 }, { key: '8', cents: 1 }];
+  const out = listedGroups(shown, groups, standIns);
+  assert.deepEqual(out.map((x) => x.id), ['g1', 'g3', REST_GROUP]);
+  assert.deepEqual(out[0].standIns, [{ key: '9', cents: 100 }]);
+  assert.deepEqual(out[1].accounts, []);
+  assert.deepEqual(out[1].standIns, [{ key: '7', cents: 500 }]);
+  assert.deepEqual(out[2].standIns, [], 'Weitere Konten has no members: an ungrouped stand-in is in no sum');
+  assert.deepEqual(listedGroups(shown, groups).map((x) => x.id), ['g1', REST_GROUP]);
 });

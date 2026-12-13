@@ -1,15 +1,16 @@
 'use client';
 
-// Girovo Next on the desktop: the user's own account groups, "Eigene"
-// (lib/account-groups.ts), as the sidebar (AccountLayers.tsx) and "Konten
-// anordnen" (ArrangeSheet.tsx, `flat`) read and change them. Every change
-// goes into the vault at once (and from there to the other devices); the
-// phone's layout never offers "Eigene" and goes on with accountGrouping.
+// Girovo Next: the user's own account groups, "Eigene" (lib/account-
+// groups.ts), as the desktop's sidebar (AccountLayers.tsx), the phone's
+// Übersicht (AccountsOverview.tsx) and "Konten anordnen" (ArrangeSheet.tsx)
+// read and change them. Every change goes into the vault at once (and from
+// there to the other devices). "Eigene" is one choice for every device
+// (accountGroupsOn); off, the phone goes on with accountGrouping.
 
 import { useCallback, useMemo } from 'react';
 import {
   REST_GROUP, addGroup, deleteGroup, groupsFromKinds, moveGroup, moveIntoGroup, ownGroupsOf, renameGroup, reorderGroup, toggleFolded,
-  type OwnGroup, type ShownGroup,
+  type OwnGroup, type ShownGroup, type ShownGrouping,
 } from '@/lib/account-groups';
 import { groupKindOf, orderAccounts } from '@/lib/account-overview';
 import type { VaultData } from '@/lib/app-types';
@@ -75,6 +76,19 @@ export function useOwnGroups() {
     updateVault((v) => (next ? withOwnGroupsOn(v, accounts, names) : withOwnGroupsOff(v)));
   }, [updateVault, accounts, names]);
 
+  /**
+   * The phone's choice in "Konten anordnen" and the Übersicht's menu: Eigene
+   * on, or one of Nach Art, Nach Bank and Keine, which turns Eigene off (for
+   * every device: the desktop's sidebar is one list then) and keeps the groups.
+   */
+  const choose = useCallback((next: ShownGrouping) => {
+    updateVault((v) => {
+      if (next === 'own') return withOwnGroupsOn(v, accounts, names);
+      const off = withOwnGroupsOff(v);
+      return off.accountGrouping === next ? off : { ...off, accountGrouping: next };
+    });
+  }, [updateVault, accounts, names]);
+
   const toggle = useCallback((id: string) => {
     updateVault((v) => {
       const next = toggleFolded(v.accountGroupsFolded ?? [], id);
@@ -104,6 +118,7 @@ export function useOwnGroups() {
     folded,
     nameOf,
     setOn,
+    choose,
     toggle,
     add,
     rename: useCallback((id: string, name: string) => change((g) => renameGroup(g, id, name)), [change]),

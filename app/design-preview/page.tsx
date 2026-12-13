@@ -313,10 +313,10 @@ async function openArrange(c: Ctx) {
 }
 
 /**
- * Girovo Next on the desktop: the user's own groups (lib/account-groups.ts),
- * one open, one folded, an account in none (Weitere Konten), and a dollar
- * account in a group. The frame needs a window from 640px; the sidebar is
- * open from 1100px.
+ * Girovo Next: the user's own groups (lib/account-groups.ts), one open, one
+ * folded, an account in none (Weitere Konten), and a dollar account in a
+ * group. On the desktop the frame needs a window from 640px (the sidebar is
+ * open from 1100px); below that, and on Android, they are the Übersicht's.
  */
 const OWN_GROUPS: MockOptions = {
   allBalances: true,
@@ -534,6 +534,14 @@ const VIEWS: Record<string, ViewDef> = {
   },
   'frame-groups-arrange': {
     label: 'Eigene Kontogruppen anordnen (Rechner)', group: 'Dashboard', options: OWN_GROUPS, script: openFrameArrange,
+  },
+  // The same groups on the phone (below 640px, or Android): the Übersicht under them, each head
+  // with its sum, Rücklagen folded; and "Konten anordnen" with Eigene chosen.
+  'overview-groups': {
+    label: 'Eigene Kontogruppen (Telefon)', group: 'Dashboard', options: OWN_GROUPS,
+  },
+  'overview-groups-arrange': {
+    label: 'Eigene Kontogruppen anordnen (Telefon)', group: 'Dashboard', options: OWN_GROUPS, script: openArrange,
   },
   // 6.0: yesterday's balances kept, today's read only for the Girokonto; the net-worth curve.
   'overview-kept': {

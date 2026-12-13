@@ -2,9 +2,10 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { SHOWN_GROUPINGS, listedGroups, ownGroupFigure, ownGroupsOf, shownGrouping, type ShownGrouping } from '@/lib/account-groups';
 import {
-  GROUP_KINDS, GROUPINGS, groupAccounts, groupKindOf, groupSum, keptStandIns, liveValue, onScreenKeys, orderAccounts, overviewFigures,
-  type AccountGroup, type AccountGroupKind, type AccountGrouping, type AccountValue,
+  GROUP_KINDS, groupAccounts, groupKindOf, groupSum, keptStandIns, liveValue, onScreenKeys, orderAccounts, overviewFigures,
+  type AccountGroup, type AccountGroupKind, type AccountGrouping, type AccountValue, type StandIn,
 } from '@/lib/account-overview';
 import { isCardAccount, isDepot, namesList } from '@/lib/balances';
 import { dayKey, fmtIban, fmtRange, isoDate } from '@/lib/format';
@@ -24,6 +25,7 @@ import { accountIdent, vaultNote } from './AccountIdentity';
 import { AccountDisc, BankDisc } from './AccountMarks';
 import { useLastBookingShown } from './row-prefs';
 import { ArrangeSheet } from './ArrangeSheet';
+import { useOwnGroups } from './own-groups';
 import { BalanceChart, Sparkline } from './BalanceChart';
 
 /**
@@ -39,7 +41,10 @@ import { BalanceChart, Sparkline } from './BalanceChart';
  * chips; then the accounts under their groups (Girokonten, Sparen & Anlegen,
  * Karten & Kredite) with each group's sum, every row with its balance and
  * its last booking. "Konten anordnen" sets the order and the grouping
- * (ArrangeSheet.tsx, kept in the vault). From 640px the rows are a table
+ * (ArrangeSheet.tsx, kept in the vault). With "Eigene" (Girovo Next,
+ * lib/account-groups.ts) the accounts stand under the user's own groups,
+ * as in the desktop's sidebar: a head folds and unfolds its group and
+ * carries its sum, "Weitere Konten" last. From 640px the rows are a table
  * — Konto · Letzter Umsatz · Kontostand — footed by the Gesamtsaldo.
  *
  * The figures follow the Gesamtsaldo's rules (lib/account-overview.ts): only
@@ -61,7 +66,7 @@ export function AccountsOverview({ pane = false }: {
     accounts: every, accountsHidden, balances, balanceAt, portfolios, portfolioLoading, portfolioErrors, txByAccount,
     banks, bankOf, logoFiles, accountLabel, privacy, busy, wait,
     loadAllBalances, loadingAllBalances, loadBalance, selectAccount, isLoadedForAppliedRange,
-    txErrors, balanceErrors, loadingAccount, balanceLoading, vault, vaultStatus, openAddBank, arrangeAccounts,
+    txErrors, balanceErrors, loadingAccount, balanceLoading, vault, vaultStatus, openAddBank,
     activeAccount,
   } = useFints();
   const t = useT();
@@ -138,7 +143,10 @@ export function AccountsOverview({ pane = false }: {
   );
   const standInUnkept = standInBanks.reduce((n, b) => n + b.unkept, 0);
   const figures = overviewFigures(accounts, valueOf, absent.length, standIns);
+  const own = useOwnGroups();
   const grouping: AccountGrouping = vault?.accountGrouping ?? 'type';
+  // "Eigene" is chosen (on this device or another): the user's groups, not accountGrouping's.
+  const chosen: ShownGrouping = shownGrouping(vault);
   const ordered = orderAccounts(accounts, vault?.accountOrder);
   const kinds = GROUP_KINDS.filter((k) => accounts.some((a) => groupKindOf(a) === k));
   // A kind that left the view (a bank logged out and removed) is no filter any more.
@@ -148,6 +156,15 @@ export function AccountsOverview({ pane = false }: {
     grouping,
     { kindOf: groupKindOf, bankOf: (a) => bankOf(a)?.key ?? 'primary', banks: banks.map((b) => b.key) },
   );
+  // The user's groups with something to show; with a kind as the filter, that kind's accounts
+  // only (and no kept balances of a bank not logged in, whose kinds nobody knows).
+  const ownShown = own.on
+    ? listedGroups(
+      ownGroupsOf(shownFilter ? ordered.filter((a) => groupKindOf(a) === shownFilter) : ordered, own.groups, (a) => a.accountNumber),
+      own.groups,
+      shownFilter ? [] : standIns,
+    )
+    : [];
   // With accounts at more than one bank, each disc carries its bank's mark.
   const severalBanks = new Set(accounts.map((a) => bankOf(a)?.key ?? 'primary')).size > 1;
 
@@ -234,8 +251,29 @@ export function AccountsOverview({ pane = false }: {
   // The banks that are not logged in, one row each with the way in. Grouped
   // by bank, a bank logged out during the session says so on its band.
   // A logged-out bank whose accounts are all hidden has no band: its row stays.
-  const banded = new Set(grouping === 'bank' ? groups.map((g) => g.key) : []);
+  const banded = new Set(chosen === 'bank' ? groups.map((g) => g.key) : []);
   const outside = banks.filter((b) => b.state === 'remembered' || (b.state === 'loggedOut' && !banded.has(b.key)));
+
+  const row = (a: SerializedAccount) => (
+    <AccountRow
+      key={a.accountNumber}
+      account={a}
+      label={accountLabel(a)}
+      entry={bankOf(a)}
+      badge={severalBanks}
+      value={valueOf(a)}
+      keptAt={kept?.[a.accountNumber]?.readAt ?? null}
+      last={lastBooking(txByAccount[a.accountNumber])}
+      loading={loadingNow(a)}
+      failed={!!(isDepot(a) ? portfolioErrors[a.accountNumber] : failureOf(a.accountNumber))}
+      gone={gone(a)}
+      busy={busy}
+      busyTitle={busyTitle}
+      pane={pane}
+      selected={pane && activeAccount?.accountNumber === a.accountNumber}
+      onOpen={() => open(a)}
+    />
+  );
 
   return (
     <section aria-labelledby={titleId} className="min-w-0">
@@ -446,16 +484,16 @@ export function AccountsOverview({ pane = false }: {
               placement="bottom-end"
               minWidth={200}
               trigger={(p) => (
-                <FilterChip {...p} menu className="max-sm:hidden">{words.groupings[grouping]}</FilterChip>
+                <FilterChip {...p} menu className="max-sm:hidden">{words.groupings[chosen]}</FilterChip>
               )}
             >
-              {GROUPINGS.map((g) => (
+              {SHOWN_GROUPINGS.map((g) => (
                 <MenuItemRadio
                   key={g}
-                  checked={grouping === g}
+                  checked={chosen === g}
                   onSelect={() => {
                     if (vaultStatus !== 'ready') setNoteOpen(true);
-                    else arrangeAccounts({ grouping: g });
+                    else own.choose(g);
                   }}
                 >
                   {words.groupings[g]}
@@ -489,7 +527,20 @@ export function AccountsOverview({ pane = false }: {
       )}
 
       <div className={pane ? '-mx-4 pt-1' : '-mx-4 sm:-mx-5'}>
-        {groups.map((g) => (
+        {own.on ? ownShown.map((g) => (
+          <OwnGroupList
+            key={g.id}
+            id={g.id}
+            name={own.nameOf(g)}
+            accounts={g.accounts}
+            standIns={g.standIns}
+            valueOf={valueOf}
+            folded={own.folded.has(g.id)}
+            onToggle={() => own.toggle(g.id)}
+            pane={pane}
+            render={row}
+          />
+        )) : groups.map((g) => (
           <AccountGroupList
             key={g.key}
             group={g}
@@ -497,26 +548,7 @@ export function AccountsOverview({ pane = false }: {
             entry={grouping === 'bank' ? banks.find((b) => b.key === g.key) ?? null : null}
             sum={groupSum(g.accounts, valueOf)}
             pane={pane}
-            render={(a) => (
-              <AccountRow
-                key={a.accountNumber}
-                account={a}
-                label={accountLabel(a)}
-                entry={bankOf(a)}
-                badge={severalBanks}
-                value={valueOf(a)}
-                keptAt={kept?.[a.accountNumber]?.readAt ?? null}
-                last={lastBooking(txByAccount[a.accountNumber])}
-                loading={loadingNow(a)}
-                failed={!!(isDepot(a) ? portfolioErrors[a.accountNumber] : failureOf(a.accountNumber))}
-                gone={gone(a)}
-                busy={busy}
-                busyTitle={busyTitle}
-                pane={pane}
-                selected={pane && activeAccount?.accountNumber === a.accountNumber}
-                onOpen={() => open(a)}
-              />
-            )}
+            render={row}
           />
         ))}
 
@@ -603,6 +635,63 @@ function AccountGroupList({ group, grouping, entry, sum, pane, render }: {
         </div>
       )}
       <ul className={cx(grouping === 'none' && 'pt-2')}>{group.accounts.map(render)}</ul>
+    </section>
+  );
+}
+
+/**
+ * One of the user's own groups ("Eigene"): its head, a button that folds and
+ * unfolds it (kept in the vault, so the same on every device), with the name
+ * and the sum by the Gesamtsaldo's rules (lib/account-groups.ts
+ * ownGroupFigure; the accounts here are the ones not hidden); what the sum
+ * leaves out on a line under it; then its accounts, unless folded. The head
+ * is 48px high for a finger and grows with the text: once name and sum no
+ * longer share a line (a large text size), the sum takes the next one.
+ */
+function OwnGroupList({ id, name, accounts, standIns, valueOf, folded, onToggle, pane, render }: {
+  id: string;
+  name: string;
+  accounts: SerializedAccount[];
+  /** The group's accounts at a bank not logged in, by their kept balances. */
+  standIns: StandIn[];
+  valueOf: (a: SerializedAccount) => AccountValue;
+  folded: boolean;
+  onToggle: () => void;
+  pane: boolean;
+  render: (a: SerializedAccount) => ReactNode;
+}) {
+  const t = useT();
+  const { accountLabel } = useFints();
+  const listId = useId();
+  const figure = ownGroupFigure(accounts, valueOf, () => false, standIns);
+  const without = namesList(figure.excluded.map(({ account, reason, currency }) => (
+    reason === 'currency' ? `${accountLabel(account)} (${currency})` : accountLabel(account)
+  )));
+  return (
+    <section data-own-group={id} aria-label={name}>
+      <h3 className={pane ? 'px-1 pt-1' : 'px-1 pt-1 sm:px-2'}>
+        <button
+          type="button"
+          aria-expanded={!folded}
+          aria-controls={listId}
+          onClick={onToggle}
+          className="row-focus flex min-h-12 w-full flex-wrap items-center gap-x-2 rounded-[16px] py-2 pr-3 pl-2 text-left text-ink-2 transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)]"
+        >
+          <ChevronIcon dir={folded ? 'right' : 'down'} size={20} className="shrink-0" />
+          <span className="min-w-0 flex-[1_1_6lh] text-[14px] leading-5 font-medium break-words">{name}</span>
+          <span className={cx('ml-auto shrink-0 text-right text-[14px] leading-5 font-medium', !pane && 'sm:pr-10')}>
+            {figure.sum != null
+              ? <Money value={figure.sum / 100} tone="plain" />
+              : figure.open ? <span aria-label={t.insights.accounts.notFetched}>–</span> : null}
+          </span>
+        </button>
+      </h3>
+      {without && (
+        <p className={cx('-mt-1.5 pr-4 pb-1 pl-[38px] text-[12px] leading-4 text-ink-2', !pane && 'sm:pl-[46px]')} title={t.insights.accounts.excludedHint}>
+          {t.insights.without(without)}
+        </p>
+      )}
+      <ul id={listId} hidden={folded}>{accounts.map(render)}</ul>
     </section>
   );
 }

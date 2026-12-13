@@ -547,7 +547,7 @@ export const de = {
     arrangeKeys: 'Mit der Tastatur: den Griff wählen, dann Pfeil hoch oder runter.',
     grouping: 'Gruppieren',
     groupings: { type: 'Nach Art', bank: 'Nach Bank', none: 'Keine', own: 'Eigene' },
-    /** Girovo Next on the desktop: the user's own groups ("Eigene", lib/account-groups.ts). "Weitere Konten" is groups.other. */
+    /** Girovo Next: the user's own groups ("Eigene", lib/account-groups.ts). "Weitere Konten" is groups.other. */
     ownGroups: {
       hint: 'Zieh ein Konto in eine andere Gruppe oder nutze das Menü am Konto.',
       add: 'Neue Gruppe',
@@ -560,6 +560,9 @@ export const de = {
       moveTo: 'Verschieben nach',
       moveToFor: (name: string) => `${name} verschieben nach …`,
       moreFor: (group: string) => `Mehr zu ${group}`,
+      /** The phone: the eye's two actions, in a row's menu. */
+      hide: 'Ausblenden',
+      show: 'Wieder zeigen',
       empty: 'Noch keine Konten',
       movedTo: (name: string, group: string) => `${name} ist jetzt in ${group}`,
       added: (group: string) => `${group} angelegt`,
@@ -1104,6 +1107,8 @@ export const en: typeof de = {
       moveTo: 'Move to',
       moveToFor: (name) => `Move ${name} to…`,
       moreFor: (group) => `More for ${group}`,
+      hide: 'Hide',
+      show: 'Show again',
       empty: 'No accounts yet',
       movedTo: (name, group) => `${name} is now in ${group}`,
       added: (group) => `${group} added`,

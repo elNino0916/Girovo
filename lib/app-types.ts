@@ -261,7 +261,7 @@ export type VaultData = {
   accountOrder?: string[];
   accountGrouping?: AccountGrouping;
   /**
-   * Girovo Next on the desktop: the user's own account groups, "Eigene"
+   * Girovo Next: the user's own account groups, "Eigene"
    * (lib/account-groups.ts), in their order, each with its account keys.
    * Absent until "Eigene" is chosen the first time; kept while another
    * grouping is chosen, so the groups are there again. Synced.
@@ -276,8 +276,12 @@ export type VaultData = {
    * device never reads into its vault, so never stamps and never sends back
    * as deleted (lib/sync.ts stamps only what the kept vault holds; its state
    * file passes the entry on as it came), while accountGrouping keeps the
-   * last of the three the user chose, which the phone and 6.x go on showing
-   * (Nach Art unless the user picked another there). Not covered, as for
+   * last of the three the user chose, which 6.x goes on showing (Nach Art
+   * unless the user picked another there) and this version's phone shows
+   * again once "Eigene" is off. One choice for every device: on, the
+   * desktop's sidebar and the phone's Übersicht both show the groups
+   * (lib/account-groups.ts shownGrouping); picking one of the three on the
+   * phone turns it off everywhere and keeps the groups. Not covered, as for
    * every field newer than 6.x (askTone, say): a 6.x build installed over
    * this one on the same data folder, whose first round finds this
    * version's stamps for fields it drops. Synced.

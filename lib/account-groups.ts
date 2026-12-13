@@ -1,9 +1,10 @@
 // Girovo Next: the user's own account groups, "Eigene" (issue #22, as
 // Banking4's Kontogruppen). A fourth way to group the accounts beside Nach
 // Art, Nach Bank and Keine, for the desktop's sidebar (components/overview/
-// AccountLayers.tsx) and its "Konten anordnen" (ArrangeSheet.tsx, `flat`):
-// the user names groups, puts accounts in them, orders both, folds a group,
-// and each group's head carries its sum.
+// AccountLayers.tsx), the phone's Übersicht (AccountsOverview.tsx) and
+// "Konten anordnen" on both (ArrangeSheet.tsx): the user names groups, puts
+// accounts in them, orders both, folds a group, and each group's head
+// carries its sum.
 //
 // Kept in the vault and synced (lib/sync-entries.ts) like accountOrder:
 //   accountGroups        the groups in their order, each with its accounts
@@ -22,7 +23,8 @@
 // Pure and node-test-safe: no path aliases, `.ts` on sibling imports.
 
 import {
-  MAX_ORDER, keepAbsentPlaces, orderAccounts, overviewFigures, type AccountGroupKind, type AccountValue, type OverviewFigures,
+  GROUPINGS, MAX_ORDER, keepAbsentPlaces, orderAccounts, overviewFigures,
+  type AccountGroupKind, type AccountGrouping, type AccountValue, type OverviewFigures,
 } from './account-overview.ts';
 
 export type OwnGroup = {
@@ -211,6 +213,43 @@ export function ownGroupsOf<A>(ordered: readonly A[], groups: readonly OwnGroup[
   const rest = ordered.filter((a) => !placed.has(keyOf(a)));
   if (rest.length) out.push({ id: REST_GROUP, name: null, accounts: rest });
   return out;
+}
+
+/** How the phone's Übersicht groups the accounts: one of accountGrouping's three, or the user's own groups. */
+export type ShownGrouping = AccountGrouping | 'own';
+export const SHOWN_GROUPINGS: readonly ShownGrouping[] = [...GROUPINGS, 'own'];
+
+/**
+ * The grouping the phone's Übersicht shows. "Eigene" is the same choice on
+ * every device (accountGroupsOn, see VaultData): while it is on, the groups
+ * show, here as in the desktop's sidebar. Off, the phone shows the last of
+ * Nach Art, Nach Bank and Keine chosen (accountGrouping, which "Eigene"
+ * never overwrites), and the desktop's sidebar one list.
+ */
+export function shownGrouping(v: { accountGrouping?: AccountGrouping; accountGroupsOn?: true } | null | undefined): ShownGrouping {
+  return v?.accountGroupsOn ? 'own' : v?.accountGrouping ?? 'type';
+}
+
+export type ListedGroup<A, S> = ShownGroup<A> & {
+  /** The group's accounts at a bank not logged in, by the balance kept from its last session. */
+  standIns: S[];
+};
+
+/**
+ * The groups an overview lists (the phone's Übersicht, where nothing is put
+ * into a group): those of `shown` (ownGroupsOf) with something to show, an
+ * account on screen or one at a bank not logged in whose kept balance counts
+ * in the sum (`standIns`, lib/account-overview.ts keptStandIns). An empty
+ * group is left out, it is "Konten anordnen"'s to fill. Weitere Konten has
+ * no members of its own, so no stand-ins: those banks have their own rows.
+ */
+export function listedGroups<A, S extends { key: string }>(
+  shown: readonly ShownGroup<A>[], groups: readonly OwnGroup[], standIns: readonly S[] = [],
+): ListedGroup<A, S>[] {
+  const membersOf = new Map(groups.map((g) => [g.id, new Set(g.accounts)]));
+  return shown
+    .map((g) => ({ ...g, standIns: standIns.filter((s) => membersOf.get(g.id)?.has(s.key)) }))
+    .filter((g) => g.accounts.length > 0 || g.standIns.length > 0);
 }
 
 type Arranged = { accountOrder?: string[]; accountGroups?: OwnGroup[]; accountGroupsOn?: true; accountGroupsFolded?: string[] };

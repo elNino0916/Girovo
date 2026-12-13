@@ -5,9 +5,9 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { OWN_GROUP_LIMITS, REST_GROUP, cleanGroupName } from '@/lib/account-groups';
+import { OWN_GROUP_LIMITS, REST_GROUP, SHOWN_GROUPINGS, cleanGroupName, shownGrouping, type ShownGrouping } from '@/lib/account-groups';
 import {
-  MAX_ORDER, type AccountGroup, type AccountGrouping, GROUPINGS, groupAccounts, groupKindOf, moveAccount, orderAccounts,
+  MAX_ORDER, type AccountGroup, type AccountGrouping, groupAccounts, groupKindOf, moveAccount, orderAccounts,
 } from '@/lib/account-overview';
 import { isDepot } from '@/lib/balances';
 import type { SerializedAccount } from '@/lib/fints-types';
@@ -16,7 +16,7 @@ import { useFints } from '../FintsProvider';
 import { Money } from '../Money';
 import { ChevronIcon, DragIcon, EyeIcon, EyeOffIcon, MoreIcon, PencilIcon, PlusIcon, TrashIcon } from '../icons';
 import {
-  Button, Dialog, Field, IconButton, Input, Menu, MenuGroup, MenuItem, Overlay, Segmented, Sheet, cx, useFocusWhenDrawn,
+  Button, Dialog, Field, FilterChip, IconButton, Input, Menu, MenuGroup, MenuItem, Overlay, Segmented, Sheet, cx, useFocusWhenDrawn,
 } from '../ui';
 import { accountIdent } from './AccountIdentity';
 import { AccountDisc } from './AccountMarks';
@@ -26,6 +26,9 @@ import { useOwnGroups } from './own-groups';
 const SLOP = 8;
 /** How long a finger rests on a row before the row lifts (the grip lifts at once). */
 const HOLD_MS = 350;
+
+/** The text size (1 = the system's default) above which "Gruppieren" is chips: four segments are cut off from there. */
+const LARGE_TEXT = 1.2;
 
 type Drag = {
   key: string;
@@ -63,16 +66,18 @@ type FrameGrouping = 'none' | 'own';
 const FRAME_GROUPINGS: readonly FrameGrouping[] = ['none', 'own'];
 
 /**
- * "Konten anordnen": the grouping (Nach Art, Nach Bank, Keine) and the order
- * within each group. A row is moved by its grip, or by resting a finger on
- * it, and with the keyboard by the grip's arrow keys; each change is kept in
- * the vault as it is made, so the sheet can be closed any way. A bottom sheet
- * on a phone, a dialog from 640px. `flat`: the desktop sidebar's list, which
- * has no Nach Art or Nach Bank: one list (Keine), or the user's own groups
- * (Eigene, Girovo Next, lib/account-groups.ts) with a menu on each group's
- * head (Umbenennen, Nach oben, Nach unten, Gruppe löschen) and on each row
- * (Verschieben nach), "Neue Gruppe", and rows dragged from group to group.
- * The phone's layout never offers Eigene.
+ * "Konten anordnen": the grouping (Nach Art, Nach Bank, Keine, Eigene) and
+ * the order within each group. A row is moved by its grip, or by resting a
+ * finger on it, and with the keyboard by the grip's arrow keys; each change
+ * is kept in the vault as it is made, so the sheet can be closed any way. A
+ * bottom sheet on a phone, a dialog from 640px. With Eigene (Girovo Next,
+ * lib/account-groups.ts) the user's own groups: a menu on each group's head
+ * (Umbenennen, Nach oben, Nach unten, Gruppe löschen) and on each row
+ * (Verschieben nach; on the phone the eye's Ausblenden too, as the row has
+ * no room for both), "Neue Gruppe", and rows dragged from group to group.
+ * `flat`: the desktop sidebar's list, which has no Nach Art or Nach Bank:
+ * one list (Keine) or Eigene. Eigene is one choice for every device
+ * (own-groups.ts choose): one of the phone's other three turns it off.
  */
 export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; flat?: boolean }) {
   const { accounts, vault, arrangeAccounts, bankOf, banks, accountLabel, logoFiles, accountsHidden, setAccountsHidden } = useFints();
@@ -83,8 +88,9 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
   const listRef = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState('');
   const own = useOwnGroups();
-  const ownMode = flat && own.on;
+  const ownMode = own.on;
   const grouping: AccountGrouping = flat ? 'none' : vault?.accountGrouping ?? 'type';
+  const chosen: ShownGrouping = shownGrouping(vault);
   const order = useMemo(() => orderAccounts(accounts, vault?.accountOrder).map((a) => a.accountNumber), [accounts, vault?.accountOrder]);
   const byKey = useMemo(() => new Map(accounts.map((a) => [a.accountNumber, a])), [accounts]);
   const severalBanks = new Set(accounts.map((a) => bankOf(a)?.key ?? 'primary')).size > 1;
@@ -99,6 +105,14 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
   const ownName = (key: string) => own.nameOf(own.shown.find((g) => g.id === key) ?? own.groups.find((g) => g.id === key) ?? { name: null });
   // Where a row can go with "Verschieben nach": every group, and Weitere Konten.
   const targets = [...own.groups.map((g) => ({ id: g.id, name: g.name })), { id: REST_GROUP, name: words.groups.other }];
+
+  // Android's text size as the page measured it (--text-zoom, app/layout.tsx): from about a
+  // quarter larger the four choices no longer fit one row. Read once the sheet is drawn.
+  const [largeText, setLargeText] = useState(false);
+  useEffect(() => {
+    const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--text-zoom'));
+    setLargeText(zoom > LARGE_TEXT);
+  }, []);
 
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -358,6 +372,9 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
     setNaming(null);
   };
 
+  // A row's ⋯ with Eigene: where it can go, and on the phone the eye too.
+  const rowMenu = (label: string) => (flat ? ownWords.moveToFor(label) : ownWords.moreFor(label));
+
   const indicator = ownDrag?.target ? ownDrag.target.y - ownDrag.top : null;
 
   return (
@@ -372,7 +389,8 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
             <h2 id={`${id}-title`} className="text-[22px] leading-7 font-medium text-ink">{words.arrange}</h2>
             <p id={`${id}-hint`} className="mt-1 text-[14px] leading-5 text-ink-2">
               {ownMode ? ownWords.hint : words.arrangeHint}
-              {!flat && ` ${words.hideHint}`}
+              {/* With Eigene the eye is a menu's "Ausblenden": the hint stays two lines on a phone. */}
+              {!flat && !ownMode && ` ${words.hideHint}`}
               <span className="sr-only"> {words.arrangeKeys}</span>
             </p>
 
@@ -386,13 +404,24 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
                 options={FRAME_GROUPINGS.map((g) => ({ value: g, label: words.groupings[g] }))}
               />
             ) : (
-              <Segmented
-                block
-                aria-label={words.grouping}
-                value={grouping}
-                onChange={(g) => arrangeAccounts({ grouping: g })}
-                options={GROUPINGS.map((g) => ({ value: g, label: words.groupings[g] }))}
-              />
+              // Four choices. A connected group cannot take a second row, so at a large text size they are chips, which can.
+              largeText ? (
+                <div role="group" aria-label={words.grouping} className="flex flex-wrap gap-2">
+                  {SHOWN_GROUPINGS.map((g) => (
+                    <FilterChip key={g} selected={chosen === g} onClick={() => { if (chosen !== g) own.choose(g); }}>
+                      {words.groupings[g]}
+                    </FilterChip>
+                  ))}
+                </div>
+              ) : (
+                <Segmented
+                  block
+                  aria-label={words.grouping}
+                  value={chosen}
+                  onChange={(g: ShownGrouping) => own.choose(g)}
+                  options={SHOWN_GROUPINGS.map((g) => ({ value: g, label: words.groupings[g] }))}
+                />
+              )
             )}
 
             <div ref={listRef} className="relative -mx-4 mt-2 sm:-mx-6">
@@ -503,25 +532,40 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
                                 ) : entryOf?.bank.name}
                               </span>
                             </span>
-                            <ArrangeFigure account={a} />
+                            {/* The phone at a large text size (--text-zoom from 1.5): the name keeps the room, the figure goes. */}
+                            <span className={cx(!flat && 'max-w-[calc((1.5_-_var(--text-zoom,1))_*_9999px)] overflow-hidden')}>
+                              <ArrangeFigure account={a} />
+                            </span>
                             </span>
                             {ownMode ? (
                               <Menu
                                 placement="bottom-end"
                                 minWidth={200}
-                                label={ownWords.moveToFor(label)}
+                                label={rowMenu(label)}
                                 trigger={(p) => (
-                                  <IconButton {...p} size="md" aria-label={ownWords.moveToFor(label)} title={ownWords.moveToFor(label)}>
+                                  <IconButton {...p} size="md" aria-label={rowMenu(label)} title={rowMenu(label)}>
                                     <MoreIcon size={20} />
                                   </IconButton>
                                 )}
                               >
-                                <MenuGroup label={ownWords.moveTo}>
-                                  {/* keepOpen: the row and its ⋯ are drawn anew in the other group, and its grip takes the focus (place). */}
-                                  {targets.filter((x) => x.id !== g.key).map((x) => (
-                                    <MenuItem key={x.id} keepOpen onSelect={() => place(key, x.id, Number.MAX_SAFE_INTEGER)}>{x.name}</MenuItem>
-                                  ))}
-                                </MenuGroup>
+                                {/* The phone: the eye, which has no room beside the ⋯. The row stays, so the ⋯ gets the focus back. */}
+                                {!flat && (
+                                  <MenuItem
+                                    icon={off ? <EyeIcon size={18} /> : <EyeOffIcon size={18} />}
+                                    disabled={!off && shownLeft <= 1}
+                                    onSelect={() => toggleHidden(a)}
+                                  >
+                                    {off ? ownWords.show : ownWords.hide}
+                                  </MenuItem>
+                                )}
+                                {(flat || targets.some((x) => x.id !== g.key)) && (
+                                  <MenuGroup label={ownWords.moveTo}>
+                                    {/* keepOpen: the row and its ⋯ are drawn anew in the other group, and its grip takes the focus (place). */}
+                                    {targets.filter((x) => x.id !== g.key).map((x) => (
+                                      <MenuItem key={x.id} keepOpen onSelect={() => place(key, x.id, Number.MAX_SAFE_INTEGER)}>{x.name}</MenuItem>
+                                    ))}
+                                  </MenuGroup>
+                                )}
                               </Menu>
                             ) : !flat && (
                               <IconButton
