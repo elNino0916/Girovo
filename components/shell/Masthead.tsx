@@ -34,6 +34,7 @@ import { IS_ANDROID } from '@/lib/platform';
 import { useFints } from '../FintsProvider';
 import { ThemeMenu } from '../ThemeToggle';
 import { useCanAsk } from '../insights/ask-gate';
+import { openAsk } from '../insights/ask-thread-store';
 import { useContractNotices } from '../insights/contract-notices';
 import { useSettingsPages } from '../settings/Settings';
 import { unseenUpdate, useUpdates } from '../updates/store';
@@ -88,7 +89,6 @@ function SearchBar() {
       >
         <SearchIcon size={22} className="shrink-0 text-bar-ink" />
         <span className="min-w-0 flex-1 truncate">{placeholder}</span>
-        {canAsk && IS_ANDROID && <AiMarkIcon size={20} aria-hidden className="mr-1 shrink-0" />}
         {/* Where there is likely a keyboard: the way in without the mouse. */}
         {!IS_ANDROID && (
           <kbd
@@ -99,6 +99,12 @@ function SearchBar() {
           </kbd>
         )}
       </button>
+      {/* Girovo AI's mark in the phone's search bar is its way in: a button of its own, not part of the search. */}
+      {canAsk && IS_ANDROID && (
+        <IconButton tone="bar" size="md" aria-label={t.ask.thread.title} onClick={() => openAsk()}>
+          <AiMarkIcon size={20} />
+        </IconButton>
+      )}
       <ProfileMenu />
     </div>
   );
