@@ -80,7 +80,19 @@ export function useAskScope(): ScopeData | null {
   const { activeAccount, accounts, transactions, askLists } = useFints();
   // With the Umsätze Girovo has kept from before the lists on screen.
   const own = activeAccount && transactions ? askLists.txByAccount[activeAccount.accountNumber] ?? transactions : transactions;
-  return useScopeData({ scope: 'all', activeAccount, accounts, transactions: own, txByAccount: askLists.txByAccount, statementInfo: askLists.statementInfo });
+  const data = useScopeData({ scope: 'all', activeAccount, accounts, transactions: own, txByAccount: askLists.txByAccount, statementInfo: askLists.statementInfo });
+  // The Analyse compares, so it keeps to the days every account has. A question looks for bookings:
+  // it reaches as far as any account does, or one short list (a new card) would hide years of another.
+  return useMemo(() => {
+    if (!data) return null;
+    let { from, to } = data;
+    for (const a of data.accounts) {
+      const info = askLists.statementInfo[a.accountNumber];
+      if (info && info.from < from) from = info.from;
+      if (info && info.to > to) to = info.to;
+    }
+    return from === data.from && to === data.to ? data : { ...data, from, to };
+  }, [data, askLists.statementInfo]);
 }
 
 /** How the bookings are read for an answer: as the Umsätze list reads them, so both find the same ones. */
