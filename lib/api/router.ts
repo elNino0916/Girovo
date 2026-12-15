@@ -342,12 +342,6 @@ export class ApiRouter {
   }
 
   /**
-   * The user acted on a request (components/TransferSheet.tsx through
-   * ApiHost): its state is final, the Verlauf says so, and the app hears it
-   * on the connection that asked and on any of its own subscribed to
-   * transfer.updated.
-   */
-  /**
    * Whether the app behind a waiting request still holds transfers.request:
    * taken back in Einstellungen → Girovo API meanwhile, its queued sheets do
    * not open (components/api/ApiHost.tsx TransferOpener).
@@ -358,6 +352,12 @@ export class ApiRouter {
     return this.host.grants().some((g) => grantKey(g) === record.app && g.permissions.includes('transfers.request'));
   }
 
+  /**
+   * The user acted on a request (components/TransferSheet.tsx through
+   * ApiHost): its state is final, the Verlauf says so, and the app hears it
+   * on the connection that asked and on any of its own subscribed to
+   * transfer.updated.
+   */
   settleTransfer(id: string, state: Exclude<TransferState, 'pending'>, extra: { text?: string; changed?: boolean } = {}): TransferRecord | null {
     const record = this.transfers.settle(id, state, this.host.now().toISOString(), extra);
     if (!record) return null;

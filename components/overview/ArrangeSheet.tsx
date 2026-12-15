@@ -9,6 +9,7 @@ import { OWN_GROUP_LIMITS, REST_GROUP, SHOWN_GROUPINGS, cleanGroupName, shownGro
 import {
   MAX_ORDER, type AccountGroup, type AccountGrouping, groupAccounts, groupKindOf, moveAccount, orderAccounts,
 } from '@/lib/account-overview';
+import { qualifiedKey } from '@/lib/account-key';
 import { isDepot } from '@/lib/balances';
 import type { SerializedAccount } from '@/lib/fints-types';
 import { useT } from '@/lib/i18n/react';
@@ -88,6 +89,21 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
   const listRef = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState('');
   const own = useOwnGroups();
+  // A group's members that still exist: on screen, or a bank's not logged in (its accounts off screen).
+  // A key left from a removed bank or a closed account counts as nothing.
+  const present = useMemo(() => {
+    const out = new Set(accounts.map((a) => a.accountNumber));
+    for (const b of banks) {
+      if (b.state !== 'remembered') continue;
+      const blz = b.ref?.blz ?? b.bank.blz;
+      for (const n of b.ref?.accounts ?? []) {
+        out.add(n);
+        out.add(qualifiedKey(n, blz));
+      }
+    }
+    return out;
+  }, [accounts, banks]);
+  const holdsAny = (gid: string) => !!own.groups.find((x) => x.id === gid)?.accounts.some((k) => present.has(k));
   const ownMode = own.on;
   const grouping: AccountGrouping = flat ? 'none' : vault?.accountGrouping ?? 'type';
   const chosen: ShownGrouping = shownGrouping(vault);
@@ -360,7 +376,7 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
   const removeGroup = (gid: string) => {
     const name = ownName(gid);
     // The stored members, a remembered bank's not on screen included: they go to Weitere Konten too.
-    const had = !!own.groups.find((x) => x.id === gid)?.accounts.length;
+    const had = holdsAny(gid);
     own.remove(gid);
     setSaid(had ? ownWords.removedMoved(name, words.groups.other) : ownWords.removed(name));
     // The menu leaves with its ⋯: focus stays in the sheet, on the way to a new group.
@@ -472,7 +488,7 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
                     )}
                     <ul data-own-drop={ownMode ? g.key : undefined} className={cx(ownMode && gi === groups.length - 1 && 'pb-1')}>
                       {/* Empty only when it holds nothing: a bank not logged in has its accounts in it, off screen. */}
-                      {ownMode && !g.accounts.length && !own.groups.find((x) => x.id === g.key)?.accounts.length && (
+                      {ownMode && !g.accounts.length && !holdsAny(g.key) && (
                         <li className="px-4 py-3 text-[14px] leading-5 text-ink-2 sm:px-6">{ownWords.empty}</li>
                       )}
                       {g.accounts.map((a, i) => {
