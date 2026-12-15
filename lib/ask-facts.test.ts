@@ -253,3 +253,16 @@ test('balanceOn: a day after an old kept balance adds the bookings since, or is 
   assert.equal(balanceOn({ ...base, to: '2026-11-06' }, '2026-11-08').state, 'unknown');
   assert.equal(balanceOn({ ...base, to: null }, '2026-11-08').state, 'unknown');
 });
+
+test('a month\'s Saldo is left to the bookings, and only money owed to me is "owed"', () => {
+  const today = '2026-12-15';
+  assert.equal(factOf('Saldo im Oktober', [], today), null);
+  assert.equal(factOf('Wie ist mein Saldo diesen Monat?', [], today), null);
+  assert.deepEqual(factOf('Wie ist mein Saldo?', [], today), { kind: 'balance' });
+  assert.equal(factOf('Was schulde ich Lea?', [], today), null);
+  assert.equal(factOf('How much do I owe Lea?', [], today), null);
+  assert.deepEqual(factOf('Was schuldet Lea mir?', [], today), { kind: 'owed', name: 'lea' });
+  assert.deepEqual(factOf('Wer schuldet mir noch Geld?', [], today), { kind: 'owed', name: null });
+  const txs = [{ amount: 50, day: '2026-12-01', payee: 'Leasingbank AG' }, { amount: 20, day: '2026-11-01', payee: 'LEA MUELLER' }];
+  assert.equal(lastFrom(txs, 'lea', (t) => t)?.payee, 'LEA MUELLER');
+});

@@ -27,6 +27,7 @@ import { contractIntentOf, type ContractIntent } from './ask-contracts.ts';
 import type { SerializedAccount } from './fints-types';
 import { categoryFromQuestion } from './nano-ask.ts';
 import { seriesTitle, type RecurringSeries } from './recurring.ts';
+import { personMatches } from './split-requests.ts';
 import type { SavingsGoal } from './savings-goal.ts';
 
 export type FactIntent =
@@ -80,7 +81,8 @@ const SALARY_NEXT = / (?:kommt|kommen|nächste[snmr]?|naechste[snmr]?|gibt'?s|gi
 const GET_PAID = / (?:when do i get paid|when will i get paid|wann werde ich bezahlt) /;
 const SALARY_PAST = / (?:kam|kamen|letzte[snmr]?|zuletzt|vorige[snmr]?|bekommen|gekommen|gezahlt|last|came|did|was|got|paid|im (?:januar|februar|märz|maerz|april|mai|juni|juli|august|september|oktober|november|dezember|jahr)|in (?:january|february|march|april|may|june|july|august|september|october|november|december)|diese[nms]? jahr|this year) /;
 const WHEN = /^ (?:wann|when|und wann|an welchem tag|which day|what day) | wann | when /;
-const OWE = / (?:schuldet|schulden|owes?|owing) /;
+/** Money owed to the user: "Wer schuldet mir noch Geld?", "Was schuldet Lea mir?", "Who owes me?" (never "Was schulde ich Lea?"). */
+const OWE = / (?:schuldet|schulden) (?:\S+ )?(?:mir|uns) | (?:owes?|owing) (?:me|us) /;
 const GOAL = /(?: \S*ziel(?:e|s|en)? | (?:savings? )?goals? )/;
 const GOAL_ASK = / (?:wie weit|wie viel|wie nah|was fehlt|fehlt|stand|stehe? ich|bin ich|erreicht|geschafft|how far|how close|how much|progress|left|reached|am i|where|wo) /;
 const YEAR_RATE = / (?:im|pro|per|a|each|every|in einem|in a) (?:jahr|year)(?! \d)| j(?:ä|ae)hrlich | yearly | annually | per annum /;
@@ -283,7 +285,12 @@ export function factOf(question: string, contracts: readonly string[] = [], toda
     if (name && !categoryFromQuestion(question) && contracts.some((c) => sameName(c, name))) return { kind: 'contractCost', name };
   }
 
-  if (!SPENT.test(q) && (BALANCE_WORD.test(q) || HAVE_MONEY.test(q) && NEEDS_MONEY_WORD.test(q))) return { kind: 'balance' };
+  if (!SPENT.test(q) && (BALANCE_WORD.test(q) || HAVE_MONEY.test(q) && NEEDS_MONEY_WORD.test(q))) {
+    // "Saldo im Oktober", "Saldo diesen Monat": a month's net, which the bookings answer, never today's balance.
+    const saldoOnly = / (?:saldo|salden) /.test(q) && !BALANCE_AT_WORD.test(q) && !/ (?:kontostände|kontostaende|gesamtsaldo|vermögen|vermoegen|net worth) /.test(q);
+    if (saldoOnly && (balanceDayOf(question, today) || / (?:diese[nm]? monat|letzte[nm]? monat|vorige[nm]? monat|this month|last month) /.test(q))) return null;
+    return { kind: 'balance' };
+  }
   return null;
 }
 
@@ -362,7 +369,8 @@ export function lastFrom<T>(
   let bestDay = '';
   for (const tx of txs) {
     const { amount, day, payee } = of(tx);
-    if (amount <= 0 || !sameName(payee, name)) continue;
+    // Whole names, as the requests match them: "Lea" is not "Leasingbank".
+    if (amount <= 0 || !personMatches(payee, name)) continue;
     if (day > bestDay) {
       best = tx;
       bestDay = day;

@@ -719,7 +719,7 @@ function RenewalAnswer({ name, onShown }: { name: string; onShown: () => void })
   if (model.loading) return <Lines lines={[t.ask.thread.notLoaded]} />;
   const today = dayKey(new Date());
   const button = <OpenButton label={t.ask.actions.openContracts} onClick={openContracts} />;
-  const found = contractsAsked(name, vault?.contractReminders, model.expense, today);
+  const found = contractsAsked(name, vault?.contractReminders, model.expense, today, [...model.ended, ...model.dismissed]);
   if (!found.length) return <><Lines lines={[words.contractNone(nameCase(name))]} />{button}</>;
   const [c, ...more] = found;
   const s = c.series;

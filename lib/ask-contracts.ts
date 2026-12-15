@@ -223,7 +223,10 @@ export function contractsAsked(
   reminders: Readonly<Record<string, ContractReminder>> | undefined,
   live: readonly RecurringSeries[],
   today: string,
+  gone: readonly RecurringSeries[] = [],
 ): ContractMatch[] {
+  // An ended or dismissed contract's reminder says nothing any more, as in deadlines.
+  const goneIds = new Set(gone.map((s) => s.id));
   const expense = live.filter((s) => s.kind === 'expense' && !s.ended);
   const rem = reminders ?? {};
   const byOf = (id: string) => (rem[id] && rem[id].by >= today ? rem[id].by : null);
@@ -240,7 +243,7 @@ export function contractsAsked(
   const out: ContractMatch[] = hits.map((s) => ({ id: s.id, name: seriesTitle(s), series: s, by: byOf(s.id) }));
   // A reminder for a contract the bookings do not show, by the name it was set with.
   for (const [id, r] of Object.entries(rem)) {
-    if (out.some((o) => o.id === id) || expense.some((s) => s.id === id)) continue;
+    if (goneIds.has(id) || out.some((o) => o.id === id) || expense.some((s) => s.id === id)) continue;
     if (r.name && words.some((w) => sameName(r.name, w)) && r.by >= today) out.push({ id, name: r.name, series: null, by: r.by });
   }
   return out.sort((a, b) => Number(!!b.by) - Number(!!a.by)
