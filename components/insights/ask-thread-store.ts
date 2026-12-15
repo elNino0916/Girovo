@@ -250,6 +250,27 @@ export function deleteAllConversations(): void {
 /** Month recaps hidden this session ("Rückblick ausblenden"): kept nowhere, forgotten with the session. */
 export const hiddenRecaps = new Set<string>();
 
+// A count of what was hidden, so every list of notes (the thread's and the Übersicht's line) follows a close.
+let hiddenCount = 0;
+const hiddenListeners = new Set<() => void>();
+/** Hides a recap or note for this session, wherever it is shown. */
+export function hideRecap(key: string): void {
+  hiddenRecaps.add(key);
+  hiddenCount++;
+  for (const fn of hiddenListeners) fn();
+}
+/** Changes whenever something is hidden. */
+export function useHiddenCount(): number {
+  return useSyncExternalStore(
+    (fn) => {
+      hiddenListeners.add(fn);
+      return () => hiddenListeners.delete(fn);
+    },
+    () => hiddenCount,
+    () => 0,
+  );
+}
+
 /**
  * Everything forgotten in memory: at logout, and when asking is switched off.
  * What the vault keeps stays there and comes back with the next login (or

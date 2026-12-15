@@ -23,7 +23,7 @@ import { Money } from '../../Money';
 import { AiMarkIcon, CloseIcon } from '../../icons';
 import { Button, IconButton, cx } from '../../ui';
 import type { ScopeData } from '../analysis-model';
-import { hiddenRecaps } from '../ask-thread-store';
+import { hiddenRecaps, hideRecap, useHiddenCount } from '../ask-thread-store';
 import { useContractNotices } from '../contract-notices';
 import { useRecurringModel } from '../recurring-model';
 import { useShowInList } from '../shared';
@@ -39,6 +39,8 @@ export function useNotes(data: ScopeData | null, categoryOf: CategoryOf | undefi
   const model = useRecurringModel();
   const { notices } = useContractNotices();
   const budgets = useFints().vault?.budgets;
+  // A note closed in another list (the thread's, while the Übersicht's line stays mounted) goes here too.
+  const hidden = useHiddenCount();
   return useMemo(() => {
     if (!data || !categoryOf) return [];
     return askNotes({
@@ -57,7 +59,7 @@ export function useNotes(data: ScopeData | null, categoryOf: CategoryOf | undefi
     });
     // closed: a note closed just now goes, and the next one may take its place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, categoryOf, month, model.income, model.expense, model.ended, model.dismissed, notices, closed, budgets]);
+  }, [data, categoryOf, month, model.income, model.expense, model.ended, model.dismissed, notices, closed, hidden, budgets]);
 }
 
 /** Two days in a sentence: "3. und 4. November", the month once where both share it. */
@@ -150,7 +152,7 @@ export function AskNotes({ data, ctx, own, month, tile = false, onShown }: {
     onShown?.();
   };
   const close = (note: AskNote) => {
-    hiddenRecaps.add(hiddenKey(note.key));
+    hideRecap(hiddenKey(note.key));
     setClosed((n) => n + 1);
   };
 
