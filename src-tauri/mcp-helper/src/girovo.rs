@@ -228,10 +228,22 @@ impl Girovo {
         Err(Fail::Write | Fail::Read) => return Err(CallError::NotRunning),
         Err(Fail::Refused { reason, message }) => return Err(CallError::Refused { reason, message }),
         // Girovo's page was loaded anew (a reload) and no longer knows this connection's hello: greet again, once.
+        // Asked again for what was granted before (and this tool's permission), so a default the
+        // user declined earlier opens no dialog in the middle of a tool call.
         Err(Fail::Rpc { reason, message, .. }) if reason == "invalid" && message == HELLO_FIRST && !resent => {
           resent = true;
           self.said_hello = false;
-          self.ready(tool)?;
+          let before = self.granted.lock().unwrap().clone();
+          match before {
+            Some(set) => {
+              let mut permissions: Vec<&str> = set.iter().map(String::as_str).collect();
+              if !permissions.contains(&tool.permission) {
+                permissions.push(tool.permission);
+              }
+              self.hello(&permissions, "Ein KI-Assistent möchte über Girovo MCP mit deinen Finanzen in Girovo arbeiten.")?;
+            }
+            None => self.ready(tool)?,
+          }
         }
         Err(Fail::Rpc { reason, message, data }) => {
           let needed = data.get("permission").and_then(Value::as_str).map(String::from);
