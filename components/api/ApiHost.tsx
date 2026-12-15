@@ -228,7 +228,9 @@ function ApiLive() {
     live.current = latest.current;
     let on = true;
     const offCall = bridge.onCall((call) => {
-      void apiRouter.handle(call).then((payload) => (on ? bridge.reply(call.id, payload) : undefined)).catch(() => {});
+      // A call still running at the logout is answered as locked: the app waits for its answer otherwise.
+      const gone = { error: { code: 'locked' as const, message: 'Girovo is locked. Try again once the user has logged in.' } };
+      void apiRouter.handle(call).then((payload) => bridge.reply(call.id, on ? payload : gone), () => (on ? undefined : bridge.reply(call.id, gone))).catch(() => {});
     });
     const offClosed = bridge.onClosed(({ connection }) => apiRouter.closed(connection));
     // Kept after this unmounts: an open sheet reports its end as it closes,
