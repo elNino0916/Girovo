@@ -159,7 +159,7 @@ export function budgetsAsked(
     return !!o && n.length >= 3 && (o.includes(n) || (o.length >= 4 && n.includes(o)));
   }) : [];
   // Beside a built-in category ("Lebensmittel"), an own one ("Bio-Lebensmittel") wins only when it has a budget.
-  const budgeted = category ? mine.filter((c) => lines.some((l) => l.id === c.id)) : mine;
+  const budgeted = category ? mine.filter((c) => squash(c.name) === n || lines.some((l) => l.id === c.id)) : mine;
   if (budgeted.length) asked = budgeted.map((c) => c.id as CategoryId);
   else if (category) asked = [category];
   else if (name) {
