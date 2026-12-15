@@ -4560,6 +4560,8 @@ function useFintsState() {
       updateVault((v) => (v.linkedBanks?.some((r) => sameLogin(r, own))
         ? withLinkedBanks(v, forgetLinkedBank(v.linkedBanks, own))
         : v));
+      // Its background checks go with it, or they keep logging in to a bank no longer in Girovo.
+      void forgetBackgroundLogin(own);
       void post('/api/profile', { op: 'remove', login: own })
         .catch(() => { /* still in the profile: it logs in again next time */ })
         .finally(() => void logoutRef.current('user'));

@@ -663,7 +663,8 @@ export function ForgetDeviceDialog({ open, onClose }: { open: boolean; onClose: 
         <p className="text-[14px] leading-relaxed text-ink-2">{t.session.forgetDialog.body}</p>
         {linkedUnlock === true && <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{t.settings.linkedUnlock.goesToo}</p>}
         {windowsHello === true && <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{t.settings.windowsHello.goesToo}</p>}
-        {!!securityKeys?.length && <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{t.settings.securityKeys.goesToo}</p>}
+        {/* An open profile's keys stay: they open the profile, not this login. */}
+        {!!securityKeys?.length && !profile.open && <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{t.settings.securityKeys.goesToo}</p>}
         {backgroundChecks === true && <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{t.background.goesToo}</p>}
         {wipeOffered && (
           <Checkbox
