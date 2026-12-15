@@ -17,8 +17,6 @@ const nanoAnswers = (s: NanoStatus | null) => s?.state === 'available' && asksWi
 /** Which model answers, and how it stands. */
 export function pick(nano: NanoStatus | null, model: GirovoGemmaState): GirovoGemmaState {
   if (!model.supported) return nanoAnswers(nano) ? NANO : model;
-  // Downloaded but it would not start in this run: Nano answers, where it can.
-  if (model.state === 'ready' && model.unavailable && nanoAnswers(nano)) return NANO;
   // On the phone, or on its way: who loaded it wanted it, and a download needs its row to stop or delete it.
   if (model.state === 'ready' || model.state === 'downloading' || model.partial > 0) return model;
   return nanoAnswers(nano) ? NANO : model;
