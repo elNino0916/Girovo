@@ -87,7 +87,16 @@ export function rulesAdd(data: ApiData, actions: ApiActions, params: unknown): W
     const found = findBooking(data, params.booking);
     if (!found) return { invalid: 'booking' };
     // A counterparty with neither IBAN, creditor ID nor name cannot carry a rule.
-    if (counterpartyRuleKeys(found.tx)[0] === 'name:?') return { invalid: 'booking', data: { reason: 'no_counterparty' } };
+    const key = counterpartyRuleKeys(found.tx)[0];
+    if (key === 'name:?') return { invalid: 'booking', data: { reason: 'no_counterparty' } };
+    // As by a name: a payee the user filed a booking of by hand (or split one) is left alone,
+    // or the rule would lift those choices.
+    const handFiled = data.accounts.flatMap((a) => data.txByAccount[a.key] ?? []).some((tx) => {
+      if (!counterpartyRuleKeys(tx).includes(key)) return false;
+      const c = data.categoryOf(tx);
+      return c.source === 'manual' || !!c.parts;
+    });
+    if (handFiled) return { result: { applied: false, reason: 'filed_by_hand', payees: [counterpartyName(found.tx)], category: named(data, category) } };
     actions.setCategory(found.tx, category, true);
     return { result: { applied: true, payees: [counterpartyName(found.tx)], category: named(data, category) } };
   }
