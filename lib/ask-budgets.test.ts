@@ -15,12 +15,12 @@ const card = (day: string, amount: number, name: string) =>
   camt({ day, amount, code: 'POSD', text: 'Kartenzahlung', name, ref: `${name}|${day}|${amount}` });
 
 test('what is left in a budget, by its category or by a word for it', () => {
-  assert.deepEqual(budgetIntentOf('Was ist noch im Lebensmittel-Budget?'), { kind: 'budgetLeft', category: 'groceries', name: null });
-  assert.deepEqual(budgetIntentOf('how much is left in my groceries budget'), { kind: 'budgetLeft', category: 'groceries', name: null });
+  assert.deepEqual(budgetIntentOf('Was ist noch im Lebensmittel-Budget?'), { kind: 'budgetLeft', category: 'groceries', name: 'lebensmittel' });
+  assert.deepEqual(budgetIntentOf('how much is left in my groceries budget'), { kind: 'budgetLeft', category: 'groceries', name: 'groceries' });
   assert.deepEqual(budgetIntentOf('Wie viel darf ich diesen Monat noch für Essen ausgeben?'), { kind: 'budgetLeft', category: null, name: 'essen' });
   assert.deepEqual(budgetIntentOf('Wie viel ist noch im Essensbudget'), { kind: 'budgetLeft', category: null, name: 'essen' });
-  assert.deepEqual(budgetIntentOf('how much can i still spend on eating out'), { kind: 'budgetLeft', category: 'dining', name: null });
-  assert.deepEqual(budgetIntentOf('Bin ich beim Lebensmittelbudget drüber?'), { kind: 'budgetLeft', category: 'groceries', name: null });
+  assert.deepEqual(budgetIntentOf('how much can i still spend on eating out'), { kind: 'budgetLeft', category: 'dining', name: 'eating' });
+  assert.deepEqual(budgetIntentOf('Bin ich beim Lebensmittelbudget drüber?'), { kind: 'budgetLeft', category: 'groceries', name: 'lebensmittel' });
   assert.deepEqual(budgetIntentOf('Wie stehen meine Budgets?'), { kind: 'budgetLeft', category: null, name: null });
   assert.deepEqual(budgetIntentOf('Was ist noch im Hundebudget'), { kind: 'budgetLeft', category: null, name: 'hunde' });
 });
@@ -40,7 +40,7 @@ test('no budget question: making one, the bookings, income', () => {
   }
   // The bookings still answer what was spent.
   assert.equal(intentOf('Wie viel hab ich für Essen ausgegeben?'), null);
-  assert.deepEqual(factOf('Was ist noch im Lebensmittel-Budget?'), { kind: 'budgetLeft', category: 'groceries', name: null });
+  assert.deepEqual(factOf('Was ist noch im Lebensmittel-Budget?'), { kind: 'budgetLeft', category: 'groceries', name: 'lebensmittel' });
 });
 
 const TODAY = '2026-11-13';
@@ -119,4 +119,12 @@ test('the budget worth a note: over at any time, nearly used up only early in th
 test('"fürs Budget" and "ein Budget" name no budget', () => {
   assert.deepEqual(budgetIntentOf('Was hab ich fürs Budget ausgegeben'), { kind: 'budgetLeft', category: null, name: null });
   assert.deepEqual(budgetIntentOf('Wie lösche ich ein Budget?'), { kind: 'budgetLeft', category: null, name: null });
+});
+
+test('the user\'s own category by the asked name wins over a built-in one', () => {
+  const intent = budgetIntentOf('Wie viel ist noch im Urlaubsbudget?');
+  assert.ok(intent && intent.kind === 'budgetLeft');
+  const line = (id: string) => ({ id, budget: 300, spent: 10 }) as never;
+  const { asked } = budgetsAsked([line('leisure'), line('custom:u1')], intent.category, intent.name, [{ id: 'custom:u1', name: 'Urlaub' }]);
+  assert.deepEqual(asked, ['custom:u1']);
 });

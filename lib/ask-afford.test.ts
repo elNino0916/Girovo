@@ -63,7 +63,7 @@ test('budgets stay budgets, the month end stays the month end', () => {
   assert.deepEqual(read('Reicht mein Budget für 200 € Essen?'), { kind: 'budgetLeft', category: null, name: 'essen' });
   assert.deepEqual(read('Reicht mein Budget?'), { kind: 'budgetLeft', category: null, name: null });
   assert.deepEqual(read('Wie viel darf ich diesen Monat noch für Essen ausgeben?'), { kind: 'budgetLeft', category: null, name: 'essen' });
-  assert.deepEqual(read('Reicht ein Budget von 300 € für Lebensmittel?'), { kind: 'budgetLeft', category: 'groceries', name: null });
+  assert.deepEqual(read('Reicht ein Budget von 300 € für Lebensmittel?'), { kind: 'budgetLeft', category: 'groceries', name: 'lebensmittel' });
   assert.equal(affordIntentOf('Reicht mein Budget für 200 € Essen?', TODAY), null);
   assert.deepEqual(budgetIntentOf('Leg ein Budget für Lebensmittel an'), null);
   assert.deepEqual(read('Reicht es bis Monatsende?'), { kind: 'monthEnd' });

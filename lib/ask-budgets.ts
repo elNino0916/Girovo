@@ -88,7 +88,8 @@ export function budgetIntentOf(question: string): BudgetIntent | null {
   const category = categoryFromQuestion(question);
   // Income and Umbuchungen carry no budget: "Wie viel Gehalt ist noch übrig?" is no budget question.
   if (category === 'income' || category === 'transfer' || category === 'otherIn') return null;
-  const name = category ? null : budgetName(q);
+  // The name too when a built-in category fits: the user's own "Urlaub" wins over Freizeit (budgetsAsked).
+  const name = budgetName(q);
   if (!budget) return category || name ? { kind: 'budgetLeft', category, name } : null;
   if (!category && !name && OVER.test(q)) return { kind: 'budgetsOver' };
   if (category || name || LEFT_ASK.test(q) || OVER.test(q)) return { kind: 'budgetLeft', category, name };
@@ -150,16 +151,17 @@ export function budgetsAsked(
   own: readonly { id: string; name: string }[] = [],
 ): { lines: BudgetLine[]; asked: CategoryId[] } {
   let asked: CategoryId[] = [];
-  if (category) asked = [category];
+  const squash = (s: string) => s.toLocaleLowerCase('de').normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
+  const n = name ? squash(name) : '';
+  // The user's own category by that name first, as a budget is created for it (lib/ask-actions.ts categoryIn).
+  const mine = n ? own.filter((c) => {
+    const o = squash(c.name);
+    return !!o && n.length >= 3 && (o.includes(n) || (o.length >= 4 && n.includes(o)));
+  }) : [];
+  if (mine.length) asked = mine.map((c) => c.id as CategoryId);
+  else if (category) asked = [category];
   else if (name) {
-    const squash = (s: string) => s.toLocaleLowerCase('de').normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
-    const n = squash(name);
-    const mine = own.filter((c) => {
-      const o = squash(c.name);
-      return !!o && n.length >= 3 && (o.includes(n) || (o.length >= 4 && n.includes(o)));
-    });
-    if (mine.length) asked = mine.map((c) => c.id as CategoryId);
-    else if (FOOD.test(name)) asked = ['groceries', 'dining'];
+    if (FOOD.test(name)) asked = ['groceries', 'dining'];
     else {
       const builtin = categoryFromQuestion(name);
       if (builtin) asked = [builtin];
