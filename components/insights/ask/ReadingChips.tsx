@@ -11,7 +11,7 @@
 
 import { Fragment, useId, type ReactNode } from 'react';
 import {
-  categoryName, dirChoices, periodChoices, periodLabel, readingChips, samePeriod, sentenceCase, topicChoices,
+  categoryName, dirChoices, periodChoices, periodLabel, readingChips, samePeriod, sameQuery, sentenceCase, topicChoices,
   withAgainst, withDir, withPer, withPeriod, withRank, withTopic, type ChipSlot, type OwnCategories, type ReadingChip,
 } from '@/lib/ask-chips';
 import { dayKey } from '@/lib/format';
@@ -33,6 +33,10 @@ export function ReadingChips({ query, loaded, own, onChange }: {
 }) {
   const words = useT().ask;
   const titleId = useId();
+  // The value a chip already shows changes nothing (the answer's own reading may differ from the turn's).
+  const change = (next: AskQuery) => {
+    if (!sameQuery(next, query)) onChange(next);
+  };
   const today = dayKey(new Date());
   const chips = readingChips(query, today, own);
   return (
@@ -40,7 +44,7 @@ export function ReadingChips({ query, loaded, own, onChange }: {
       <span id={titleId} className="mr-0.5 text-[12.5px] leading-4 text-ink-2">{words.chips.title}</span>
       {chips.map((chip) => (
         <ChipMenu key={chip.slot} chip={chip} change={words.chips.change[chip.slot]}>
-          <SlotItems slot={chip.slot} query={query} loaded={loaded} own={own} today={today} onChange={onChange} />
+          <SlotItems slot={chip.slot} query={query} loaded={loaded} own={own} today={today} onChange={change} />
         </ChipMenu>
       ))}
     </div>

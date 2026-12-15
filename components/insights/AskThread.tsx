@@ -858,7 +858,8 @@ function Thread({ face, onClose }: { face: 'screen' | 'panel'; onClose: () => vo
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [turns.length, turns.at(-1)?.state]);
+    // And again once Gemma's sentences replace the placeholder and the answer grows.
+  }, [turns.length, turns.at(-1)?.state, turns.at(-1)?.writtenFor]);
 
   const ask = (text: string) => {
     const q = text.trim();
