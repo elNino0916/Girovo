@@ -286,6 +286,8 @@ export function TransferSheet() {
   const [flagged, setFlagged] = useState<Partial<Record<FieldKey, boolean>>>({});
 
   const [step, setStep] = useState<Step>('form');
+  const stepRef = useRef(step);
+  stepRef.current = step;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [submitting, setSubmitting] = useState(false);
   /** abandonVop is still telling the server to drop the parked order. */
@@ -497,7 +499,12 @@ export function TransferSheet() {
     if (step !== 'awaiting') { sawWait.current = false; return; }
     if (wait.open) { sawWait.current = true; return; }
     if (!sawWait.current) return;
-    const t = setTimeout(() => setStep((s) => (s === 'awaiting' ? 'unknown' : s)), 400);
+    const t = setTimeout(() => {
+      if (stepRef.current !== 'awaiting') return;
+      setStep('unknown');
+      // An app that asked for it hears "unclear" as with onUnknown: it may have gone out.
+      endRequestRef.current({ state: 'unclear' });
+    }, 400);
     return () => clearTimeout(t);
   }, [step, wait.open]);
 
@@ -796,6 +803,8 @@ export function TransferSheet() {
     apiEnd.current.settled = true;
     endTransfer(requestId, { ...end, ...(apiEnd.current.changed ? { changed: true } : {}) });
   }, [requestId]);
+  const endRequestRef = useRef(endRequest);
+  endRequestRef.current = endRequest;
   // On the next tick, so React's development double mount (unmount, mount again) ends nothing.
   const ending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
