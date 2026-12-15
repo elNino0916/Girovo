@@ -283,6 +283,11 @@ function TransferOpener() {
     const next = takeTransfer();
     if (!next) return;
     const { label, ask } = next;
+    // The app's permission taken back in Einstellungen while it waited: no sheet for it.
+    if (!apiRouter.transferStillAllowed(label.id)) {
+      apiRouter.settleTransfer(label.id, 'refused');
+      return;
+    }
     // Nothing that can send it now (a further bank logged out): the request ends without a sheet.
     const senders = accounts.filter((a) => a.canTransfer && bankOf(a)?.state !== 'loggedOut');
     if (!senders.length || (ask.accountKey && !senders.some((a) => a.accountNumber === ask.accountKey))) {

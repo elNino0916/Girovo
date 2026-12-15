@@ -27,7 +27,7 @@
 // vault, the data, the dialog and the clock.
 
 import { EVENT_PERMISSION, dataEvents, eventMethod, eventTargets, isEventKind, type DataSnapshot, type Subscription } from './events.ts';
-import { appName, clientKey, findGrant, grantSubject, orderedPermissions, touchedGrant, withGrant } from './grants.ts';
+import { appName, clientKey, findGrant, grantKey, grantSubject, orderedPermissions, touchedGrant, withGrant } from './grants.ts';
 import {
   accountsList, budgetsList, contractsList, goalsList, insightsMonth, transactionsList,
   type ApiData, type MethodOutcome,
@@ -347,12 +347,25 @@ export class ApiRouter {
    * on the connection that asked and on any of its own subscribed to
    * transfer.updated.
    */
+  /**
+   * Whether the app behind a waiting request still holds transfers.request:
+   * taken back in Einstellungen → Girovo API meanwhile, its queued sheets do
+   * not open (components/api/ApiHost.tsx TransferOpener).
+   */
+  transferStillAllowed(id: string): boolean {
+    const record = this.transfers.pending().find((r) => r.id === id);
+    if (!record) return false;
+    return this.host.grants().some((g) => grantKey(g) === record.app && g.permissions.includes('transfers.request'));
+  }
+
   settleTransfer(id: string, state: Exclude<TransferState, 'pending'>, extra: { text?: string; changed?: boolean } = {}): TransferRecord | null {
     const record = this.transfers.settle(id, state, this.host.now().toISOString(), extra);
     if (!record) return null;
     this.host.setLogOutcome?.(id, state);
     const targets = new Set(eventTargets(this.subs.values(), this.host.grants(), 'transfer.updated', (c) => clientKey(c) === record.app));
-    if (this.hellos.has(record.connection)) targets.add(record.connection);
+    // The asking connection too, while its app still holds the permission (a taken-back one stops its events at once).
+    const allowed = this.host.grants().some((g) => grantKey(g) === record.app && g.permissions.includes('transfers.request'));
+    if (allowed && this.hellos.has(record.connection)) targets.add(record.connection);
     const view = transferView(record);
     for (const conn of targets) this.host.notify?.(conn, eventMethod('transfer.updated'), view);
     return record;
