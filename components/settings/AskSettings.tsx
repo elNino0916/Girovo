@@ -85,7 +85,8 @@ export function AskPage() {
   const features = gemmaWorks(gemma) && !locked;
   // On unless switched off (the field is there only while it is off), and only with the model here.
   const ready = useModelReady() === true;
-  const on = ready && !vault?.askOff;
+  // Without Plus (the Play build) asking is locked everywhere: the switch says so too.
+  const on = ready && !locked && !vault?.askOff;
   // What the switch waits for: a model to load below, or (a phone) Gemini Nano that Android is fetching.
   // A phone that can run neither gets no line here: the model row says so.
   const nano = useNanoStatus();
@@ -113,7 +114,7 @@ export function AskPage() {
           title={words.use}
           checked={on}
           onChange={setOn}
-          disabled={!ready}
+          disabled={!ready || locked}
           describedBy={ready || !waitsFor ? privateId : `${why} ${privateId}`}
         />
         <div className="flex flex-col gap-1 px-6 pt-3 text-[14px] leading-5 text-ink-2">
@@ -158,6 +159,7 @@ function ModelRow() {
   const words = t.settings.ask;
   const status = useNanoStatus();
   const gemma = useGemma();
+  const { plus } = useFints();
   // AICore has not answered yet: a moment, not a wrong row.
   if (IS_ANDROID && (status === null || !gemma)) return null;
   // Girovo's own model on a phone, loaded, loading or to load (mobile/bridges/gemma.ts decides which model it is).
@@ -188,6 +190,8 @@ function ModelRow() {
     );
   }
   if (status?.state === 'available' && asksWith(status.askModel ?? status.model)) {
+    // Gemini Nano is there, but asking needs Plus in the Play build: the way to it, as the own model's row offers.
+    if (IS_ANDROID && !askAllowed(plus.state)) return <PlusTeaser text={t.plus.askTeaser} />;
     return (
       <SettingItem
         icon={<CheckCircleIcon className="text-green" strokeWidth={2} />}
