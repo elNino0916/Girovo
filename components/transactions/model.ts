@@ -366,7 +366,9 @@ export function merchantFor(merchants: Record<string, Merchant | null>, tx: Seri
   // AI's clean name): the shop's own logo or none, never the service's in its place. "Strato"
   // showed PayPal's logo, taken from the PayPal bookings that name no shop.
   // Only while names are tidied: shown as the bank sent it, a PayPal purchase is PayPal's.
-  const shopNamed = namesTidied() && (key !== name || (!!aiNameOf(tx) && isFacilitatorName(name)));
+  // Girovo AI naming the service itself ("PayPal" for a PayPal booking that names no shop) is no shop.
+  const ai = aiNameOf(tx);
+  const shopNamed = namesTidied() && (key !== name || (!!ai && !isFacilitatorName(ai) && isFacilitatorName(name)));
   const own = merchants[key] ?? (shopNamed ? null : merchants[name]) ?? null;
   if (own && shopNamed && !own.via && isFacilitatorName(own.label)) return null;
   return own;
