@@ -193,8 +193,9 @@ async function handle(b: SyncBody, s: Session, login: { blz: string; userId: str
           maxBytes: VAULT_LIMITS.bytes,
           // Its stamps kept while the round is under way, so one cut off never stamps what is here anew.
           // Never once the saved data was deleted meanwhile (checked again below).
+          // With the Girovo 7 profile open the key stays after a delete; the sync settings, deleted first, tell.
           checkpoint: async (local) => {
-            if (vaultKeyOf(s)) await writeMeta(s, { ...meta, local });
+            if (vaultKeyOf(s) && await readMeta(s)) await writeMeta(s, { ...meta, local });
           },
           moves,
         });
@@ -210,7 +211,7 @@ async function handle(b: SyncBody, s: Session, login: { blz: string; userId: str
       }
       // The saved data was deleted meanwhile ("Gespeicherte Daten löschen"):
       // nothing of this round may bring it back.
-      if (!vaultKeyOf(s)) return fail(said.noVault, 409);
+      if (!vaultKeyOf(s) || !(await readMeta(s))) return fail(said.noVault, 409);
       const lastSync = Date.now();
       if (result.changed) await saveVault(s, result.vault);
       await writeMeta(s, { ...meta, deviceName, local: result.local, lastSync, devices: result.devices });
