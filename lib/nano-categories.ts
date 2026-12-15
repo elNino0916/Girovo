@@ -117,9 +117,21 @@ function trigrams(s: string): Set<string> {
  * less than full when the longer has more ("ADAC" in "ADAC Mitgliedschaft").
  */
 export function nameSimilarity(a: string, b: string): number {
-  const wa = nameWords(a), wb = nameWords(b);
+  return preparedSimilarity(prepareName(a), prepareName(b));
+}
+
+/** A name's words and trigrams, for comparing one name with many (nameSimilarity's work done once). */
+export type PreparedName = { words: string[]; tri: Set<string> };
+export function prepareName(name: string): PreparedName {
+  const words = nameWords(name);
+  return { words, tri: trigrams(words.join(' ')) };
+}
+
+/** nameSimilarity of two prepared names. */
+export function preparedSimilarity(a: PreparedName, b: PreparedName): number {
+  const wa = a.words, wb = b.words;
   if (!wa.length || !wb.length) return 0;
-  const ta = trigrams(wa.join(' ')), tb = trigrams(wb.join(' '));
+  const ta = a.tri, tb = b.tri;
   let both = 0;
   for (const g of ta) if (tb.has(g)) both++;
   const dice = (2 * both) / (ta.size + tb.size);
