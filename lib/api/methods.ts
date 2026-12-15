@@ -293,7 +293,7 @@ export function contractsList(data: ApiData): MethodOutcome {
     lastDay: s.lastDate,
     nextDay: s.nextDate,
     ...(s.overdue ? { overdue: true } : {}),
-    ...(s.priceChange ? { priceChange: { since: s.priceChange.since, previous: money(s.priceChange.previous, s.currency) } } : {}),
+    ...(s.priceChange ? { priceChange: { since: s.priceChange.since, previous: money(s.amount < 0 ? -s.priceChange.previous : s.priceChange.previous, s.currency) } } : {}),
   }));
   return { result: { contracts } };
 }
