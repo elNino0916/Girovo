@@ -14,7 +14,7 @@
 
 import { Fragment, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { liveValue, overviewFigures, type AccountValue } from '@/lib/account-overview';
+import { keptStandIns, liveValue, onScreenKeys, overviewFigures, type AccountValue } from '@/lib/account-overview';
 import { affordOutcome, forecastReaches, monthlySpending, tightLine } from '@/lib/ask-afford';
 import { bookingDay } from '@/lib/analytics';
 import { budgetsAsked, monthBudgets, perDayLeft, daysLeftInMonth, tightBudgets, usedShare } from '@/lib/ask-budgets';
@@ -127,16 +127,28 @@ export function FactAnswer({ intent, onShown }: { intent: FactIntent; onShown: (
 
 /** The balances as the Übersicht counts them: this session's figure, else the one kept from an earlier session. */
 function useOverviewBalances() {
-  const { accounts, balances, portfolios, banks, vault } = useFints();
+  const { accounts: every, accountsHidden, balances, portfolios, banks, vault } = useFints();
   const kept = vault?.keepBalances === false ? undefined : vault?.keptBalances;
+  // The same accounts as the Übersicht's Gesamtsaldo (components/overview/AccountsOverview.tsx):
+  // the hidden ones left out, never every one.
+  const hiddenSet = new Set(accountsHidden);
+  const shown = every.filter((a) => !hiddenSet.has(a.accountNumber));
+  const accounts = shown.length ? shown : every;
   const valueOf = (a: SerializedAccount): AccountValue => {
     const live = liveValue(a, balances[a.accountNumber], portfolios[a.accountNumber]);
     const k = kept?.[a.accountNumber];
-    if (live.state === 'known' || live.state === 'never' || !k) return live;
+    if (live.state === 'known' || !k || (live.state === 'never' && portfolios[a.accountNumber] !== undefined)) return live;
     return { state: 'known', cents: k.cents, currency: k.currency, kept: true };
   };
-  const absent = banks.filter((b) => b.state === 'remembered').length;
-  return { figures: overviewFigures(accounts, valueOf, absent), valueOf, kept };
+  // A bank not logged in counts with its kept balances; only one with none keeps the total open.
+  const remembered = banks.filter((b) => b.state === 'remembered');
+  const { standIns, stillAbsent } = keptStandIns(
+    remembered.map((b) => ({ name: b.bank.name, blz: b.ref?.blz ?? b.bank.blz, accounts: b.ref?.accounts })),
+    kept,
+    onScreenKeys(every),
+    hiddenSet,
+  );
+  return { figures: overviewFigures(accounts, valueOf, stillAbsent.length, standIns), valueOf, kept, standIns: standIns.length };
 }
 
 /** Back to the Übersicht with every account, where the balances stand. */
@@ -159,8 +171,10 @@ function OpenAccountsButton({ onShown }: { onShown: () => void }) {
 function BalanceAnswer({ onShown }: { onShown: () => void }) {
   const words = useT().ask.facts;
   const { accounts, accountLabel } = useFints();
-  const { figures, valueOf } = useOverviewBalances();
+  const { figures, valueOf, standIns } = useOverviewBalances();
   if (!accounts.length) return <Lines lines={[words.noAccounts]} />;
+  // A bank not logged in counts with its kept balances, as accounts of their own.
+  const count = figures.counted.length + standIns;
   const known = figures.counted.flatMap((a) => {
     const v = valueOf(a);
     return v.state === 'known' ? [{ a, cents: v.cents, kept: !!v.kept }] : [];
@@ -168,10 +182,10 @@ function BalanceAnswer({ onShown }: { onShown: () => void }) {
   const money = (cents: number) => <Fig><Money value={cents / 100} currency="EUR" /></Fig>;
   const lines: Line[] = [
     figures.total == null ? words.balanceOpen
-      : figures.counted.length === 1 ? words.balanceOne(accountLabel(figures.counted[0]), money(figures.total))
-        : words.balanceTotal(money(figures.total), figures.counted.length),
+      : count === 1 && figures.counted.length === 1 ? words.balanceOne(accountLabel(figures.counted[0]), money(figures.total))
+        : words.balanceTotal(money(figures.total), count),
     figures.excluded.length > 0 && words.balanceWithout(namesList(figures.excluded.map((e) => accountLabel(e.account)))),
-    known.some((k) => k.kept) && words.balanceKept,
+    (standIns > 0 || known.some((k) => k.kept)) && words.balanceKept,
   ];
   return (
     <>
