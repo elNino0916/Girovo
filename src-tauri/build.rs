@@ -33,13 +33,14 @@ fn main() {
 /// mcp-helper/) in release (its own target folder, so this build's lock is not
 /// in the way) and copies it to binaries/<exe>-<target>(.exe), the name Tauri expects.
 fn build_helper(dir: &str, exe: &str) {
-  for watched in ["src", "Cargo.toml", "app.manifest", "build.rs"] {
-    println!("cargo:rerun-if-changed={dir}/{watched}");
-  }
-  if dir == "cert-helper" {
-    println!("cargo:rerun-if-changed=cert-helper/MT-Media-CodeSigning.cer");
-  }
   let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+  // Only what the helper has: Cargo counts a watched path that does not exist
+  // as changed, which reran this script (and rebuilt Girovo) on every build.
+  for watched in ["src", "Cargo.toml", "Cargo.lock", "app.manifest", "build.rs", "MT-Media-CodeSigning.cer"] {
+    if root.join(dir).join(watched).exists() {
+      println!("cargo:rerun-if-changed={dir}/{watched}");
+    }
+  }
   let helper = root.join(dir);
   let target = std::env::var("TARGET").unwrap();
   let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
