@@ -117,9 +117,11 @@ export function aiGroups(
       for (const [n, other] of byName) {
         if (n !== filed && preparedSimilarity(mine.prepared, other.prepared) < EXAMPLE_MIN) continue;
         for (const t of other.txs) {
-          // Its own rule, a choice of the user's or a split stays as it is: the name rule never reaches it.
+          // A choice of the user's or a split stays as it is: the name rule never reaches it. One a
+          // rule files (its own, or another's by name, which the new one may outscore) counts, and
+          // keeps the payee out, as it does not qualify.
           const now = categoryOf(t);
-          if (now.source === 'auto' && !now.parts) reached.add(t);
+          if (now.source !== 'manual' && !now.parts) reached.add(t);
         }
       }
     }

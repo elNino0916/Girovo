@@ -266,3 +266,9 @@ test('a month\'s Saldo is left to the bookings, and only money owed to me is "ow
   const txs = [{ amount: 50, day: '2026-12-01', payee: 'Leasingbank AG' }, { amount: 20, day: '2026-11-01', payee: 'LEA MUELLER' }];
   assert.equal(lastFrom(txs, 'lea', (t) => t)?.payee, 'LEA MUELLER');
 });
+
+test('a day\'s Saldo is that day\'s balance; a person between schulden and mir', () => {
+  const today = '2026-12-15';
+  assert.deepEqual(factOf('Saldo am 1. Oktober', [], today), { kind: 'balanceAt', day: '2026-10-01' });
+  assert.deepEqual(factOf('Wie viel schulden die anderen mir noch?', [], today), { kind: 'owed', name: null });
+});
