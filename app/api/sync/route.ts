@@ -30,7 +30,7 @@ import { readMeta, removeMeta, syncMetaFile, syncMetaFileOf, writeMeta, type Syn
 import { isProfileOpen, PROFILE_BASE } from '@/lib/profile';
 import { keepLanToken, storeFor, SyncPlaceError } from '@/lib/sync-stores';
 import { serialized } from '@/lib/sealed-file';
-import { sanitizeVault, saveVault, VAULT_LIMITS, VAULT_REQUEST_MAX_BYTES, vaultKeyOf } from '@/lib/vault';
+import { sanitizeVault, saveVault, VAULT_LIMITS, VAULT_REQUEST_MAX_BYTES, VaultError, vaultKeyOf } from '@/lib/vault';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -116,7 +116,15 @@ export const POST = wrap(async (req: Request) => {
   // receipt twice and keep only one round's stamps. With the profile open
   // (Girovo 7, lib/profile.ts) every bank's session shares its settings: one per profile.
   const file = isProfileOpen() ? syncMetaFile(PROFILE_BASE) : syncMetaFileOf(login.blz, login.userId);
-  return serialized(`${file}#op`, () => handle(b, s, login));
+  return serialized(`${file}#op`, async () => {
+    try {
+      return await handle(b, s, login);
+    } catch (err) {
+      // The vault refused the save (the profile locked meanwhile, say): said, not reported as a fault.
+      if (err instanceof VaultError) return fail(err.message, err.status);
+      throw err;
+    }
+  });
 });
 
 async function handle(b: SyncBody, s: Session, login: { blz: string; userId: string }) {
