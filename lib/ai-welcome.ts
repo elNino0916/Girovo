@@ -106,7 +106,11 @@ function diningMonth(bookings: readonly WelcomeBooking[], today: string): string
   if (recent) return recent;
   let newest = '';
   for (const b of bookings) if (dining(b) && b.day > newest) newest = b.day;
-  return newest ? monthOf(newest) : null;
+  // The question names the month without its year, which reads as the latest one of that name:
+  // so only a month of the last eleven ("im Dezember" a year ago would ask about this December).
+  const now = monthOf(today);
+  const yearAgo = `${Number(now.slice(0, 4)) - 1}${now.slice(4)}`;
+  return newest && monthOf(newest) > yearAgo ? monthOf(newest) : null;
 }
 
 /** Exactly three questions to start from, in the app's language. */

@@ -85,3 +85,10 @@ test('a bank\'s raw line is no name for a question; the next payee or a fallback
   assert.ok(qs.some((q) => q.includes('an Rewe')), qs.join(' | '));
   assert.ok(!qs.some((q) => q.includes('SAGT DANKE')));
 });
+
+test('a dining month a year or more back is not offered: its name alone would read as this year\'s', () => {
+  const old = [b('2025-11-20', -18, 'Pizzeria', 'dining')];
+  assert.ok(!welcomeQuestions({ bookings: old, today, contracts: 0, cancelDate: false }).some((q) => q.includes('essen')));
+  const recent = [b('2026-02-20', -18, 'Pizzeria', 'dining')];
+  assert.ok(welcomeQuestions({ bookings: recent, today, contracts: 0, cancelDate: false }).includes('Wo war ich im Februar essen?'));
+});
