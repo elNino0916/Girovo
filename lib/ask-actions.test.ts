@@ -58,6 +58,8 @@ test('a cancellation letter', () => {
   assert.deepEqual(read('Kündigung für McFit'), letter('mcfit'));
   assert.deepEqual(read('Kannst du Netflix kündigen?'), letter('netflix'));
   assert.deepEqual(read('Kündige Netflix zum 31.12.'), letter('netflix', '2026-12-31'));
+  assert.deepEqual(read('Kündige Sky zum nächstmöglichen Zeitpunkt'), letter('sky'));
+  assert.deepEqual(read('Kündige O2 fristlos'), letter('o2'));
   assert.deepEqual(read('cancel my Netflix subscription'), letter('netflix'));
   assert.deepEqual(read('write a cancellation letter for Spotify'), letter('spotify'));
   assert.deepEqual(read('I want to cancel Disney Plus'), letter('disney plus'));

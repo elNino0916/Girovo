@@ -157,6 +157,7 @@ const CANCEL_FILLER = new Set((
   + 'von vom bei beim an im in mein meine meinen meiner meinem meines den die das der dem des ein eine einen einem einer vertrag vertrags vertrages '
   + 'verträge vertraege abo abos abonnement mitgliedschaft tarif mit zum zur bis per fristgerecht sofort jetzt gleich ich will möchte moechte würde wuerde '
   + 'gern gerne muss kannst könntest koenntest du hilf hilfe helfen zu und hey nächstmöglichen naechstmoeglichen nächsten naechsten '
+  + 'nächstmöglichem naechstmoeglichem zeitpunkt termin monatsende jahresende vertragsende fristlos ordentlich '
   + 'please cancel cancellation letter email e-mail notice write draft prepare create make need a an the my for of with to at i want would like '
   + 'me help subscription contract membership plan can you could as from on next possible date by'
 ).split(' '));
