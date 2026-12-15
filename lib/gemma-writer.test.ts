@@ -164,4 +164,5 @@ test('a count or an amount said in a joined word or with a sign is caught', () =
   assert.equal(usable('You paid Lieferando twice in October, €112.35.', en), false);
   // A one-off payment is no count.
   assert.equal(usable('Im Oktober eine einmalige Zahlung an Lieferando, 5-mal bestellt, 112,35 €.', de), true);
+  assert.equal(usable('Du bestellst etwa einmal im Monat, im Oktober 5-mal für 112,35 €.', de), true);
 });

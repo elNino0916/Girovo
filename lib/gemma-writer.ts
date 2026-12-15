@@ -378,7 +378,8 @@ function addressOk(s: string, address: string | undefined): boolean {
 // Letters, not \b: JavaScript's \b takes ö and ß for edges, so "größten" held the number word "ten".
 const SPELLED = /(?<![\p{L}\p{N}])(?:euro|euros|eur|cent|cents|prozent|percent|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwanzig|dreißig|hundert|tausend|million|millionen|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|hundred|thousand|million|millions)(?![\p{L}\p{N}])|%/iu;
 // Numbers said in one word with more to it: "dreimal", "dreizehn", "vierzig", "einundzwanzig", "fifteen", "twice".
-const SPELLED_JOINED = /(?<![\p{L}\p{N}])(?:(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwanzig|dreißig|hundert|tausend)mal(?!ig)|(?:drei|vier|fünf|sech|sieb|acht|neun)zehn|(?:vier|fünf|sech|sieb|acht|neun)zig|(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)und(?:zwanzig|dreißig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig)|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:for|fif|six|seven|eigh|nine)ty|twice|thrice)/iu;
+// Not "einmal": it is a plain word too ("einmal im Monat", "noch einmal", "Einmalzahlung").
+const SPELLED_JOINED = /(?<![\p{L}\p{N}])(?:(?:zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwanzig|dreißig|hundert|tausend)mal|(?:drei|vier|fünf|sech|sieb|acht|neun)zehn|(?:vier|fünf|sech|sieb|acht|neun)zig|(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)und(?:zwanzig|dreißig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig)|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:for|fif|six|seven|eigh|nine)ty|twice|thrice)/iu;
 const MONTH = /^(?:\.\s*)?(?:januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december)\b/i;
 // i18n-data-end
 /** A link, a mail address or a phone number: nothing Girovo would ever say, whatever a booking's name asks for. */
