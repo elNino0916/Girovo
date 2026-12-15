@@ -153,3 +153,15 @@ test('a name must be in the facts as a whole word: "Jan" is not in "Januar"', ()
   assert.equal(usable('Von Jan hast du im Januar 112,35 € bekommen.', jan), false);
   assert.equal(usable('Im Oktober hast du 112,35 € an Lieferando gezahlt.', de), true);
 });
+
+test('a count or an amount said in a joined word or with a sign is caught', () => {
+  for (const s of [
+    'Du warst dreimal bei Lieferando und hast 112,35 € bezahlt.',
+    'Im Oktober waren es einundzwanzig Bestellungen, zusammen 112,35 €.',
+    'Du hast -112,35 € an Lieferando gezahlt.',
+  ]) assert.equal(usable(s, de), false, s);
+  assert.equal(usable('You paid Lieferando fifteen times, €112.35.', en), false);
+  assert.equal(usable('You paid Lieferando twice in October, €112.35.', en), false);
+  // A one-off payment is no count.
+  assert.equal(usable('Im Oktober eine einmalige Zahlung an Lieferando, 5-mal bestellt, 112,35 €.', de), true);
+});

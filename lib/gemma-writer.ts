@@ -377,6 +377,8 @@ function addressOk(s: string, address: string | undefined): boolean {
 // i18n-data-start — words a sentence must not use: a number or a currency said in words, a percentage
 // Letters, not \b: JavaScript's \b takes ö and ß for edges, so "größten" held the number word "ten".
 const SPELLED = /(?<![\p{L}\p{N}])(?:euro|euros|eur|cent|cents|prozent|percent|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwanzig|dreißig|hundert|tausend|million|millionen|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|hundred|thousand|million|millions)(?![\p{L}\p{N}])|%/iu;
+// Numbers said in one word with more to it: "dreimal", "dreizehn", "vierzig", "einundzwanzig", "fifteen", "twice".
+const SPELLED_JOINED = /(?<![\p{L}\p{N}])(?:(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwanzig|dreißig|hundert|tausend)mal(?!ig)|(?:drei|vier|fünf|sech|sieb|acht|neun)zehn|(?:vier|fünf|sech|sieb|acht|neun)zig|(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)und(?:zwanzig|dreißig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig)|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:for|fif|six|seven|eigh|nine)ty|twice|thrice)/iu;
 const MONTH = /^(?:\.\s*)?(?:januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december)\b/i;
 // i18n-data-end
 /** A link, a mail address or a phone number: nothing Girovo would ever say, whatever a booking's name asks for. */
@@ -488,12 +490,14 @@ export function usable(sentence: string | null, input: WriterInput): sentence is
   if (!s || s.length > 400) return false;
   // The owner's rule for the interface: no dashes (the prompt asks; the guard makes sure).
   if (/[–—]|\s-\s/.test(s)) return false;
+  // Amounts are said without a sign ("-120,00 €" is no way to say what went out); the guard compares them unsigned.
+  if (/(?:^|[\s(])[-−]\s?(?:€\s?)?\d/.test(s)) return false;
   // Friendly is no shouting: no exclamation mark, no emoji.
   if (/!|\p{Extended_Pictographic}/u.test(s)) return false;
   // The length chosen (Länge), and the name once, at the start.
   if (input.sentences && sentenceCount(s) > input.sentences) return false;
   if (!addressOk(s, input.address)) return false;
-  if (SPELLED.test(s) || CONTACT.test(s.replace(AMOUNT[input.lang], ''))) return false;
+  if (SPELLED.test(s) || SPELLED_JOINED.test(s) || CONTACT.test(s.replace(AMOUNT[input.lang], ''))) return false;
   // An average must say it is one: "Du hast 12,99 € für Netflix ausgegeben" reads as the total.
   if (input.kind === 'average' && !(input.per === 'year' ? PER_YEAR : PER_MONTH).test(s)) return false;
   // A name the facts do not hold ("Von Lea hast du 11.550,00 € bekommen" over every income, the name taken from the question).
