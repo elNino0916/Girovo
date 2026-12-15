@@ -129,6 +129,8 @@ export function useAiNames({ vault, updateVault, txByAccount, pending, noted, lo
         queue.current.delete(src.key);
         asked.current.add(src.key);
         const answer = await gemmaPrompt(CLEAN_SYSTEM, CLEAN_SHOTS + cleanText(src.name, src.shop), MAX_TOKENS);
+        // Switched off or signed out meanwhile: the answer belongs to no vault now.
+        if (gen !== round.current) break;
         counts.current.done++;
         if (answer === null) {
           if (++failures >= FAILURES) break;
@@ -141,7 +143,9 @@ export function useAiNames({ vault, updateVault, txByAccount, pending, noted, lo
         if (gen === round.current) setProgress({ ...counts.current });
       }
     } finally {
-      flush();
+      // Only into the vault this round was asked for: after a logout updateVault would hold the
+      // names for whichever vault loads next, another login's (and they are asked again there).
+      if (gen === round.current) flush();
       running.current = false;
       if (gen === round.current) {
         // Done, or Gemma stopped answering: what is left comes with the next round.
