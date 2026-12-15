@@ -293,7 +293,8 @@ export function factOf(question: string, contracts: readonly string[] = [], toda
       const monthWords = Object.keys(MONTH_WORDS).join('|');
       if (new RegExp(` (?:im|in|für|fuer|for) (?:${monthWords})(?: \\d{4})? | (?:diese[nm]?|letzte[nm]?|vorige[nm]?|im letzten|im vorigen) monat | (?:this|last) month `).test(q)) return null;
       // "vom 3. bis 10. Oktober": a span's net, for the bookings.
-      if (/ (?:vo[mn]|from|zwischen|between) (?:dem |the )?\d.* (?:bis|to|and|und) /.test(q)) return null;
+      // Never "vom Girokonto und Depot": the accounts, not a span.
+      if (/ (?:vo[mn]|from|zwischen|between) (?!(?:dem |meinem |the |my )?(?:giro\S*|konto|konten|depot|tagesgeld\S*|spar\S*|accounts?|checking|savings) ).* (?:bis|to|and|und) /.test(q)) return null;
       const at = balanceDayOf(question, today);
       if (at && at.day && at.day < today) return { kind: 'balanceAt', day: at.day };
     }

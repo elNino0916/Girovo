@@ -52,6 +52,7 @@ const MONTH_ALT = Object.keys(MONTHS).join('|');
 const FILLER = new Set((
   'wann bis muss ich kann könnte koennte sollte darf meinen meine mein meinem meiner den die das der dem des sich er es sie noch denn eigentlich '
   + 'spätestens spaetestens kündigen kuendigen kündige kuendige kündbar kuendbar kündigung kuendigung kündigungsfrist kuendigungsfrist frist '
+  + 'fristlos fristlose fristlosen außerordentlich ausserordentlich außerordentliche ausserordentliche '
   + 'verlängert verlaengert verlängern verlaengern verlängerung verlaengerung läuft laeuft aus ausläuft auslaeuft endet enden automatisch '
   + 'vertrag verträge vertraege abo abos abonnement tarif mitgliedschaft bei beim von vom für fuer im in am zum zur ende monats monat jahres jahr '
   + 'wie lange ist sind wird werden um at with from was welche welchen welcher welches bald demnächst demnaechst nächsten naechsten '
