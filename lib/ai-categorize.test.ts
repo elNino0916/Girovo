@@ -154,3 +154,13 @@ test('the rule reaches the other spelling of the name: a filed one keeps it out,
   const rules = { [counterpartyKey(apply.tx)]: apply.category };
   for (const tx of [dotted, spelled]) assert.equal(categoryOf(rules)(tx).id, 'shopping');
 });
+
+test('a payee is left out when a rule would also file money in from the same name at another IBAN', () => {
+  // i18n-data-next-line
+  const fromMax = mt940({ day: '2026-09-10', amount: 50, gvc: '166', text: 'GUTSCHRIFT', name: 'Max Mustermann', iban: IBAN.kfz, purpose: 'Zurück' });
+  const out = friend('2026-09-05');
+  assert.notEqual(counterpartyKey(out), counterpartyKey(fromMax));
+  assert.deepEqual(aiGroups([out, fromMax], categoryOf()).map((g) => g.name), []);
+  // Without it, the payee is asked about.
+  assert.deepEqual(aiGroups([out], categoryOf()).map((g) => g.name), ['Max Mustermann']);
+});

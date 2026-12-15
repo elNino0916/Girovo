@@ -19,7 +19,7 @@ import { counterpartyName, counterpartyRuleKeys, isCategoryId, txCreditorId } fr
 import { isCardPurpose } from './card-purpose.ts';
 import { bankDay } from './format.ts';
 import { isBusinessBooking, looksLikePerson } from './merchant-match.ts';
-import { NANO_CATEGORY_LIST, NANO_PROMPT_VERSION, NANO_SYSTEM, nanoBookingText, parseNanoAnswer } from './nano-categories.ts';
+import { EXAMPLE_MIN, NANO_CATEGORY_LIST, NANO_PROMPT_VERSION, NANO_SYSTEM, nameSimilarity, nanoBookingText, parseNanoAnswer } from './nano-categories.ts';
 import { parsePurpose } from './sepa-purpose.ts';
 
 /** One counterparty whose bookings a rule would reach are all outgoing and still in Sonstiges. */
@@ -91,15 +91,30 @@ export function aiGroups(
       else reachedBy.set(k, [tx]);
     }
   }
+  // And by name: a rule also files a booking without its own rule whose name is nearly the
+  // same (the provider's ruleByName, nameSimilarity at EXAMPLE_MIN), whatever its key.
+  const byName = new Map<string, SerializedTransaction[]>();
+  for (const tx of ownKey.keys()) {
+    const n = counterpartyName(tx);
+    if (!n) continue;
+    const list = byName.get(n);
+    if (list) list.push(tx);
+    else byName.set(n, [tx]);
+  }
   const candidates: AiGroup[] = [];
   const looked = new Set<string>();
   for (const tx of listed) {
     const key = ownKey.get(tx)!;
     if (key === 'name:?' || looked.has(key) || !qualifies(tx, categoryOf)) continue;
     looked.add(key);
-    const reached = reachedBy.get(key) ?? [];
-    if (!reached.every((t) => qualifies(t, categoryOf))) continue;
-    const moved = reached.filter((t) => listed.has(t)).sort(newestFirst);
+    const keyed = reachedBy.get(key) ?? [];
+    const names = new Set(keyed.map((t) => counterpartyName(t)).filter(Boolean));
+    const reached = new Set(keyed);
+    for (const [n, list] of byName) {
+      if ([...names].some((own) => own === n || nameSimilarity(own, n) >= EXAMPLE_MIN)) for (const t of list) reached.add(t);
+    }
+    if (![...reached].every((t) => qualifies(t, categoryOf))) continue;
+    const moved = [...reached].filter((t) => listed.has(t)).sort(newestFirst);
     const anchor = moved.find((t) => ownKey.get(t) === key)!;
     const name = counterpartyName(anchor).trim();
     if (!name) continue;
