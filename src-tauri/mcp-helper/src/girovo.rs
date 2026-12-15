@@ -22,6 +22,8 @@ use crate::tools::{DEFAULT_PERMISSIONS, Tool};
 
 /// Girovo's lines stay well under this (a notification may be 1 MiB); a longer one ends the connection.
 const MAX_LINE: u64 = 32 * 1024 * 1024;
+/// The router's answer to a call before girovo.hello on its connection (lib/api/router.ts HELLO_FIRST).
+const HELLO_FIRST: &str = "Call girovo.hello first.";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum CallError {
@@ -225,6 +227,12 @@ impl Girovo {
         }
         Err(Fail::Write | Fail::Read) => return Err(CallError::NotRunning),
         Err(Fail::Refused { reason, message }) => return Err(CallError::Refused { reason, message }),
+        // Girovo's page was loaded anew (a reload) and no longer knows this connection's hello: greet again, once.
+        Err(Fail::Rpc { reason, message, .. }) if reason == "invalid" && message == HELLO_FIRST && !resent => {
+          resent = true;
+          self.said_hello = false;
+          self.ready(tool)?;
+        }
         Err(Fail::Rpc { reason, message, data }) => {
           let needed = data.get("permission").and_then(Value::as_str).map(String::from);
           match needed {
