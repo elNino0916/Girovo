@@ -333,6 +333,8 @@ export async function restoreBackup(sessions: readonly Session[], contents: Back
       if (profileVault && login.vault) {
         await restoreVault(sessions[0], login.vault);
         report.vault = true;
+        // Restored, if without its Umsätze: the dialog says so, not "log in and try again".
+        report.skipped = false;
         profileVault = false;
       }
       out.push(report);
