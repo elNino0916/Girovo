@@ -18,6 +18,9 @@
 # name, and its AAR ships no rules of its own.
 -keep class com.google.ai.edge.litertlm.** { *; }
 -dontwarn com.google.ai.edge.litertlm.**
+# The F-Droid build leaves out LiteRT's Play AI pack delivery (build.gradle); what names it stays unused.
+-dontwarn com.google.android.play.**
+-dontwarn com.google.android.gms.**
 
 # MainActivity's EdgeToEdge.enable() under its own name: renamed or inlined,
 # Play's scan no longer recognises it and reports the app as not edge to edge

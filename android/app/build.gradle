@@ -178,8 +178,16 @@ dependencies {
     playImplementation "com.google.mlkit:genai-prompt:1.0.0-beta4"
     githubImplementation "com.google.mlkit:genai-prompt:1.0.0-beta4"
     // Girovo AI's own model, Gemma 4 E2B, run on the phone (GemmaPlugin): LiteRT-LM,
-    // Apache 2.0, no Play services, so in every build. Google publishes it prebuilt.
-    implementation "com.google.ai.edge.litertlm:litertlm-android:0.20.1"
+    // Apache 2.0, in every build. Google publishes it prebuilt. Its LiteRT runtime
+    // brings Play's AI pack delivery (ai-delivery: Play Core, Play services, a
+    // foreground service); Girovo loads the model from its own file, so the
+    // F-Droid build leaves that out and stays free of Play services.
+    playImplementation "com.google.ai.edge.litertlm:litertlm-android:0.20.1"
+    githubImplementation "com.google.ai.edge.litertlm:litertlm-android:0.20.1"
+    fdroidImplementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1") {
+        exclude group: 'com.google.android.play'
+        exclude group: 'com.google.android.gms'
+    }
     // The F-Droid build's "GiroCode scannen": ZXing's own camera screen
     // (Apache 2.0), which asks for the camera permission itself.
     fdroidImplementation "com.journeyapps:zxing-android-embedded:4.3.0"
