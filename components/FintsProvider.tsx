@@ -3709,28 +3709,31 @@ function useFintsState() {
       const named = left.find((b) => sameLogin(b, login));
       if (named) toast(msgs().profile.pinRefused(named.name), 'error', 15_000);
     }
-    for (;;) {
-      const plan = loginPlan(left);
-      if (!plan.first) break;
-      const first = plan.first;
-      const chosen = await chosenFor(first);
-      setProfileSigningIn(chosen.name);
-      try {
-        await connect(chosen, first.userId, first.pin ?? '', { linked: plan.rest, hello: true });
-        return;
-      } catch (err) {
-        if ((err as Error)?.name === 'AbortError') return;
-        const message = (err as Error)?.message || '';
-        if (!isBankOutage(message) && !isNotAboutPin(err)) {
-          void post('/api/profile', { op: 'forgetPin', login: { blz: first.blz, userId: first.userId } }).catch(() => {});
-          toast(msgs().profile.pinRefused(chosen.name), 'error', 15_000);
-        } else if (message) {
-          toast(message, 'error');
+    // Cleared only once no bank follows: between two the unlock screen stays, no bank's form flashes up.
+    try {
+      for (;;) {
+        const plan = loginPlan(left);
+        if (!plan.first) break;
+        const first = plan.first;
+        const chosen = await chosenFor(first);
+        setProfileSigningIn(chosen.name);
+        try {
+          await connect(chosen, first.userId, first.pin ?? '', { linked: plan.rest, hello: true });
+          return;
+        } catch (err) {
+          if ((err as Error)?.name === 'AbortError') return;
+          const message = (err as Error)?.message || '';
+          if (!isBankOutage(message) && !isNotAboutPin(err)) {
+            void post('/api/profile', { op: 'forgetPin', login: { blz: first.blz, userId: first.userId } }).catch(() => {});
+            toast(msgs().profile.pinRefused(chosen.name), 'error', 15_000);
+          } else if (message) {
+            toast(message, 'error');
+          }
+          left = left.filter((b) => !sameLogin(b, first));
         }
-        left = left.filter((b) => !sameLogin(b, first));
-      } finally {
-        setProfileSigningIn(null);
       }
+    } finally {
+      setProfileSigningIn(null);
     }
     const typed = left.find((b) => !b.pin) ?? banks[0];
     if (!typed) return;
