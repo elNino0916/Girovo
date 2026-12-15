@@ -81,6 +81,8 @@ android {
         fdroid {
             dimension 'distribution'
             buildConfigField 'String', 'DISTRIBUTION', '"fdroid"'
+            // What LiteRT-LM names of Play's AI pack delivery, left out of this build only.
+            proguardFile 'proguard-fdroid.pro'
         }
     }
 
