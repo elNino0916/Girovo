@@ -157,7 +157,7 @@ const CANCEL_FILLER = new Set((
   + 'von vom bei beim an im in mein meine meinen meiner meinem meines den die das der dem des ein eine einen einem einer vertrag vertrags vertrages '
   + 'verträge vertraege abo abos abonnement mitgliedschaft tarif mit zum zur bis per fristgerecht sofort jetzt gleich ich will möchte moechte würde wuerde '
   + 'gern gerne muss kannst könntest koenntest du hilf hilfe helfen zu und hey nächstmöglichen naechstmoeglichen nächsten naechsten '
-  + 'nächstmöglichem naechstmoeglichem zeitpunkt termin monatsende jahresende vertragsende fristlos ordentlich '
+  + 'nächstmöglichem naechstmoeglichem zeitpunkt termin monatsende jahresende vertragsende ordentlich '
   + 'please cancel cancellation letter email e-mail notice write draft prepare create make need a an the my for of with to at i want would like '
   + 'me help subscription contract membership plan can you could as from on next possible date by'
 ).split(' '));
@@ -502,7 +502,9 @@ function remindOf(q: string, today: string): ActionIntent | null {
 function cancelOf(question: string, q: string, today: string): ActionIntent | null {
   // "Kannst du Netflix kündigen?" wants it; "Bis wann kann ich Netflix kündigen?" asks (lib/ask-contracts.ts answers).
   if (!WANTS_START.test(q) && (QUESTION.test(q) || question.includes('?'))) return null;
-  if (CANCEL_ASK.test(q) || CANCEL_NOT.test(q)) return null;
+  // "zum nächstmöglichen Termin" is when, not an appointment to cancel.
+  const whenless = q.replace(/ (?:zum |zu |to the )?(?:nächstmöglichen|naechstmoeglichen|nächsten|naechsten|next possible) (?:termin|zeitpunkt|date) /g, ' ');
+  if (CANCEL_ASK.test(q) || CANCEL_NOT.test(whenless)) return null;
   const letter = LETTER_NOUN.test(q) || (LETTER_WORD.test(q) && LETTER_WRITE.test(q)) || LETTER_START.test(q);
   if (!letter && !CANCEL_VERB.test(q)) return null;
   // "Kündige Netflix zum 31.12.": the day it ends, only after "zum"; "Kundennummer 12.345" or "bis 30.11." is none.

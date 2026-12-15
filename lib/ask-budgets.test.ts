@@ -128,3 +128,11 @@ test('the user\'s own category by the asked name wins over a built-in one', () =
   const { asked } = budgetsAsked([line('leisure'), line('custom:u1')], intent.category, intent.name, [{ id: 'custom:u1', name: 'Urlaub' }]);
   assert.deepEqual(asked, ['custom:u1']);
 });
+
+test('an own category that only contains the word, without a budget, leaves the built-in one', () => {
+  const intent = budgetIntentOf('Wie viel ist noch im Lebensmittelbudget?');
+  assert.ok(intent && intent.kind === 'budgetLeft');
+  const line = (id: string) => ({ id, budget: 300, spent: 10 }) as never;
+  const { asked } = budgetsAsked([line('groceries')], intent.category, intent.name, [{ id: 'custom:b1', name: 'Bio-Lebensmittel' }]);
+  assert.deepEqual(asked, ['groceries']);
+});
