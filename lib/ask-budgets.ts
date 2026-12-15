@@ -20,6 +20,7 @@
 import { periodTotals, type CategoryOf } from './analytics.ts';
 import { budgetLines, monthCoverage, type BudgetLine, type Budgets, type MonthCoverage } from './budgets.ts';
 import type { BuiltinCategoryId, CategoryId } from './categories';
+import { categoryLabel } from './categories.ts';
 import type { SerializedTransaction } from './fints-types';
 import { categoryFromQuestion } from './nano-ask.ts';
 
@@ -161,7 +162,8 @@ export function budgetsAsked(
   // Beside a built-in category ("Lebensmittel"), an own one ("Bio-Lebensmittel") wins only when it has a budget.
   const builtinBudgeted = !!category && lines.some((l) => l.id === category);
   const budgeted = category
-    ? mine.filter((c) => (squash(c.name) === n && !builtinBudgeted) || lines.some((l) => l.id === c.id))
+    // Named exactly as asked, it wins, unless the built-in one has that very name and a budget.
+    ? mine.filter((c) => (squash(c.name) === n && !(builtinBudgeted && squash(categoryLabel(category)) === n)) || lines.some((l) => l.id === c.id))
     : mine;
   if (budgeted.length) asked = budgeted.map((c) => c.id as CategoryId);
   else if (category) asked = [category];

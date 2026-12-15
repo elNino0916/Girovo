@@ -272,3 +272,13 @@ test('a day\'s Saldo is that day\'s balance; a person between schulden and mir',
   assert.deepEqual(factOf('Saldo am 1. Oktober', [], today), { kind: 'balanceAt', day: '2026-10-01' });
   assert.deepEqual(factOf('Wie viel schulden die anderen mir noch?', [], today), { kind: 'owed', name: null });
 });
+
+test('a Saldo over a span is left to the bookings, a Saldo of named accounts on a day is that day\'s', () => {
+  const today = '2026-12-15';
+  for (const q of ['Saldo von 3. bis 10. Oktober', 'Saldo vom Oktober bis Dezember', 'Saldo from October 3 to 10', 'Saldo im Oktober']) {
+    assert.equal(factOf(q, [], today), null, q);
+  }
+  for (const q of ['Saldo vom Girokonto und Depot am 1.10.', 'Saldo von DKB und ING am 1.10.', 'Saldo vom 1. Oktober']) {
+    assert.deepEqual(factOf(q, [], today), { kind: 'balanceAt', day: '2026-10-01' }, q);
+  }
+});

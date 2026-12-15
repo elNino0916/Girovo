@@ -125,6 +125,12 @@ const AT_YEAR_END = / (?:ende|end of) ((?:19|20)\d{2}) /;
 const AT_YESTERDAY = / (?:vorgestern|day before yesterday) | (?:gestern|yesterday) /;
 const AT_AGO = / vor (\d+|einer|einem|zwei|drei|vier) (tag|tagen|woche|wochen|monat|monaten) | (\d+|a|one|two|three|four) (days?|weeks?|months?) ago /;
 const COUNT_WORDS: Record<string, number> = { einer: 1, einem: 1, a: 1, one: 1, zwei: 2, two: 2, drei: 3, three: 3, vier: 4, four: 4 };
+/** "Saldo im Oktober", "Saldo letzten Monat": a month's net, for the bookings. */
+const SALDO_MONTH = new RegExp(` (?:im|in|für|fuer|for) (?:${Object.keys(MONTH_WORDS).join('|')})(?: \\d{4})? | (?:diese[nm]?|letzte[nm]?|vorige[nm]?|im letzten|im vorigen) monat | (?:this|last) month `);
+/** A day or month a span starts or ends with: "3", "Oktober", "ersten", "gestern". Never an account's or a bank's name. */
+const DAYISH = `(?:\\d|(?:${Object.keys(MONTH_WORDS).join('|')})(?= )|\\S*(?:ten|sten)(?= )|anfang|mitte|ende|gestern|vorgestern|heute|yesterday|today)`;
+/** "Saldo vom 3. bis 10. Oktober", "from October 3 to 10": a span's net, for the bookings. */
+const SALDO_SPAN = new RegExp(` (?:vo[mn]|from|zwischen|between) (?:dem |the )?${DAYISH}.* (?:bis|to|and|und) (?:zum |dem |the )?${DAYISH}`);
 const GOAL_FILLER = new Set('spar spare sparen gespart mein meine meinem meinen dem den das die der beim bei mit zum zur für fuer my the a savings saving with for on to of our'.split(' '));
 // i18n-data-end
 
@@ -290,11 +296,10 @@ export function factOf(question: string, contracts: readonly string[] = [], toda
     // A day's Saldo ("Saldo am 1. Oktober", "Saldo gestern") is that day's balance.
     const saldoOnly = / (?:saldo|salden) /.test(q) && !BALANCE_AT_WORD.test(q) && !/ (?:kontostände|kontostaende|gesamtsaldo|vermögen|vermoegen|net worth) /.test(q);
     if (saldoOnly) {
-      const monthWords = Object.keys(MONTH_WORDS).join('|');
-      if (new RegExp(` (?:im|in|für|fuer|for) (?:${monthWords})(?: \\d{4})? | (?:diese[nm]?|letzte[nm]?|vorige[nm]?|im letzten|im vorigen) monat | (?:this|last) month `).test(q)) return null;
+      if (SALDO_MONTH.test(q)) return null;
       // "vom 3. bis 10. Oktober": a span's net, for the bookings.
       // Never "vom Girokonto und Depot": the accounts, not a span.
-      if (/ (?:vo[mn]|from|zwischen|between) (?!(?:dem |meinem |the |my )?(?:giro\S*|konto|konten|depot|tagesgeld\S*|spar\S*|accounts?|checking|savings) ).* (?:bis|to|and|und) /.test(q)) return null;
+      if (SALDO_SPAN.test(q)) return null;
       const at = balanceDayOf(question, today);
       if (at && at.day && at.day < today) return { kind: 'balanceAt', day: at.day };
     }
