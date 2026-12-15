@@ -272,9 +272,11 @@ function dayInWords(day: string): string {
  * where it is not the active one.
  */
 function useOpenBooking() {
-  const { txByAccount, accounts, setTab } = useFints();
+  const { askLists, accounts, setTab } = useFints();
   return (tx: SerializedTransaction) => {
-    const owner = Object.keys(txByAccount).find((key) => txByAccount[key]?.includes(tx));
+    // The lists answers read: a kept booking from before the list on screen is only there.
+    const lists = askLists.txByAccount;
+    const owner = Object.keys(lists).find((key) => lists[key]?.includes(tx));
     const account = accounts.find((a) => a.accountNumber === owner);
     setTab('overview');
     // On the next tick, once the Übersicht and its drawer host are there.

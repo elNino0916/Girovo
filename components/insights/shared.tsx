@@ -170,8 +170,10 @@ export function InsightTile({
  */
 export function useShowInList() {
   const {
-    txByAccount, accounts, activeAccount, busy, isLoadedForAppliedRange, selectAccount, showTransactions,
+    askLists, accounts, activeAccount, busy, isLoadedForAppliedRange, selectAccount, showTransactions,
   } = useFints();
+  // The lists answers read: a kept booking from before the list on screen is only there.
+  const txByAccount = askLists.txByAccount;
   return useCallback((tx: SerializedTransaction | null, filter: Partial<TxFilter>) => {
     if (tx && activeAccount && !busy) {
       const owner = Object.keys(txByAccount).find((a) => txByAccount[a].includes(tx));
