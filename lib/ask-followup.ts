@@ -152,6 +152,9 @@ export function followUp(prev: AskQuery | null, question: string, read: AskQuery
     against = periodsFromQuestion(question, today)[0];
     next.period = prev.period;
   }
+  // A comparison with nothing left to set against ("Und im Oktober 2026?" after "November mehr als Oktober")
+  // asks for the period's sum: a compare without its other side is answered as one anyway.
+  if (next.kind === 'compare' && !against) next.kind = 'sum';
   // An average keeps per month or per year unless the question says which ("Und pro Jahr?", "Pro Monat").
   const said = perFromQuestion(question);
   const per = kind !== 'average' ? undefined : said ?? read.per ?? (prev.kind === 'average' ? prev.per : undefined);

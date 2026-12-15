@@ -160,3 +160,12 @@ test('a follow-up keeps an average per year, "Pro Monat" turns it back, another 
   assert.equal(followUp(year, 'Und im Schnitt?', read('Und im Schnitt?'), today).per, 'year');
   assert.equal(followUp(year, 'Und wie oft?', read('Und wie oft?'), today).per, undefined);
 });
+
+test('a period asked after a comparison is that period\'s sum, not a comparison with nothing to set against', () => {
+  const first = read('Wie viel habe ich im Oktober mehr ausgegeben als im September?');
+  assert.equal(first.kind, 'compare');
+  const next = followUp(first, 'Und im September 2026?', read('Und im September 2026?'), today);
+  assert.equal(next.kind, 'sum');
+  assert.equal(next.against, undefined);
+  assert.deepEqual(next.period, { kind: 'month', month: '2026-09' });
+});
