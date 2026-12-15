@@ -308,11 +308,17 @@ export async function readBackup(text: string, password: string): Promise<Backup
  */
 export async function restoreBackup(sessions: readonly Session[], contents: BackupContents): Promise<RestoreReport[]> {
   const out: RestoreReport[] = [];
+  const sessionOf = (login: BackupLogin) => sessions.find((x) => {
+    const who = loginOf(x);
+    return who.blz === login.blz && who.userId === login.userId;
+  });
+  // Girovo 7, the profile open: every session's vault is the profile's, and a
+  // backup made then keeps it with one login only. When that login is not
+  // logged in now, the vault goes in through another session, once.
+  let profileVault = isProfileOpen() && sessions.length > 0
+    && !contents.logins.some((l) => l.vault && sessionOf(l));
   for (const login of contents.logins) {
-    const s = sessions.find((x) => {
-      const who = loginOf(x);
-      return who.blz === login.blz && who.userId === login.userId;
-    });
+    const s = sessionOf(login);
     const report: RestoreReport = {
       bank: login.bank || (s ? loginOf(s).bank : ''),
       skipped: !s,
@@ -324,6 +330,11 @@ export async function restoreBackup(sessions: readonly Session[], contents: Back
       historyOff: false,
     };
     if (!s) {
+      if (profileVault && login.vault) {
+        await restoreVault(sessions[0], login.vault);
+        report.vault = true;
+        profileVault = false;
+      }
       out.push(report);
       continue;
     }
