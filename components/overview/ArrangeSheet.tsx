@@ -359,7 +359,8 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
   const addRef = useRef<HTMLElement>(null);
   const removeGroup = (gid: string) => {
     const name = ownName(gid);
-    const had = !!own.shown.find((x) => x.id === gid)?.accounts.length;
+    // The stored members, a remembered bank's not on screen included: they go to Weitere Konten too.
+    const had = !!own.groups.find((x) => x.id === gid)?.accounts.length;
     own.remove(gid);
     setSaid(had ? ownWords.removedMoved(name, words.groups.other) : ownWords.removed(name));
     // The menu leaves with its ⋯: focus stays in the sheet, on the way to a new group.
@@ -470,7 +471,8 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
                       </div>
                     )}
                     <ul data-own-drop={ownMode ? g.key : undefined} className={cx(ownMode && gi === groups.length - 1 && 'pb-1')}>
-                      {ownMode && !g.accounts.length && (
+                      {/* Empty only when it holds nothing: a bank not logged in has its accounts in it, off screen. */}
+                      {ownMode && !g.accounts.length && !own.groups.find((x) => x.id === g.key)?.accounts.length && (
                         <li className="px-4 py-3 text-[14px] leading-5 text-ink-2 sm:px-6">{ownWords.empty}</li>
                       )}
                       {g.accounts.map((a, i) => {
@@ -537,7 +539,8 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
                               <ArrangeFigure account={a} />
                             </span>
                             </span>
-                            {ownMode ? (
+                            {/* The desktop's ⋯ holds only the moves: none when there is nowhere to move to. */}
+                            {ownMode && (!flat || targets.some((x) => x.id !== g.key)) ? (
                               <Menu
                                 placement="bottom-end"
                                 minWidth={200}
@@ -558,7 +561,7 @@ export function ArrangeSheet({ onClose, flat = false }: { onClose: () => void; f
                                     {off ? ownWords.show : ownWords.hide}
                                   </MenuItem>
                                 )}
-                                {(flat || targets.some((x) => x.id !== g.key)) && (
+                                {targets.some((x) => x.id !== g.key) && (
                                   <MenuGroup label={ownWords.moveTo}>
                                     {/* keepOpen: the row and its ⋯ are drawn anew in the other group, and its grip takes the focus (place). */}
                                     {targets.filter((x) => x.id !== g.key).map((x) => (
