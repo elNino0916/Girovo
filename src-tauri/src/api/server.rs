@@ -679,6 +679,9 @@ where
   // a second: a writer stuck on a full pipe would keep the connection open.
   drop(calls);
   drop(out);
+  // The outboxes' copy holds the queue open too: without it gone the writer
+  // never saw the end and the connection stayed a full second.
+  shared.outboxes.lock().unwrap().remove(&id);
   if !dropped {
     let _ = tokio::time::timeout(Duration::from_secs(1), &mut writer).await;
   }
