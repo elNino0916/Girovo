@@ -333,8 +333,10 @@ export async function restoreBackup(sessions: readonly Session[], contents: Back
       if (profileVault && login.vault) {
         await restoreVault(sessions[0], login.vault);
         report.vault = true;
-        // Restored, if without its Umsätze: the dialog says so, not "log in and try again".
-        report.skipped = false;
+        // Nothing else of this bank's in the backup: restored, not "log in and try again".
+        // With its Umsätze or documents in it, that line stays: they need the bank logged in.
+        const more = (login.history && Object.keys(login.history.accounts).length > 0) || login.docs.length > 0;
+        if (!more) report.skipped = false;
         profileVault = false;
       }
       out.push(report);

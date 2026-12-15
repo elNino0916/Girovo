@@ -3732,14 +3732,15 @@ function useFintsState() {
           left = left.filter((b) => !sameLogin(b, first));
         }
       }
+      // The form for a bank without a PIN, its bank looked up while the unlock screen still stands.
+      const typed = left.find((b) => !b.pin) ?? banks[0];
+      if (!typed) return;
+      const chosen = await chosenFor(typed);
+      store.set(`fints.userId.${chosen.blz}`, typed.userId);
+      setBank(chosen);
     } finally {
       setProfileSigningIn(null);
     }
-    const typed = left.find((b) => !b.pin) ?? banks[0];
-    if (!typed) return;
-    const chosen = await chosenFor(typed);
-    store.set(`fints.userId.${chosen.blz}`, typed.userId);
-    setBank(chosen);
   }, [chosenFor, connect, toast]);
 
   /**
