@@ -47,11 +47,13 @@ export function findWords(tr: Messages, locale: Locale, name: (m: Messages) => s
 }
 
 export function useSettingFinds(): SettingFind[] {
-  const { meta, vaultStatus, backgroundChecks } = useFints();
+  const { meta, vaultStatus, backgroundChecks, profile } = useFints();
   const usage = useUsageConsent();
   const { state: update } = useUpdates();
   const logos = !!meta?.merchantLogos;
-  const publisher = typeof window !== 'undefined' && !!window.electronPublisherCert;
+  // The bridge is there on every desktop; the row only on Windows (the shell's answer is available: false elsewhere).
+  const publisher = typeof window !== 'undefined' && !!window.electronPublisherCert
+    && (window as { __girovoShell?: { platform?: string } }).__girovoShell?.platform === 'windows';
   // Girovo AI's answer style, where its page is shown.
   const askPage = useAskPage();
   const fromFile = update?.kind === 'nsis' && typeof window !== 'undefined' && !!window.electronUpdater?.chooseFile;
@@ -75,7 +77,8 @@ export function useSettingFinds(): SettingFind[] {
       askPage && s('askName', 'askName', (m) => m.settings.ask.style.useName, (p) => <UserIcon {...p} />),
       // Windows desktop only, as on the page (components/settings/PublisherCert.tsx).
       publisher && s('publisher', 'publisher', (m) => m.settings.publisherCert.row, (p) => <ShieldIcon check {...p} />),
-      (ready || vaultStatus === 'error') && s('data', 'data', (m) => m.session.vault, (p) => <LockIcon {...p} />),
+      // With the Girovo 7 profile open the row is not shown ("Profil löschen" in Sicherheit instead).
+      ((ready && !profile.open) || vaultStatus === 'error') && s('data', 'data', (m) => m.session.vault, (p) => <LockIcon {...p} />),
       ready && s('keep', 'keep', (m) => m.history.keep, (p) => <CalendarIcon {...p} />),
       ready && s('backup', 'backup', (m) => m.backup.row.title, (p) => <ArchiveIcon {...p} />),
       ready && s('keepBalances', 'keepBalances', (m) => m.settings.balances.keep, (p) => <WalletIcon {...p} />),
@@ -87,5 +90,5 @@ export function useSettingFinds(): SettingFind[] {
       fromFile && s('fromFile', 'fromFile', (m) => m.settings.fromFile.title, (p) => <FileIcon {...p} />),
     ];
     return list.filter((x): x is SettingFind => !!x);
-  }, [logos, usage, vaultStatus, backgroundChecks, update, fromFile, publisher, askPage]);
+  }, [logos, usage, vaultStatus, backgroundChecks, update, fromFile, publisher, askPage, profile.open]);
 }
