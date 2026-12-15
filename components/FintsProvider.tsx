@@ -6035,7 +6035,9 @@ function useFintsState() {
       return result;
     };
     // customCategories: a renamed or deleted category relabels every booking.
-  }, [ownIbans, categoryRules, ruleByName, txCategories, splits, customCategories, merchants, modelGuesses]);
+    // aiNames: merchantFor reads Girovo AI's names (setAiNames above), so they decide the shop too.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownIbans, categoryRules, ruleByName, txCategories, splits, customCategories, merchants, modelGuesses, aiNames]);
 
   /**
    * What the app would file a booking under on its own, and by which rung
@@ -6059,7 +6061,9 @@ function useFintsState() {
       memo.set(tx, result);
       return result;
     };
-  }, [ownIbans, merchants, modelGuesses]);
+    // aiNames: as categoryOf above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownIbans, merchants, modelGuesses, aiNames]);
 
   // The user's notes on bookings (lib/notes.ts): one lookup for every place
   // that shows or searches them. A new function whenever a note changes, so
@@ -6883,9 +6887,11 @@ export function useFints(): FintsApi {
  * receipt — asks the same question the same way.
  */
 export function useMerchant(tx: SerializedTransaction): Merchant | null {
-  const { merchants } = useFints();
+  // brandNames is a new value whenever Girovo AI's names change, which merchantFor reads too.
+  const { merchants, brandNames } = useFints();
   // One lookup for every face of a booking (components/transactions/model.ts merchantFor).
-  return useMemo(() => merchantFor(merchants, tx), [merchants, tx]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => merchantFor(merchants, tx), [merchants, tx, brandNames]);
 }
 
 /** Convenience: the logo filename for a brand, or undefined for a monogram. */
