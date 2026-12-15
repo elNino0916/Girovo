@@ -250,6 +250,9 @@ export function amountOf(q: string, moneyOnly = false): number | null {
     if (moneyOnly && !money) continue;
     if (!money && NOT_MONEY_AFTER.test(after)) continue;
     const whole = Number(m[2].replace(/\./g, ''));
+    // A day after "am", "ab", "bis" ("am 15.12.", its last dot folded away) is no amount.
+    if (!money && m[4] && whole >= 1 && whole <= 31 && Number(m[4]) >= 1 && Number(m[4]) <= 12
+      && / (?:am|ab|bis|zum|vom|seit|on|by|from|until|till|since|before) $/.test(q.slice(0, m.index ?? 0))) continue;
     // A year standing alone ("bis 2027") is no amount.
     if (!money && !m[5] && /^(?:19|20)\d\d$/.test(m[2])) continue;
     // "1,5 tausend": the fraction is of the thousand too.
@@ -290,7 +293,7 @@ const MONTH_WORD = new RegExp(` (?:${MONTH_ALT}) `);
 export function goalMonthOf(q: string, today: string): { by: string | null; rest: string } {
   // i18n-data-start: the words of a month to come
   const rules: Array<[RegExp, (m: RegExpExecArray) => string | null]> = [
-    [new RegExp(` (?:bis|by|until|till|before) (?:(?:spätestens|ende|anfang|zum|the end of|end of|the) )*(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4}|\\d{2})?(?= )`), (m) => {
+    [new RegExp(` (?:bis|by|until|till|before) (?:(?:spätestens|ende|anfang|zum|the end of|end of|the) )*(\\d{1,2})\\.(\\d{1,2})(?:\\.(\\d{4}|\\d{2}))?(?= )`), (m) => {
       const month = Number(m[2]);
       if (month < 1 || month > 12) return null;
       return monthAhead(month, m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : null, today);

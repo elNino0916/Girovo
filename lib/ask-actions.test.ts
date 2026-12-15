@@ -322,3 +322,14 @@ test('a day ahead: today and later stay, a day passed is none', () => {
   assert.equal(dayAhead('2026-11-11', TODAY), null);
   assert.equal(dayAhead(null, TODAY), null);
 });
+
+test('a day without its year is no amount, and "bis 30.06." is a goal\'s month', () => {
+  const today = '2026-12-15';
+  assert.deepEqual(actionOf('Überweise Lea Geld am 15.12.', [], today), { kind: 'prepareTransfer', name: 'Lea', cents: null, purpose: null });
+  assert.equal(actionOf('Leg ab 15.01. ein Budget für Essen an', [], today), null);
+  const goal = actionOf('Leg ein Sparziel Urlaub an, 500 € bis 30.06.', [], today);
+  assert.equal(goal?.kind === 'createGoal' && goal.by, '2027-06');
+  assert.equal(goal?.kind === 'createGoal' && goal.cents, 50000);
+  // An amount in the English shape still is one.
+  assert.equal(amountOf(' überweise lea 12.50 '), 1250);
+});
