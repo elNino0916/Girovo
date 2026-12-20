@@ -16,7 +16,7 @@
 // nebeneinander", 2026-10-24). A dialog of its own on the desktop.
 
 import { useId, useMemo, useRef, useState } from 'react';
-import { canRequest, resplit, type SplitPerson } from '@/lib/bill-split';
+import { canRequest, resplit, sameName, type SplitPerson } from '@/lib/bill-split';
 import type { SharePrefill } from '@/lib/app-types';
 import type { SplitRequest } from '@/lib/split-requests';
 import { fmtAmountInput, parseAmount } from '@/lib/format';
@@ -248,6 +248,11 @@ export function BillSplit({
             <>
               <AlertTriangleIcon size={22} className="shrink-0 text-red" />
               <span>{words.over(<Money key="d" value={-split.own / 100} tone="plain" className="font-medium text-ink" />)}</span>
+            </>
+          ) : sameName(split) ? (
+            <>
+              <AlertTriangleIcon size={22} className="shrink-0 text-red" />
+              <span>{words.sameName}</span>
             </>
           ) : (
             <>

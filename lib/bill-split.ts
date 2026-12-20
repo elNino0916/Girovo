@@ -7,6 +7,8 @@
 // as typed; the user's own share is what is left, and a split whose shares
 // ask for more than the booking is refused.
 
+import { personKey } from './split-requests.ts';
+
 export type SplitPerson = {
   /** Stable within the sheet, for React keys and edits. */
   id: string;
@@ -50,7 +52,17 @@ export function resplit(total: number, others: readonly SplitPerson[]): Split {
   return { own: left - each * open.length, others: people, over: false };
 }
 
-/** Whether the split can be asked for: nobody over, and everyone asked has a name and a share. */
+/**
+ * Two people asked under one name ("Anna" and "anna"): a request is kept by
+ * its booking and its person's name (lib/split-requests.ts splitRequestId),
+ * so one of them would be lost. Asked for apart only with names apart.
+ */
+export function sameName(split: Split): boolean {
+  const keys = split.others.map((p) => personKey(p.name)).filter(Boolean);
+  return new Set(keys).size < keys.length;
+}
+
+/** Whether the split can be asked for: nobody over, everyone asked has a name and a share, no name twice. */
 export function canRequest(split: Split): boolean {
-  return !split.over && split.others.length > 0 && split.others.every((p) => p.cents > 0 && p.name.trim().length > 0);
+  return !split.over && split.others.length > 0 && split.others.every((p) => p.cents > 0 && p.name.trim().length > 0) && !sameName(split);
 }

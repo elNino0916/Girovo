@@ -262,6 +262,8 @@ export const de = {
     purposeFor: (name: string, day: string) => `Anteil ${name}, ${day}`,
     sumOk: (sum: ReactNode): ReactNode[] => ['Summe passt: ', sum],
     over: (diff: ReactNode): ReactNode[] => ['Die Anteile sind ', diff, ' mehr als die Buchung'],
+    /** Two people under one name: each request is kept by its name, so one would be lost. */
+    sameName: 'Zwei Personen heißen gleich. Ergänze einen Nachnamen.',
     order: (names: string[]) => (names.length === 1
       ? `${names[0]} bekommt einen GiroCode`
       : `Je ein GiroCode: erst ${names.slice(0, -1).join(', ')}, dann ${names[names.length - 1]}`),
@@ -787,6 +789,7 @@ export const en: typeof de = {
     purposeFor: (name, day) => `Share ${name}, ${day}`,
     sumOk: (sum) => ['Total adds up: ', sum],
     over: (diff) => ['The shares are ', diff, ' more than the transaction'],
+    sameName: 'Two people have the same name. Add a surname.',
     order: (names) => (names.length === 1
       ? `${names[0]} gets a GiroCode`
       : `One GiroCode each: first ${names.slice(0, -1).join(', ')}, then ${names[names.length - 1]}`),

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canRequest, equalSplit, resplit } from './bill-split.ts';
+import { canRequest, equalSplit, resplit, sameName } from './bill-split.ts';
 
 const people = (...names: string[]) => names.map((name, i) => ({ id: String(i), name }));
 
@@ -35,4 +35,10 @@ test('a request needs a name and a share for everyone asked', () => {
   assert.equal(canRequest(equalSplit(3000, people('Lea', 'Jonas'))), true);
   assert.equal(canRequest(equalSplit(3000, [])), false);
   assert.equal(canRequest(equalSplit(1, people('Lea'))), false);
+});
+
+test('two people under one name are not asked for: one request would be lost', () => {
+  assert.equal(canRequest(equalSplit(3000, people('Anna', 'anna'))), false);
+  assert.equal(sameName(equalSplit(3000, people('Anna', 'Anna Weber'))), false);
+  assert.equal(canRequest(equalSplit(3000, people('Anna', 'Anna Weber'))), true);
 });
