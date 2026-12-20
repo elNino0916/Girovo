@@ -17,7 +17,9 @@ import { useT } from '@/lib/i18n/react';
 import { IN_PAGE_SERVER } from '@/lib/platform';
 import { BankChip } from '../BankLogo';
 import { useFints, useLogoFile, useMerchant } from '../FintsProvider';
+import { useResolvedTheme } from '../ThemeToggle';
 import { cx } from '../ui';
+import { adaptLogo, type LogoTheme } from '@/lib/adaptive-logo';
 
 /** sm 32 px (compact lists) · md 40 px (lists) · lg 56 px (the detail drawer). Pixel values are accepted too. */
 export type AvatarSize = 'sm' | 'md' | 'lg' | 32 | 40 | 56;
@@ -80,6 +82,54 @@ function useLogoSrc(id: string, onFail: () => void): string | undefined {
   }, [id]);
   if (!IN_PAGE_SERVER) return logoSrc(id);
   return inPageSrc?.id === id ? inPageSrc.url : undefined;
+}
+
+/** Each logo once per theme: the picture to show, and whether it is the mark alone (lib/adaptive-logo.ts). */
+const adapted = new Map<string, Promise<{ url: string; own: boolean }>>();
+
+function adaptOnce(src: string, theme: LogoTheme): Promise<{ url: string; own: boolean }> {
+  const key = `${theme}|${src}`;
+  let job = adapted.get(key);
+  if (!job) {
+    job = (async () => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return { url: src, own: false };
+      ctx.drawImage(img, 0, 0);
+      const result = adaptLogo(ctx.getImageData(0, 0, w, h).data, w, h, theme);
+      if (result.kind === 'keep') return { url: src, own: false };
+      ctx.putImageData(new ImageData(result.data, w, h), 0, 0);
+      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
+      return blob ? { url: URL.createObjectURL(blob), own: true } : { url: src, own: false };
+    })().catch(() => ({ url: src, own: false }));
+    adapted.set(key, job);
+  }
+  return job;
+}
+
+/** The logo for the theme on screen: undefined while it is being looked at. */
+function useAdaptedLogo(src: string | undefined): { url: string; own: boolean } | undefined {
+  const theme = useResolvedTheme() === 'dark' ? 'dark' : 'light';
+  const [done, setDone] = useState<{ key: string; url: string; own: boolean } | null>(null);
+  const key = src ? `${theme}|${src}` : '';
+  useEffect(() => {
+    if (!src) return;
+    let live = true;
+    void adaptOnce(src, theme).then((r) => {
+      if (live) setDone({ key: `${theme}|${src}`, ...r });
+    });
+    return () => {
+      live = false;
+    };
+  }, [src, theme]);
+  return done && done.key === key ? done : undefined;
 }
 
 /**
@@ -231,7 +281,8 @@ function AvatarFace({
   const [broken, setBroken] = useState<string | null>(null);
   const logo = merchant?.logo ?? '';
   const probe = useEarlyFailure(() => setBroken(logo), logo);
-  const logoUrl = useLogoSrc(logo, () => setBroken(logo));
+  const logoSrc = useLogoSrc(logo, () => setBroken(logo));
+  const shown = useAdaptedLogo(logoSrc);
   const size = SIZE[requested];
 
   if (merchant && broken !== merchant.logo) {
@@ -245,15 +296,21 @@ function AvatarFace({
       >
         {/* A rounded tile rather than the circle used for initials: some
             marks are horizontal wordmarks, which a circle would crop to
-            nothing. The tile stays white in both themes — company marks are
-            drawn for white backgrounds, and a navy wordmark would vanish on
-            the dark surface. */}
-        <span className={cx('flex items-center justify-center overflow-hidden border border-line bg-white', TILE[size])}>
-          {logoUrl && (
+            nothing. White, as company marks are drawn for it; a mark cut from
+            a plain white or black ground (lib/adaptive-logo.ts) sits on the
+            theme's own tile instead, so no white square glares by night. */}
+        <span
+          className={cx(
+            'flex items-center justify-center overflow-hidden border border-line bg-white',
+            shown?.own && 'dark:border-transparent dark:bg-inset',
+            TILE[size],
+          )}
+        >
+          {shown && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               ref={probe}
-              src={logoUrl}
+              src={shown.url}
               alt=""
               onError={() => setBroken(merchant.logo)}
               // Bounded on both axes so a tall mark letterboxes instead of being
