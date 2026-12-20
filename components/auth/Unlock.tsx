@@ -19,7 +19,6 @@ import { useT } from '@/lib/i18n/react';
 import { IS_ANDROID } from '@/lib/platform';
 import type { UnlockWay } from '@/lib/profile-client';
 import { securityKeyAvailable } from '@/lib/security-key-client';
-import { startDemo } from '../demo/demo-mode';
 import { useFints } from '../FintsProvider';
 import { AvatarGlyph, FingerprintIcon, ShieldIcon } from '../icons';
 import { useIntroPlaying } from '../shell/Intro';
@@ -201,8 +200,6 @@ export function Unlock() {
         )}
       </div>
 
-      {/* The demo (components/demo) as the bank picker offers it: with a profile, that picker never shows. */}
-      <Button variant="tertiary" size="sm" onClick={startDemo} disabled={busy}>{t.auth.demo.start}</Button>
 
       <Dialog
         open={forgotOpen}

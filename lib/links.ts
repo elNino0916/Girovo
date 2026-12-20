@@ -7,6 +7,8 @@ import type { Locale } from './i18n/locale';
 export const WEBSITE_URL = 'https://girovo.de';
 /** Questions, bugs and wishes go to GitHub's issue forms (.github/ISSUE_TEMPLATE); only a security hole goes by mail (SECURITY.md). */
 export const SUPPORT_URL = 'https://github.com/elNino0916/Girovo/issues/new/choose';
+/** A donation: Über Girovo and the login (owner, 2026-12-20). */
+export const SPONSOR_URL = 'https://github.com/sponsors/elNino0916';
 
 /** The privacy policy (girovo-website pages/privacy.vue). */
 export const privacyUrl = (locale: Locale): string =>

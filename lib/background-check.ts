@@ -440,7 +440,7 @@ export async function setWatch(
  * the bookings the app just showed count as seen — no notice for them later.
  */
 export async function touch(
-  store: BackgroundStore, secret: Buffer, login: SealedLogin, account?: string, keys?: readonly string[],
+  store: BackgroundStore, secret: Buffer, login: SealedLogin, account?: string, keys?: readonly string[], now = Date.now(),
 ): Promise<boolean> {
   let kept = false;
   await change(store, secret, (box) => {
@@ -454,7 +454,7 @@ export async function touch(
     if (account && keys?.length && account.length <= 64) {
       const lk = loginKey(login);
       // An account never checked yet starts from what the app has shown.
-      seen[lk] = { ...seen[lk], [account]: mergeSeen(seen[lk]?.[account] ?? [], [...keys]) };
+      seen[lk] = { ...seen[lk], [account]: mergeSeen(seen[lk]?.[account] ?? [], [...keys], now) };
     }
     return { ...box, logins, seen };
   });

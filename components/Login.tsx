@@ -100,6 +100,8 @@ export function Login() {
           bankCount={meta?.bankCount}
           staleBank={staleBank}
           onPick={setBank}
+          // Ohne Bank ausprobieren is for a first look: not once a profile exists (owner, 2026-12-20).
+          demo={!profile.exists}
         />
       )}
     </AuthCard>

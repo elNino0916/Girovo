@@ -20,7 +20,8 @@ import { IS_ANDROID } from '@/lib/platform';
 import { useFints } from '../FintsProvider';
 import { ThemeToggle } from '../ThemeToggle';
 import { LanguageSwitch } from '../LanguageToggle';
-import { CheckIcon, EyeOffIcon, LandmarkIcon, LockIcon, ShieldIcon } from '../icons';
+import { CheckIcon, EyeOffIcon, HeartIcon, LandmarkIcon, LockIcon, ShieldIcon } from '../icons';
+import { SPONSOR_URL } from '@/lib/links';
 import { PrivacyPolicyLink } from '../PrivacyPolicyLink';
 import { cx } from '../ui';
 import { BrandName, BrandPlate } from '../shell/BrandMark';
@@ -69,6 +70,7 @@ export function AuthCard({
           <BrandName className="mt-5 flex text-[28px] leading-9 font-medium" />
           <p className="mt-3 max-w-[24ch] text-lg leading-[26px]">{t.auth.brandLine}</p>
         </div>
+        <SponsorLink className="mb-3 self-start text-stage-ink-2 hover:text-stage-ink" />
         {/* For support questions, development builds included ("3.1.3-dev.123"). */}
         {APP_VERSION && (
           <p title={`Version ${APP_VERSION}`} className="tnum truncate pb-6 text-[12px] leading-4 text-stage-ink-2">
@@ -141,9 +143,30 @@ function PhoneAuth({ step, compact = false, children }: { step?: AuthStep; compa
           <span aria-hidden className="mx-auto mb-4 block h-1 w-8 rounded-full bg-[color-mix(in_srgb,var(--ink-2)_40%,transparent)]" />
           {step && <StepIndicator current={step} />}
           <div className={step ? 'mt-5' : undefined}>{children}</div>
+          <div className="mt-10 flex justify-center">
+            <SponsorLink className="text-ink-3 hover:text-ink" />
+          </div>
         </main>
       </div>
     </div>
+  );
+}
+
+/** A quiet donation link (owner, 2026-12-20): GitHub Sponsors, in the browser. */
+function SponsorLink({ className }: { className?: string }) {
+  const t = useT();
+  return (
+    <a
+      href={SPONSOR_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      style={NO_DRAG}
+      className={cx('inline-flex min-h-10 items-center gap-2 rounded-full text-[13px] leading-4 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2', className)}
+    >
+      <HeartIcon size={16} />
+      {t.settings.support}
+      <span className="sr-only"> {t.shell.opensExternally}</span>
+    </a>
   );
 }
 

@@ -264,6 +264,13 @@ const KNOWN_DOMAINS: Record<string, { domain: string; label: string }> = {
   // on a tax software's. tegut's mark instead, where teo began — the owner's
   // call. Not plain "teo": that is a given name, and the banking app's too.
   'teo markt': { domain: 'tegut.com', label: 'teo' },
+  // Pinned: "Corsair" answers with the French airline (flycorsair.com, its
+  // "Voyagez en bonne compagnie" mark). The PC hardware maker is the one the
+  // categories mean (lib/categorize.ts); its shop and card descriptors.
+  'corsair': { domain: 'corsair.com', label: 'CORSAIR' },
+  'corsair gaming': { domain: 'corsair.com', label: 'CORSAIR' },
+  'corsair memory': { domain: 'corsair.com', label: 'CORSAIR' },
+  'corsair components': { domain: 'corsair.com', label: 'CORSAIR' },
 };
 
 // The providers whose own mark can be shown as a badge on the shop's logo.

@@ -562,9 +562,9 @@ export function TrashIcon(p: IconProps) {
   );
 }
 
-/** Supporting Girovo (Über Girovo → GitHub Sponsors). */
+/** Supporting Girovo (Über Girovo → GitHub Sponsors). Drawn: the font subset has no "favorite" glyph, so the symbol showed as its name. */
 export function HeartIcon(p: IconProps) {
-  return <Icon ms="favorite" {...p}><path d="M12 20s-7.5-4.6-7.5-10.1A4.15 4.15 0 0 1 12 7.3a4.15 4.15 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" /></Icon>;
+  return <Icon {...p}><path d="M20.4 5.6a4.9 4.9 0 0 0-6.9 0L12 7.1l-1.5-1.5a4.9 4.9 0 0 0-6.9 6.9l1.5 1.5L12 20.9l6.9-6.9 1.5-1.5a4.9 4.9 0 0 0 0-6.9z" /></Icon>;
 }
 
 export function StarIcon(p: IconProps) {

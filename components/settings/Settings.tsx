@@ -42,7 +42,7 @@
 import { createElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LOCALE_NAMES } from '@/lib/i18n/locale';
 import { rich, useLocale, useT } from '@/lib/i18n/react';
-import { SUPPORT_URL, WEBSITE_URL, imprintUrl, privacyUrl, termsUrl } from '@/lib/links';
+import { SPONSOR_URL, SUPPORT_URL, WEBSITE_URL, imprintUrl, privacyUrl, termsUrl } from '@/lib/links';
 import { IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
 import { PAGE_CLUSTERS, PAGE_ORDER, hasUpdateRows, type SettingsPage } from '@/lib/settings-pages';
 import { setBlack, setThemePref } from '@/lib/theme';
@@ -87,7 +87,6 @@ import {
 
 // i18n-data-start — addresses, not words
 const SOURCE_URL = 'https://github.com/elNino0916/Girovo';
-const SPONSOR_URL = 'https://github.com/sponsors/elNino0916';
 const AUTHOR_URL = 'https://elnino0916.de';
 const PUBLISHER_URL = 'https://mt-media.eu';
 // i18n-data-end

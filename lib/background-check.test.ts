@@ -182,7 +182,7 @@ test('bookings the app showed count as seen: no notice for them later', async ()
   await enroll(store, secret, [spk], true);
   await runCheck(store, secret, fakeBank({ '50050201:DE01': [] }).side, NOW);
   const shown = tx('2026-11-03', -9.99, 'NETFLIX');
-  await touch(store, secret, spk, 'DE01', [txKey(shown)]);
+  await touch(store, secret, spk, 'DE01', [txKey(shown)], NOW);
   const r = await runCheck(store, secret, fakeBank({ '50050201:DE01': [shown] }).side, NOW + 1);
   assert.deepEqual(r.notices, []);
 });
@@ -515,7 +515,7 @@ test('what the app showed is seen by a check, though the app holds JSON and the 
   const bare = { ...tx('2026-11-02', -20, 'APOTHEKE'), entryDate: new Date('2026-11-02T11:00:00.000Z'), valueDate: new Date('2026-11-02T11:00:00.000Z') } as SerializedTransaction;
   const shown = JSON.parse(JSON.stringify([stated, bare])) as SerializedTransaction[];
   assert.equal(typeof shown[0].entryDate, 'string');
-  await touch(store, secret, spk, 'DE01', shown.map(txKey));
+  await touch(store, secret, spk, 'DE01', shown.map(txKey), NOW);
   const r = await runCheck(store, secret, fakeBank({ '50050201:DE01': [stated, bare] }).side, NOW + 1);
   assert.deepEqual(r.notices, []);
 });
