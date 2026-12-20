@@ -53,6 +53,7 @@ import { TanWaitOverlay } from '@/components/TanWaitOverlay';
 import { Toasts } from '@/components/Toasts';
 import { UpdateLayer } from '@/components/updates/UpdateNotices';
 import { Intro, type IntroKind } from '@/components/shell/Intro';
+import { NewInSeven } from '@/components/NewInSeven';
 import { txKey } from '@/lib/categories';
 import { addDaysKey, isoDate, presetRange } from '@/lib/format';
 import { applyTheme } from '@/lib/theme';
@@ -105,6 +106,8 @@ type ViewDef = {
   print?: PrintPreviewKind;
   /** The intro over the app (components/shell/Intro.tsx); ?t=<ms> holds it still there. */
   intro?: IntroKind;
+  /** "Neu in Girovo 7" open over the page (components/NewInSeven.tsx). */
+  newInSeven?: boolean;
   script?: Script;
 };
 
@@ -825,11 +828,12 @@ const VIEWS: Record<string, ViewDef> = {
       await c.poll(() => document.querySelector('[role="dialog"] input[inputmode="decimal"]'), 6000);
     },
   },
-  'new-in-six': {
-    label: 'Neu in Girovo 6',
+  'new-in-seven': {
+    label: 'Neu in Girovo 7',
     group: 'Dialoge',
     // Windows Hello is the desktop's: unset on Android, as the real app leaves it.
     options: { ...(IS_ANDROID ? {} : { windowsHello: false }), backgroundChecks: false, linkedUnlock: false, secondBank: 'linked' },
+    newInSeven: true,
   },
   'linked-unlock-ask': {
     label: 'Weitere Banken mit anmelden?',
@@ -1845,6 +1849,7 @@ export default function DesignPreview({ searchParams }: { searchParams: Promise<
             <TanWaitOverlay />
             <UpdateLayer />
             <Toasts />
+            {def.newInSeven && <NewInSeven preview={{ at: Number(one(params.page)) || 0 }} />}
             {def.intro && <Intro preview={{ kind: def.intro, at: Number.isFinite(introAt) && one(params.t) ? introAt : undefined }} />}
           </div>
         )}

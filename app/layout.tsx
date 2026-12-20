@@ -15,6 +15,8 @@ import './globals.css';
 import './material.css';
 // What only a phone adds to it, scoped to <html data-platform="android">.
 import './android.css';
+// "Neu in Girovo 7" (components/NewInSeven.tsx).
+import './seven.css';
 
 // Self-hosted through next/font: the files are fetched once at build time and
 // served from this app's own origin, so no font request ever leaves the

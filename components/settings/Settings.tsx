@@ -50,6 +50,7 @@ import { FingerprintSwitch, IntegrityRow, NanoRow, PlayUpdateRow, usePlayUpdate 
 import { PlusRow } from '../android/Plus';
 import { IDLE_MINUTE_CHOICES, useFints, type IdleMinutes } from '../FintsProvider';
 import { LanguageSegmented } from '../LanguageToggle';
+import { openNewInSeven } from '../NewInSeven';
 import { useBlackBackground, useThemePref } from '../ThemeToggle';
 import { channelInfo, channelName } from '../updates/channels';
 import { setLastBookingShown, useLastBookingShown } from '../overview/row-prefs';
@@ -58,7 +59,7 @@ import { usageComesWithChannel } from '../telemetry/NightlyUsage';
 import { setUsageConsent, useUsageConsent } from '../telemetry/usage';
 import {
   BellIcon, BuildingIcon, ChartIcon, CheckCircleIcon, ClockIcon, CodeIcon, DownloadIcon, FileIcon, AiMarkIcon, ApiMarkIcon, GlobeIcon, HeartIcon, HelpIcon, ImageIcon, InfoIcon, KeyboardIcon,
-  LockIcon, MonitorIcon, MoonIcon, PhoneIcon, ReceiptIcon, RefreshIcon, ShieldIcon, SunIcon, WalletIcon,
+  LockIcon, MonitorIcon, MoonIcon, PhoneIcon, ReceiptIcon, RefreshIcon, ShieldIcon, StarIcon, SunIcon, WalletIcon,
 } from '../icons';
 import { AiWordmark, ApiWordmark, BrandName, BrandPlate } from '../shell/BrandMark';
 import { PAGE_TITLE_ID } from '../shell/ids';
@@ -705,6 +706,11 @@ function AboutPage() {
       <AboutHead />
 
       {/* Girovo's own site, and where to ask or report: GitHub's issue forms, no mail address (owner, 2026-12-13). */}
+      {/* What 7 brought, as pages again (components/NewInSeven.tsx). */}
+      <SettingsGroup>
+        <ActionItem icon={<StarIcon />} title={t.shell.newInSeven.row} summary={t.shell.newInSeven.rowHint} onClick={openNewInSeven} />
+      </SettingsGroup>
+
       <SettingsGroup title={t.settings.contact}>
         <LinkItem icon={<GlobeIcon />} title={t.settings.website} summary="girovo.de" href={WEBSITE_URL} opensExternally={t.shell.opensExternally} />
         <LinkItem icon={<HelpIcon />} title={t.settings.help} summary={t.settings.helpOn} href={SUPPORT_URL} opensExternally={t.shell.opensExternally} />

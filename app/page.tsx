@@ -13,6 +13,7 @@ import { trackUsage } from '@/components/telemetry/usage';
 import { ChannelConsentGuard } from '@/components/telemetry/NightlyUsage';
 import { useDemo } from '@/components/demo/demo-mode';
 import { Intro } from '@/components/shell/Intro';
+import { NewInSeven } from '@/components/NewInSeven';
 import { FloatingScrollbars } from '@/components/shell/FloatingScrollbars';
 import { ResetLeftNotice } from '@/components/settings/ResetApp';
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
@@ -54,6 +55,8 @@ function AppLayers(): ReactNode {
         <ResetLeftNotice />
         {/* Once: the first start, and the first start of Girovo 6. */}
         <Intro />
+        {/* Once after the update to Girovo 7, over the first Übersicht. */}
+        <NewInSeven />
         {/* The desktop's scrollbars, drawn over the content (not on Android). */}
         <FloatingScrollbars />
       </div>

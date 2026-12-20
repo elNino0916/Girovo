@@ -3,6 +3,63 @@
 import type { ReactNode } from 'react';
 
 export const de = {
+  /** "Neu in Girovo 7" (components/NewInSeven.tsx): pages once after the update, and from Einstellungen → Über Girovo. */
+  newInSeven: {
+    title: 'Neu in Girovo 7',
+    skip: 'Überspringen',
+    back: 'Zurück',
+    next: 'Weiter',
+    done: 'Fertig',
+    /** The dots under the pages, for a screen reader. */
+    page: (n: number, of: number) => `Seite ${n} von ${of}`,
+    /** Einstellungen → Über Girovo. */
+    row: 'Neu in Girovo 7',
+    rowHint: 'Was Version 7 bringt',
+    /** Added on the Play build without Plus, where Girovo AI and Aufteilen are Plus's. */
+    withPlus: 'Mit Girovo Plus.',
+    ai: {
+      title: 'Frag Girovo AI',
+      text: 'Frag in deinen Worten, Girovo AI antwortet in ganzen Sätzen. Jede Zahl führt zu ihren Umsätzen.',
+      question: 'Kann ich mir 800 € leisten?',
+      answer: 'Ja. Bis Monatsende bleiben dir danach noch etwa 640 €.',
+    },
+    profile: {
+      title: 'Ein Profil für alle Banken',
+      phone: 'Ein Passwort oder dein Finger öffnet Girovo und meldet dich bei allen Banken an.',
+      hello: 'Ein Passwort oder Windows Hello öffnet Girovo und meldet dich bei allen Banken an.',
+      password: 'Ein Passwort öffnet Girovo und meldet dich bei allen Banken an.',
+    },
+    groups: {
+      title: 'Eigene Kontogruppen',
+      text: 'Sortiere deine Konten in eigene Gruppen, jede mit ihrer Summe. Das geht unter „Konten anordnen“.',
+      daily: 'Alltag',
+      saving: 'Sparen',
+      current: 'Girokonto',
+      card: 'Kreditkarte',
+      overnight: 'Tagesgeld',
+    },
+    letter: {
+      title: 'Kündigungsschreiben',
+      text: 'Bei Verträge & Abos schreibt Girovo die Kündigung für dich. Du musst sie nur noch abschicken.',
+      head: 'Kündigung',
+      line: 'fristgerecht zum nächstmöglichen Termin',
+    },
+    split: {
+      title: 'Aufteilen',
+      text: 'Girovo merkt sich, wer dir noch Geld schuldet, und hakt ab, sobald es da ist.',
+      paid: 'bezahlt',
+      open: 'offen',
+    },
+    api: {
+      title: 'Girovo API',
+      text: 'Apps und KI-Assistenten können mit Girovo arbeiten, wenn du es erlaubst. Du schaltest das in den Einstellungen ein.',
+      asks: 'Ein Assistent möchte deine Umsätze lesen.',
+      deny: 'Ablehnen',
+      allow: 'Zulassen',
+    },
+    /** The last page: GitHub Sponsors; its title and text are Einstellungen's (t.settings.support…). */
+    sponsor: 'Zu GitHub Sponsors',
+  },
   // Said in several places of the frame, the same way each time.
   transfer: 'Überweisen',
   requestMoney: 'Geld anfordern',
@@ -452,6 +509,58 @@ export const de = {
 };
 
 export const en: typeof de = {
+  newInSeven: {
+    title: 'New in Girovo 7',
+    skip: 'Skip',
+    back: 'Back',
+    next: 'Next',
+    done: 'Done',
+    page: (n, of) => `Page ${n} of ${of}`,
+    row: 'New in Girovo 7',
+    rowHint: 'What version 7 brings',
+    withPlus: 'With Girovo Plus.',
+    ai: {
+      title: 'Ask Girovo AI',
+      text: 'Ask in your own words and Girovo AI answers in full sentences. Every figure leads to its transactions.',
+      question: 'Can I afford €800?',
+      answer: 'Yes. You’d still have about €640 left until the end of the month.',
+    },
+    profile: {
+      title: 'One profile for all banks',
+      phone: 'A password or your fingerprint opens Girovo and logs you in to all your banks.',
+      hello: 'A password or Windows Hello opens Girovo and logs you in to all your banks.',
+      password: 'A password opens Girovo and logs you in to all your banks.',
+    },
+    groups: {
+      title: 'Your own account groups',
+      text: 'Sort your accounts into your own groups, each with its total. You’ll find it under “Arrange accounts”.',
+      daily: 'Everyday',
+      saving: 'Savings',
+      current: 'Current account',
+      card: 'Credit card',
+      overnight: 'Instant access',
+    },
+    letter: {
+      title: 'Cancellation letter',
+      text: 'Under Contracts & subscriptions Girovo writes the cancellation for you. All that’s left is to send it.',
+      head: 'Cancellation',
+      line: 'with due notice at the earliest possible date',
+    },
+    split: {
+      title: 'Split',
+      text: 'Girovo remembers who still owes you money and ticks it off once it arrives.',
+      paid: 'paid',
+      open: 'open',
+    },
+    api: {
+      title: 'Girovo API',
+      text: 'Apps and AI assistants can work with Girovo if you allow it. You turn this on in Settings.',
+      asks: 'An assistant wants to read your transactions.',
+      deny: 'Deny',
+      allow: 'Allow',
+    },
+    sponsor: 'Go to GitHub Sponsors',
+  },
   transfer: 'Transfer',
   requestMoney: 'Request money',
   searchTransactions: 'Search transactions',
