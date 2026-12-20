@@ -1,0 +1,14 @@
+<en-US>
+• Girovo AI: ask about your money in your own words and get answers in sentences (with Girovo Plus)
+• One profile for all your banks: one password or your fingerprint opens them all
+• Your own account groups on the overview
+• Cancellation letters for your contracts
+• A new colour, and a short tour of what is new
+</en-US>
+<de-DE>
+• Girovo AI: Frag in deinen Worten nach deinem Geld und bekomm Antworten in Sätzen (mit Girovo Plus)
+• Ein Profil für alle Banken: Ein Passwort oder dein Fingerabdruck öffnet alle
+• Eigene Kontogruppen in der Übersicht
+• Kündigungsschreiben für deine Verträge
+• Eine neue Farbe und ein kurzer Rundgang durch das Neue
+</de-DE>
