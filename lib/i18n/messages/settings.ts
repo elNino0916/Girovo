@@ -73,6 +73,10 @@ export const de = {
   help: 'Hilfe und Fehler melden',
   helpOn: 'Auf GitHub',
   source: 'Quellcode auf GitHub',
+  /** Über Girovo: a donation on GitHub Sponsors. The Play build sells Plus, so it does not say "kostenlos". */
+  support: `${APP_NAME} unterstützen`,
+  supportFree: `${APP_NAME} ist kostenlos. Eine Spende auf GitHub Sponsors hilft.`,
+  supportPlay: 'Mit einer Spende auf GitHub Sponsors',
   privacyPolicy: 'Datenschutzerklärung',
   /** The privacy policy's name where a phone's line is short. */
   privacyShort: 'Datenschutz',
@@ -476,6 +480,9 @@ export const en: typeof de = {
   help: 'Help and bug reports',
   helpOn: 'On GitHub',
   source: 'Source code on GitHub',
+  support: `Support ${APP_NAME}`,
+  supportFree: `${APP_NAME} is free. A donation on GitHub Sponsors helps.`,
+  supportPlay: 'With a donation on GitHub Sponsors',
   privacyPolicy: 'Privacy policy',
   privacyShort: 'Privacy',
   terms: 'Terms of use',

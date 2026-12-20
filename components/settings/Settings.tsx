@@ -57,7 +57,7 @@ import { hasNewer, isReady, updates, useUpdates } from '../updates/store';
 import { usageComesWithChannel } from '../telemetry/NightlyUsage';
 import { setUsageConsent, useUsageConsent } from '../telemetry/usage';
 import {
-  BellIcon, BuildingIcon, ChartIcon, CheckCircleIcon, ClockIcon, CodeIcon, DownloadIcon, FileIcon, AiMarkIcon, ApiMarkIcon, GlobeIcon, HelpIcon, ImageIcon, InfoIcon, KeyboardIcon,
+  BellIcon, BuildingIcon, ChartIcon, CheckCircleIcon, ClockIcon, CodeIcon, DownloadIcon, FileIcon, AiMarkIcon, ApiMarkIcon, GlobeIcon, HeartIcon, HelpIcon, ImageIcon, InfoIcon, KeyboardIcon,
   LockIcon, MonitorIcon, MoonIcon, PhoneIcon, ReceiptIcon, RefreshIcon, ShieldIcon, SunIcon, WalletIcon,
 } from '../icons';
 import { AiWordmark, ApiWordmark, BrandName, BrandPlate } from '../shell/BrandMark';
@@ -87,6 +87,7 @@ import {
 
 // i18n-data-start — addresses, not words
 const SOURCE_URL = 'https://github.com/elNino0916/Girovo';
+const SPONSOR_URL = 'https://github.com/sponsors/elNino0916';
 const AUTHOR_URL = 'https://elnino0916.de';
 const PUBLISHER_URL = 'https://mt-media.eu';
 // i18n-data-end
@@ -698,6 +699,7 @@ function UpdatesPage() {
  */
 function AboutPage() {
   const t = useT();
+  const { plus } = useFints();
   const { locale } = useLocale();
   return (
     <>
@@ -708,6 +710,17 @@ function AboutPage() {
         <LinkItem icon={<GlobeIcon />} title={t.settings.website} summary="girovo.de" href={WEBSITE_URL} opensExternally={t.shell.opensExternally} />
         <LinkItem icon={<HelpIcon />} title={t.settings.help} summary={t.settings.helpOn} href={SUPPORT_URL} opensExternally={t.shell.opensExternally} />
         <LinkItem icon={<CodeIcon />} title={t.settings.source} href={SOURCE_URL} opensExternally={t.shell.opensExternally} />
+      </SettingsGroup>
+
+      {/* A quiet donation link, only here (owner, 2026-12-20). Play sells Plus: there it does not say "kostenlos". */}
+      <SettingsGroup>
+        <LinkItem
+          icon={<HeartIcon />}
+          title={t.settings.support}
+          summary={IS_ANDROID && plus.state !== 'free' ? t.settings.supportPlay : t.settings.supportFree}
+          href={SPONSOR_URL}
+          opensExternally={t.shell.opensExternally}
+        />
       </SettingsGroup>
 
       <AboutFooter
