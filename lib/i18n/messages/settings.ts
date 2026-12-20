@@ -58,6 +58,10 @@ export const de = {
   /** For a screen reader, after a link that opens the mail app. */
   opensMail: '(öffnet die E-Mail-App)',
   source: 'Quellcode auf GitHub',
+  /** Über Girovo: a donation on GitHub Sponsors. The Play build sells Plus, so it does not say "kostenlos". */
+  support: `${APP_NAME} unterstützen`,
+  supportFree: `${APP_NAME} ist kostenlos. Eine Spende auf GitHub Sponsors hilft.`,
+  supportPlay: 'Mit einer Spende auf GitHub Sponsors',
   privacyPolicy: 'Datenschutzerklärung',
   terms: 'Nutzungsbedingungen',
   /** The provider's legal notice (§ 5 DDG), on the website. */
@@ -284,6 +288,9 @@ export const en: typeof de = {
   contact: 'Contact',
   opensMail: '(opens your e-mail app)',
   source: 'Source code on GitHub',
+  support: `Support ${APP_NAME}`,
+  supportFree: `${APP_NAME} is free. A donation on GitHub Sponsors helps.`,
+  supportPlay: 'With a donation on GitHub Sponsors',
   privacyPolicy: 'Privacy policy',
   terms: 'Terms of use',
   imprint: 'Legal notice',

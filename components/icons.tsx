@@ -562,6 +562,11 @@ export function TrashIcon(p: IconProps) {
   );
 }
 
+/** Supporting Girovo (Über Girovo → GitHub Sponsors). */
+export function HeartIcon(p: IconProps) {
+  return <Icon ms="favorite" {...p}><path d="M12 20s-7.5-4.6-7.5-10.1A4.15 4.15 0 0 1 12 7.3a4.15 4.15 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" /></Icon>;
+}
+
 export function StarIcon(p: IconProps) {
   return <Icon ms="star" {...p}><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5z" /></Icon>;
 }
