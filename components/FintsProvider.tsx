@@ -3701,16 +3701,17 @@ function useFintsState() {
    */
   const startProfileLogins = useCallback(async (banks: UnlockedBank[]) => {
     let left = [...banks];
-    // The phone: a PIN the check for new Umsätze saw refused goes from the profile before anything is sent with it.
-    const refused = IS_ANDROID ? await window.girovoMobile?.biometric.profileRefused(left.filter((b) => b.pin)).catch(() => []) ?? [] : [];
-    for (const login of refused) {
-      void post('/api/profile', { op: 'forgetPin', login }).catch(() => {});
-      left = left.map((b) => (sameLogin(b, login) ? (({ pin: _gone, ...rest }) => rest)(b) : b));
-      const named = left.find((b) => sameLogin(b, login));
-      if (named) toast(msgs().profile.pinRefused(named.name), 'error', 15_000);
-    }
     // Cleared only once no bank follows: between two the unlock screen stays, no bank's form flashes up.
+    // In the try from the start, so nothing here can leave the unlock screen standing.
     try {
+      // The phone: a PIN the check for new Umsätze saw refused goes from the profile before anything is sent with it.
+      const refused = IS_ANDROID ? await window.girovoMobile?.biometric?.profileRefused(left.filter((b) => b.pin)).catch(() => []) ?? [] : [];
+      for (const login of refused) {
+        void post('/api/profile', { op: 'forgetPin', login }).catch(() => {});
+        left = left.map((b) => (sameLogin(b, login) ? (({ pin: _gone, ...rest }) => rest)(b) : b));
+        const named = left.find((b) => sameLogin(b, login));
+        if (named) toast(msgs().profile.pinRefused(named.name), 'error', 15_000);
+      }
       for (;;) {
         const plan = loginPlan(left);
         if (!plan.first) break;
@@ -3792,8 +3793,11 @@ function useFintsState() {
       profileBanksRef.current = r.banks.map(({ pin: _pin, ...ref }) => ref);
       // Named before the profile shows as open: the unlock screen stays up,
       // and no bank's own login form (with its own Windows Hello) flashes in between.
-      const first = loginPlan(r.banks).first;
-      if (first) setProfileSigningIn(first.name);
+      // With no PIN kept, the bank whose form comes next: else the bank list
+      // or last time's bank showed while that bank was looked up.
+      const plan = loginPlan(r.banks);
+      const lead = plan.first ?? plan.typed;
+      if (lead) setProfileSigningIn(lead.name);
       // The fingerprint's lock that no key opens any more goes now that the profile is open.
       const helloGone = helloGoneRef.current && r.hello;
       helloGoneRef.current = false;
