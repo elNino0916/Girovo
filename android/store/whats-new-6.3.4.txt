@@ -1,0 +1,6 @@
+<en-US>
+• About Girovo: you can now support Girovo with a donation on GitHub Sponsors
+</en-US>
+<de-DE>
+• Über Girovo: Du kannst Girovo jetzt mit einer Spende auf GitHub Sponsors unterstützen
+</de-DE>
