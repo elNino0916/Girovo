@@ -1,310 +1,450 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-04T12:00:00.000Z",
+  "generatedAt": "2026-12-20T13:22:02.000Z",
   "title": "Design System: Girovo",
   "extensions": {
     "colorMeta": {
       "md-primary": {
         "role": "primary",
-        "displayName": "Girovo Blue",
-        "canonical": "#0060a8",
+        "displayName": "Girovo Tanne",
+        "canonical": "#006b59",
         "tonalRamp": [
-          "#00315b",
-          "#004880",
-          "#0060a8",
-          "#3b79b7",
-          "#a2c9ff",
-          "#d3e4ff",
-          "#e8f1ff",
-          "#f8f9ff"
+          "#00382d",
+          "#005143",
+          "#006b59",
+          "#2d8571",
+          "#67baa5",
+          "#83d6c0",
+          "#9ef3db",
+          "#c8ffee"
         ],
-        "dark": "#a2c9ff"
+        "dark": "#8fd4c1"
+      },
+      "md-on-primary": {
+        "role": "primary",
+        "displayName": "On Primary",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#2f3131",
+          "#454747",
+          "#5d5f5f",
+          "#767777",
+          "#aaabab",
+          "#c6c6c7",
+          "#e2e2e2",
+          "#f3f3f4"
+        ],
+        "dark": "#00382d"
       },
       "md-primary-container": {
         "role": "primary",
-        "displayName": "Blue Container",
-        "canonical": "#d3e4ff",
+        "displayName": "Tanne Container",
+        "canonical": "#c6eade",
         "tonalRamp": [
-          "#00315b",
-          "#004880",
-          "#0060a8",
-          "#3b79b7",
-          "#a2c9ff",
-          "#d3e4ff",
-          "#e8f1ff",
-          "#f8f9ff"
+          "#15362e",
+          "#2c4d44",
+          "#44655b",
+          "#5d7e74",
+          "#90b2a7",
+          "#abcec2",
+          "#c6eade",
+          "#d7fbef"
         ],
-        "dark": "#004880"
+        "dark": "#005143"
+      },
+      "md-on-primary-container": {
+        "role": "primary",
+        "displayName": "On Primary Container",
+        "canonical": "#005143",
+        "tonalRamp": [
+          "#00382d",
+          "#005143",
+          "#26695a",
+          "#418272",
+          "#76b8a6",
+          "#91d3c1",
+          "#adf0dc",
+          "#c8ffee"
+        ],
+        "dark": "#c6eade"
+      },
+      "md-secondary": {
+        "role": "secondary",
+        "displayName": "Secondary",
+        "canonical": "#386664",
+        "tonalRamp": [
+          "#003735",
+          "#1e4e4c",
+          "#386664",
+          "#517f7d",
+          "#85b4b1",
+          "#a0cfcd",
+          "#bbece9",
+          "#ccfdfa"
+        ],
+        "dark": "#a0cfcd"
       },
       "md-secondary-container": {
         "role": "secondary",
         "displayName": "Tonal Wash",
-        "canonical": "#dae1ff",
+        "canonical": "#bbece9",
         "tonalRamp": [
-          "#252f4d",
-          "#3c4665",
-          "#535d7e",
-          "#6c7698",
-          "#bbc5ea",
-          "#dae1ff",
-          "#eef0ff",
-          "#f8f9ff"
+          "#003736",
+          "#1e4e4c",
+          "#376664",
+          "#517f7d",
+          "#84b4b1",
+          "#9fd0cd",
+          "#bbece9",
+          "#ccfdfa"
         ],
-        "dark": "#3c4665"
+        "dark": "#1e4e4c"
+      },
+      "md-on-secondary-container": {
+        "role": "secondary",
+        "displayName": "On Secondary Container",
+        "canonical": "#1e4e4c",
+        "tonalRamp": [
+          "#003735",
+          "#1e4e4c",
+          "#386664",
+          "#517f7d",
+          "#85b4b1",
+          "#a0d0cc",
+          "#bbece8",
+          "#ccfdfa"
+        ],
+        "dark": "#bbece9"
       },
       "md-tertiary-container": {
         "role": "tertiary",
         "displayName": "Tertiary Lilac",
-        "canonical": "#e2dfff",
+        "canonical": "#a9eef8",
         "tonalRamp": [
-          "#2b2b59",
-          "#424271",
-          "#5a5a8b",
-          "#7372a5",
-          "#c3c1f9",
-          "#e2dfff",
-          "#f1efff",
-          "#fcf8ff"
+          "#00363c",
+          "#004f56",
+          "#1b6871",
+          "#3b818a",
+          "#72b6bf",
+          "#8dd2db",
+          "#a9eef8",
+          "#d8faff"
         ],
-        "dark": "#424271"
+        "dark": "#004f57"
       },
       "md-surface": {
         "role": "neutral",
         "displayName": "Page",
-        "canonical": "#f8f9ff",
+        "canonical": "#f9f9f7",
         "tonalRamp": [
-          "#090f16",
-          "#161c24",
-          "#2b313a",
-          "#404753",
-          "#707784",
-          "#bfc7d5",
-          "#e3e8f4",
-          "#f8f9ff"
+          "#2f3130",
+          "#454746",
+          "#5d5f5d",
+          "#767776",
+          "#aaabaa",
+          "#c6c7c5",
+          "#e2e3e1",
+          "#f4f4f2"
         ],
-        "dark": "#0e141c"
+        "dark": "#101413"
       },
       "md-surface-container-lowest": {
         "role": "neutral",
         "displayName": "Sheet",
         "canonical": "#ffffff",
         "tonalRamp": [
-          "#090f16",
-          "#161c24",
-          "#2b313a",
-          "#404753",
-          "#707784",
-          "#bfc7d5",
-          "#e3e8f4",
-          "#f8f9ff"
+          "#2f3131",
+          "#454747",
+          "#5d5f5f",
+          "#767777",
+          "#aaabab",
+          "#c6c6c7",
+          "#e2e2e2",
+          "#f3f3f4"
         ],
-        "dark": "#090f16"
+        "dark": "#0a0f0e"
       },
       "md-surface-container-low": {
         "role": "neutral",
         "displayName": "Container Low",
-        "canonical": "#eff4ff",
+        "canonical": "#f0f5f1",
         "tonalRamp": [
-          "#090f16",
-          "#161c24",
-          "#2b313a",
-          "#404753",
-          "#707784",
-          "#bfc7d5",
-          "#e3e8f4",
-          "#f8f9ff"
+          "#2c322f",
+          "#424845",
+          "#5a605d",
+          "#737875",
+          "#a7aca9",
+          "#c2c8c4",
+          "#dfe4e0",
+          "#f0f5f1"
         ],
-        "dark": "#161c24"
+        "dark": "#181d1b"
       },
       "md-surface-container": {
         "role": "neutral",
         "displayName": "Container",
-        "canonical": "#e9eefa",
+        "canonical": "#ebefec",
         "tonalRamp": [
-          "#090f16",
-          "#161c24",
-          "#2b313a",
-          "#404753",
-          "#707784",
-          "#bfc7d5",
-          "#e3e8f4",
-          "#f8f9ff"
+          "#2d3130",
+          "#434846",
+          "#5b5f5d",
+          "#737876",
+          "#a8acaa",
+          "#c3c7c5",
+          "#dfe3e0",
+          "#f1f5f1"
         ],
-        "dark": "#1a2028"
+        "dark": "#1c211f"
       },
       "md-surface-container-high": {
         "role": "neutral",
         "displayName": "Container High",
-        "canonical": "#e3e8f4",
+        "canonical": "#e5e9e6",
         "tonalRamp": [
-          "#090f16",
-          "#161c24",
-          "#2b313a",
-          "#404753",
-          "#707784",
-          "#bfc7d5",
-          "#e3e8f4",
-          "#f8f9ff"
+          "#2d3130",
+          "#434846",
+          "#5b5f5d",
+          "#737876",
+          "#a8acaa",
+          "#c3c7c5",
+          "#dfe3e0",
+          "#f1f5f1"
         ],
-        "dark": "#252a33"
+        "dark": "#262b29"
+      },
+      "md-surface-container-highest": {
+        "role": "neutral",
+        "displayName": "Surface Container Highest",
+        "canonical": "#dfe3e0",
+        "tonalRamp": [
+          "#2d3130",
+          "#434846",
+          "#5b5f5d",
+          "#737876",
+          "#a8aca9",
+          "#c3c7c5",
+          "#dfe3e0",
+          "#f1f4f1"
+        ],
+        "dark": "#313634"
       },
       "md-on-surface": {
         "role": "neutral",
         "displayName": "On Surface",
-        "canonical": "#161c24",
+        "canonical": "#181d1b",
         "tonalRamp": [
-          "#090f16",
-          "#161c24",
-          "#2b313a",
-          "#404753",
-          "#707784",
-          "#bfc7d5",
-          "#e3e8f4",
-          "#f8f9ff"
+          "#2c312f",
+          "#434845",
+          "#5a5f5d",
+          "#737875",
+          "#a7aca9",
+          "#c3c8c4",
+          "#dfe4e0",
+          "#f0f5f1"
         ],
-        "dark": "#dde3ee"
+        "dark": "#dfe3e0"
       },
       "md-on-surface-variant": {
         "role": "neutral",
         "displayName": "On Surface Variant",
-        "canonical": "#404753",
+        "canonical": "#404845",
         "tonalRamp": [
-          "#090f16",
-          "#161c24",
-          "#2b313a",
-          "#404753",
-          "#707784",
-          "#bfc7d5",
-          "#e3e8f4",
-          "#f8f9ff"
+          "#2a322f",
+          "#404845",
+          "#58605d",
+          "#717975",
+          "#a5ada9",
+          "#c0c8c4",
+          "#dce4e0",
+          "#edf5f1"
         ],
-        "dark": "#bfc7d5"
+        "dark": "#c0c8c4"
       },
       "md-outline": {
         "role": "neutral",
         "displayName": "Outline",
-        "canonical": "#707784",
+        "canonical": "#717975",
         "tonalRamp": [
-          "#090f16",
-          "#161c24",
-          "#2b313a",
-          "#404753",
-          "#707784",
-          "#bfc7d5",
-          "#e3e8f4",
-          "#f8f9ff"
+          "#2a322f",
+          "#414845",
+          "#58605c",
+          "#717975",
+          "#a5ada9",
+          "#c0c8c4",
+          "#dce4df",
+          "#eef5f0"
         ],
-        "dark": "#8a919e"
+        "dark": "#8a938f"
       },
       "md-outline-variant": {
         "role": "neutral",
         "displayName": "Outline Variant",
-        "canonical": "#bfc7d5",
+        "canonical": "#c0c8c4",
         "tonalRamp": [
-          "#090f16",
-          "#161c24",
-          "#2b313a",
-          "#404753",
-          "#707784",
-          "#bfc7d5",
-          "#e3e8f4",
-          "#f8f9ff"
+          "#2a322f",
+          "#414846",
+          "#58605d",
+          "#717975",
+          "#a5ada9",
+          "#c0c8c4",
+          "#dce4e0",
+          "#eef5f1"
         ],
-        "dark": "#404753"
+        "dark": "#404845"
       },
       "md-inverse-surface": {
         "role": "neutral",
         "displayName": "Inverse Surface",
-        "canonical": "#2b313a",
+        "canonical": "#2c312f",
         "tonalRamp": [
-          "#090f16",
-          "#161c24",
-          "#2b313a",
-          "#404753",
-          "#707784",
-          "#bfc7d5",
-          "#e3e8f4",
-          "#f8f9ff"
+          "#2c312f",
+          "#434846",
+          "#5a5f5d",
+          "#737876",
+          "#a8aca9",
+          "#c3c8c4",
+          "#dfe4e0",
+          "#f0f5f1"
         ],
-        "dark": "#dde3ee"
+        "dark": "#dfe3e0"
       },
       "green": {
         "role": "value",
         "displayName": "Credit Green",
         "canonical": "#0c7336",
         "tonalRamp": [
-          "#032412",
-          "#07401f",
-          "#0c7336",
-          "#2a9a5a",
-          "#54c279",
-          "#8fd8a8",
-          "#c6ecd2",
-          "#eaf4ee"
+          "#003916",
+          "#005324",
+          "#006d31",
+          "#2b8748",
+          "#63be78",
+          "#7fda91",
+          "#9af7ab",
+          "#d2ffd5"
         ],
         "dark": "#54c279"
+      },
+      "green-soft": {
+        "role": "semantic",
+        "displayName": "Green Soft",
+        "canonical": "#eaf4ee",
+        "tonalRamp": [
+          "#29322f",
+          "#3f4945",
+          "#57615c",
+          "#6f7975",
+          "#a4ada8",
+          "#bfc9c3",
+          "#dbe5df",
+          "#ecf6f0"
+        ]
       },
       "red": {
         "role": "value",
         "displayName": "Soll Red",
         "canonical": "#c8102e",
         "tonalRamp": [
-          "#3a030c",
-          "#6b0818",
-          "#c8102e",
-          "#e0384f",
-          "#fc6274",
-          "#fd98a4",
-          "#fecbd1",
-          "#fcecee"
+          "#680011",
+          "#92001c",
+          "#bf0229",
+          "#e32b3e",
+          "#ff8888",
+          "#ffb3b1",
+          "#ffdad8",
+          "#fff0ef"
         ],
         "dark": "#fc6274"
+      },
+      "red-soft": {
+        "role": "semantic",
+        "displayName": "Red Soft",
+        "canonical": "#fcecee",
+        "tonalRamp": [
+          "#372e30",
+          "#4e4446",
+          "#675c5e",
+          "#807476",
+          "#b6a8aa",
+          "#d2c3c5",
+          "#eedfe1",
+          "#fff0f2"
+        ]
       },
       "amber": {
         "role": "value",
         "displayName": "Vorgemerkt Amber",
         "canonical": "#8a6410",
         "tonalRamp": [
-          "#2c1f04",
-          "#4f3808",
-          "#8a6410",
-          "#b48420",
-          "#e0b155",
-          "#ecca85",
-          "#f6e2b6",
-          "#fff4dc"
+          "#412d00",
+          "#5e4200",
+          "#7c5800",
+          "#98701e",
+          "#d2a44d",
+          "#f0bf65",
+          "#ffdea8",
+          "#fff2e1"
         ],
         "dark": "#e0b155"
+      },
+      "amber-soft": {
+        "role": "semantic",
+        "displayName": "Amber Soft",
+        "canonical": "#fff4dc",
+        "tonalRamp": [
+          "#353020",
+          "#4d4635",
+          "#655e4b",
+          "#7e7663",
+          "#b4aa95",
+          "#d0c6af",
+          "#ece2ca",
+          "#fef3db"
+        ]
       },
       "info": {
         "role": "value",
         "displayName": "Info Cyan",
         "canonical": "#0074a3",
         "tonalRamp": [
-          "#02202e",
-          "#043a52",
-          "#0074a3",
-          "#2390bd",
-          "#4fb3dc",
-          "#86cbe7",
-          "#bfe3f2",
-          "#e9f4f8"
+          "#00344c",
+          "#004c6c",
+          "#00658e",
+          "#1d7fae",
+          "#61b4e6",
+          "#85cfff",
+          "#c7e7ff",
+          "#eaf5ff"
         ],
         "dark": "#4fb3dc"
+      },
+      "info-soft": {
+        "role": "semantic",
+        "displayName": "Info Soft",
+        "canonical": "#e9f4f8",
+        "tonalRamp": [
+          "#283235",
+          "#3e484c",
+          "#556064",
+          "#6e797c",
+          "#a2adb1",
+          "#bdc8cc",
+          "#d9e4e8",
+          "#eaf5f9"
+        ]
       },
       "emphasis": {
         "role": "value",
         "displayName": "Marker Orange",
         "canonical": "#d9540f",
         "tonalRamp": [
-          "#3d1704",
-          "#6b2a08",
-          "#a3420f",
-          "#d9540f",
-          "#f2813f",
-          "#f7a877",
-          "#fbcfb2",
-          "#fdeee4"
+          "#5a1c00",
+          "#7f2b00",
+          "#a63b00",
+          "#ce4d04",
+          "#ff8c5c",
+          "#ffb599",
+          "#ffdbce",
+          "#fff1ec"
         ],
         "dark": "#f2813f"
       },
@@ -313,14 +453,14 @@
         "displayName": "Brand Navy (plate only)",
         "canonical": "#0a2c5e",
         "tonalRamp": [
-          "#03101f",
-          "#061c36",
-          "#0a2c5e",
-          "#23477a",
-          "#4a6a98",
-          "#7d95b9",
-          "#b5c4da",
-          "#e6ecf4"
+          "#0f2f61",
+          "#2a4679",
+          "#435e92",
+          "#5c77ad",
+          "#90abe5",
+          "#adc6ff",
+          "#d8e2ff",
+          "#f1f3ff"
         ]
       },
       "plus-gold": {
@@ -328,59 +468,44 @@
         "displayName": "Plus Gold (the G€ on the Plus plate)",
         "canonical": "#f2c14e",
         "tonalRamp": [
-          "#473405",
-          "#775609",
-          "#b07f0d",
-          "#eeac11",
-          "#f2c04a",
-          "#f6d483",
-          "#fae8bc",
-          "#fdf7e7"
+          "#3f2e00",
+          "#5b4300",
+          "#785a00",
+          "#977100",
+          "#d2a534",
+          "#f0c04d",
+          "#ffdf9d",
+          "#fff2de"
         ]
       },
-      "gemini-blue": {
-        "role": "partner",
-        "displayName": "Gemini Blue",
-        "canonical": "#4285f4",
+      "ai-mark": {
+        "role": "brand",
+        "displayName": "Girovo AI Violet",
+        "canonical": "#7b4fe0",
         "tonalRamp": [
-          "#041e48",
-          "#073278",
-          "#0a4ab2",
-          "#0e63f1",
-          "#4889f4",
-          "#82aef8",
-          "#bcd3fb",
-          "#e7effe"
+          "#3b0091",
+          "#541eb8",
+          "#6c3ed0",
+          "#865aeb",
+          "#b79bff",
+          "#d0bcff",
+          "#e9ddff",
+          "#f8f1ff"
         ]
       },
-      "gemini-purple": {
-        "role": "partner",
-        "displayName": "Gemini Purple",
-        "canonical": "#9b72cb",
+      "ai-mark-dark": {
+        "role": "brand",
+        "displayName": "Girovo AI Violet (dark)",
+        "canonical": "#b085ff",
         "tonalRamp": [
-          "#251538",
-          "#3d225d",
-          "#5b338a",
-          "#7b45ba",
-          "#9b71cb",
-          "#ba9edb",
-          "#dacbec",
-          "#f2ecf8"
-        ]
-      },
-      "gemini-rose": {
-        "role": "partner",
-        "displayName": "Gemini Rose",
-        "canonical": "#d96570",
-        "tonalRamp": [
-          "#3d0f14",
-          "#661921",
-          "#972530",
-          "#cd3241",
-          "#d9646f",
-          "#e5959c",
-          "#f1c6ca",
-          "#faebec"
+          "#40028a",
+          "#5729a2",
+          "#7045bb",
+          "#8a5fd6",
+          "#bd99ff",
+          "#d4bbff",
+          "#ebdcff",
+          "#f9f0ff"
         ]
       },
       "chart-1": {
@@ -388,112 +513,180 @@
         "displayName": "Chart slot 1 (by rank)",
         "canonical": "#0053a4",
         "tonalRamp": [
-          "#00274c",
-          "#004180",
-          "#0060bd",
-          "#0081ff",
-          "#3d9fff",
-          "#7abeff",
-          "#b8dcff",
-          "#e5f2ff"
-        ],
-        "android": "var(--md-primary)"
+          "#003063",
+          "#00468c",
+          "#1a5eaf",
+          "#3d77ca",
+          "#79acff",
+          "#a9c7ff",
+          "#d6e3ff",
+          "#f0f3ff"
+        ]
       },
       "chart-2": {
         "role": "chart",
         "displayName": "Chart slot 2 (by rank)",
         "canonical": "#0ca4a0",
         "tonalRamp": [
-          "#054746",
-          "#097774",
-          "#0db0ac",
-          "#11eee8",
-          "#4af2ed",
-          "#83f6f3",
-          "#bcfaf9",
-          "#e7fdfd"
-        ],
-        "android": "var(--md-tertiary)"
+          "#003735",
+          "#00504e",
+          "#006a67",
+          "#008582",
+          "#3cbdb8",
+          "#5fd9d4",
+          "#7ef5f0",
+          "#c2fffb"
+        ]
       },
       "chart-3": {
         "role": "chart",
         "displayName": "Chart slot 3 (by rank)",
         "canonical": "#5f38a7",
         "tonalRamp": [
-          "#211339",
-          "#36205f",
-          "#502f8d",
-          "#6d40bf",
-          "#906ece",
-          "#b39cde",
-          "#d6caed",
-          "#f0ecf9"
-        ],
-        "android": "color-mix(in oklab, var(--md-primary) 62%, var(--md-surface))"
+          "#3e0c85",
+          "#552d9d",
+          "#6e47b6",
+          "#8761d1",
+          "#bb99ff",
+          "#d3bbff",
+          "#ebddff",
+          "#f9f1ff"
+        ]
       },
       "chart-4": {
         "role": "chart",
         "displayName": "Chart slot 4 (by rank)",
         "canonical": "#e968a1",
         "tonalRamp": [
-          "#430a23",
-          "#6f103a",
-          "#a51856",
-          "#df2074",
-          "#e65696",
-          "#ee8bb7",
-          "#f6c1d8",
-          "#fce9f1"
-        ],
-        "android": "var(--md-secondary)"
+          "#640039",
+          "#861651",
+          "#a5316a",
+          "#c44b83",
+          "#ff82b7",
+          "#ffb0cd",
+          "#ffd9e4",
+          "#fff0f3"
+        ]
       },
       "chart-5": {
         "role": "chart",
         "displayName": "Chart slot 5 (by rank)",
         "canonical": "#3846b1",
         "tonalRamp": [
-          "#12173a",
-          "#1f2661",
-          "#2d398f",
-          "#3d4dc2",
-          "#6c77d0",
-          "#9aa2df",
-          "#c9cdee",
-          "#ecedf9"
-        ],
-        "android": "color-mix(in oklab, var(--md-tertiary) 62%, var(--md-surface))"
+          "#0d1e8f",
+          "#2b3aa5",
+          "#4553be",
+          "#5f6dd9",
+          "#99a4ff",
+          "#bcc2ff",
+          "#dfe0ff",
+          "#f4f2ff"
+        ]
       },
       "chart-6": {
         "role": "chart",
         "displayName": "Chart slot 6 (by rank)",
         "canonical": "#049cd1",
         "tonalRamp": [
-          "#01384b",
-          "#025d7d",
-          "#048ab9",
-          "#05bbfa",
-          "#41cbfb",
-          "#7ddcfd",
-          "#b9ecfe",
-          "#e6f8ff"
-        ],
-        "android": "color-mix(in oklab, var(--md-secondary) 62%, var(--md-surface))"
+          "#003549",
+          "#004c69",
+          "#00668a",
+          "#0080ac",
+          "#3fb6ed",
+          "#7ad0ff",
+          "#c3e7ff",
+          "#e9f5ff"
+        ]
       },
       "chart-rest": {
         "role": "chart",
         "displayName": "Chart rest (grey)",
         "canonical": "#8a96a3",
         "tonalRamp": [
-          "#22262b",
-          "#383f47",
-          "#535e6a",
-          "#707f8f",
-          "#939eaa",
-          "#b5bcc5",
-          "#d7dbe0",
-          "#f1f2f4"
-        ],
-        "android": "var(--md-outline)"
+          "#26323c",
+          "#3c4853",
+          "#54606c",
+          "#6c7885",
+          "#a0acba",
+          "#bcc8d6",
+          "#d8e4f2",
+          "#ecf4ff"
+        ]
+      },
+      "chart-in": {
+        "role": "data",
+        "displayName": "Chart In",
+        "canonical": "#2a9a5a",
+        "tonalRamp": [
+          "#00391b",
+          "#00522a",
+          "#006d3a",
+          "#0b894b",
+          "#55bf7b",
+          "#71dc94",
+          "#8df9ae",
+          "#d1ffd9"
+        ]
+      },
+      "chart-out": {
+        "role": "data",
+        "displayName": "Chart Out",
+        "canonical": "#30588f",
+        "tonalRamp": [
+          "#003061",
+          "#1c477d",
+          "#385f97",
+          "#5278b1",
+          "#87ade9",
+          "#a7c8ff",
+          "#d5e3ff",
+          "#f0f3ff"
+        ]
+      },
+      "doc-ink": {
+        "role": "brand",
+        "displayName": "Doc Ink",
+        "canonical": "#1b1f24",
+        "tonalRamp": [
+          "#2d3136",
+          "#43474d",
+          "#5b5f64",
+          "#74777d",
+          "#a8abb2",
+          "#c3c6cd",
+          "#e0e2e9",
+          "#f1f4fb"
+        ]
+      },
+      "doc-navy": {
+        "role": "brand",
+        "displayName": "Doc Navy",
+        "canonical": "#0a2c5e",
+        "tonalRamp": [
+          "#0f2f61",
+          "#2a4679",
+          "#435e92",
+          "#5c77ad",
+          "#90abe5",
+          "#adc6ff",
+          "#d8e2ff",
+          "#f1f3ff"
+        ]
+      },
+      "doc-rule": {
+        "role": "brand",
+        "displayName": "Doc Rule",
+        "canonical": "#b4bfcc",
+        "tonalRamp": [
+          "#27313c",
+          "#3d4853",
+          "#555f6b",
+          "#6d7884",
+          "#a1acb9",
+          "#bdc8d5",
+          "#d9e4f1",
+          "#edf4ff"
+        ]
       }
     },
     "typographyMeta": {
@@ -644,7 +837,7 @@
       "refersTo": "search-bar",
       "description": "The phone Übersicht's head: opens the full-screen search; the avatar at its end opens the Sitzung panel and carries the unread dot.",
       "html": "<div class=\"ds-search\"><button class=\"ds-search-field\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg><span>Umsätze suchen oder fragen</span></button><span class=\"ds-search-avatar\">NB<i></i></span></div>",
-      "css": ".ds-search { display: flex; align-items: center; height: 56px; border-radius: 9999px; background: var(--md-surface-container-high, #e3e8f4); padding-right: 4px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-search-field { flex: 1; display: flex; align-items: center; gap: 12px; height: 100%; padding-left: 16px; border: 0; background: none; border-radius: 9999px 0 0 9999px; font: inherit; font-size: 16px; color: var(--md-on-surface-variant, #404753); text-align: left; cursor: pointer; } .ds-search-field svg { color: var(--md-on-surface, #161c24); } .ds-search-field:hover { color: var(--md-on-surface, #161c24); } .ds-search-field:focus-visible { outline: 2px solid var(--md-primary, #0060a8); outline-offset: -2px; } .ds-search-avatar { position: relative; display: grid; place-items: center; width: 32px; height: 32px; margin: 0 8px; border-radius: 9999px; background: var(--md-primary-container, #d3e4ff); color: var(--md-on-primary-container, #004880); font-size: 13px; font-weight: 500; } .ds-search-avatar i { position: absolute; top: 0; right: 0; width: 8px; height: 8px; border-radius: 9999px; background: #d9540f; }"
+      "css": ".ds-search { display: flex; align-items: center; height: 56px; border-radius: 9999px; background: var(--md-surface-container-high, #e5e9e6); padding-right: 4px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-search-field { flex: 1; display: flex; align-items: center; gap: 12px; height: 100%; padding-left: 16px; border: 0; background: none; border-radius: 9999px 0 0 9999px; font: inherit; font-size: 16px; color: var(--md-on-surface-variant, #404845); text-align: left; cursor: pointer; } .ds-search-field svg { color: var(--md-on-surface, #181d1b); } .ds-search-field:hover { color: var(--md-on-surface, #181d1b); } .ds-search-field:focus-visible { outline: 2px solid var(--md-primary, #006b59); outline-offset: -2px; } .ds-search-avatar { position: relative; display: grid; place-items: center; width: 32px; height: 32px; margin: 0 8px; border-radius: 9999px; background: var(--md-primary-container, #c6eade); color: var(--md-on-primary-container, #005143); font-size: 13px; font-weight: 500; } .ds-search-avatar i { position: absolute; top: 0; right: 0; width: 8px; height: 8px; border-radius: 9999px; background: #d9540f; }"
     },
     {
       "name": "Filled Button",
@@ -652,7 +845,7 @@
       "refersTo": "button-primary",
       "description": "The one primary action; the safe choice at a risk decision.",
       "html": "<button class=\"ds-btn-filled\">Überweisen</button>",
-      "css": ".ds-btn-filled { height: 40px; padding: 0 24px; border: 0; border-radius: 9999px; background: var(--md-primary, #0060a8); color: var(--md-on-primary, #fff); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; transition: border-radius 360ms, background-color 150ms; } .ds-btn-filled:hover { background: color-mix(in oklab, var(--md-primary, #0060a8) 92%, #fff); } .ds-btn-filled:active { border-radius: 8px; } .ds-btn-filled:focus-visible { outline: 3px solid var(--md-primary, #0060a8); outline-offset: 2px; }"
+      "css": ".ds-btn-filled { height: 40px; padding: 0 24px; border: 0; border-radius: 9999px; background: var(--md-primary, #006b59); color: var(--md-on-primary, #fff); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; transition: border-radius 360ms, background-color 150ms; } .ds-btn-filled:hover { background: color-mix(in oklab, var(--md-primary, #006b59) 92%, #fff); } .ds-btn-filled:active { border-radius: 8px; } .ds-btn-filled:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; }"
     },
     {
       "name": "Tonal Button",
@@ -660,7 +853,7 @@
       "refersTo": "button-tonal",
       "description": "The second emphasis; never an outlined button.",
       "html": "<button class=\"ds-btn-tonal\">Geld anfordern</button>",
-      "css": ".ds-btn-tonal { height: 40px; padding: 0 24px; border: 0; border-radius: 9999px; background: var(--md-secondary-container, #dae1ff); color: var(--md-on-secondary-container, #3c4665); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; transition: border-radius 360ms, box-shadow 150ms; } .ds-btn-tonal:hover { box-shadow: inset 0 0 0 100vmax rgb(60 70 101 / 0.08); } .ds-btn-tonal:active { border-radius: 8px; } .ds-btn-tonal:focus-visible { outline: 3px solid var(--md-primary, #0060a8); outline-offset: 2px; }"
+      "css": ".ds-btn-tonal { height: 40px; padding: 0 24px; border: 0; border-radius: 9999px; background: var(--md-secondary-container, #bbece9); color: var(--md-on-secondary-container, #1e4e4c); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; transition: border-radius 360ms, box-shadow 150ms; } .ds-btn-tonal:hover { box-shadow: inset 0 0 0 100vmax rgb(60 70 101 / 0.08); } .ds-btn-tonal:active { border-radius: 8px; } .ds-btn-tonal:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; }"
     },
     {
       "name": "Filter Chip",
@@ -668,14 +861,14 @@
       "refersTo": "filter-chip",
       "description": "The Übersicht chip row; the Vorgemerkt chip carries the amber dot.",
       "html": "<div class=\"ds-chips\"><button class=\"ds-chip\"><i></i>Vorgemerkt</button><button class=\"ds-chip\" aria-pressed=\"true\">Ausgänge</button><button class=\"ds-chip\">Kategorie</button></div>",
-      "css": ".ds-chips { display: flex; gap: 8px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 16px; border: 1px solid var(--md-outline-variant, #bfc7d5); border-radius: 8px; background: none; color: var(--md-on-surface-variant, #404753); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; } .ds-chip i { width: 8px; height: 8px; border-radius: 9999px; background: #8a6410; } .ds-chip[aria-pressed=true] { border-color: transparent; background: var(--md-secondary-container, #dae1ff); color: var(--md-on-secondary-container, #3c4665); } .ds-chip:hover { box-shadow: inset 0 0 0 100vmax rgb(64 71 83 / 0.08); } .ds-chip:focus-visible { outline: 3px solid var(--md-primary, #0060a8); outline-offset: 2px; }"
+      "css": ".ds-chips { display: flex; gap: 8px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 16px; border: 1px solid var(--md-outline-variant, #c0c8c4); border-radius: 8px; background: none; color: var(--md-on-surface-variant, #404845); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; } .ds-chip i { width: 8px; height: 8px; border-radius: 9999px; background: #8a6410; } .ds-chip[aria-pressed=true] { border-color: transparent; background: var(--md-secondary-container, #bbece9); color: var(--md-on-secondary-container, #1e4e4c); } .ds-chip:hover { box-shadow: inset 0 0 0 100vmax rgb(64 71 83 / 0.08); } .ds-chip:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; }"
     },
     {
       "name": "Flat Balance",
       "kind": "custom",
       "description": "The phone Übersicht balance: 48/500, -0.025em, 0.58em cents, Verfügbar at 14px, a staircase sparkline that opens the details in place.",
-      "html": "<section class=\"ds-bal\"><div><p class=\"ds-bal-fig\">794<small>,01 €</small></p><p class=\"ds-bal-sub\">Verfügbar <b>1.794,01 €</b></p></div><button class=\"ds-spark\" aria-label=\"Kontoverlauf\"><svg width=\"96\" height=\"36\" viewBox=\"0 0 96 36\"><path d=\"M3,30H18V24H33V26H48V14H63V18H78V8H93V33H3Z\" fill=\"rgb(0 96 168 / 0.12)\"/><path d=\"M3,30H18V24H33V26H48V14H63V18H78V8H93\" fill=\"none\" stroke=\"#0060a8\" stroke-width=\"2\"/><circle cx=\"93\" cy=\"8\" r=\"3.5\" fill=\"#0060a8\"/></svg></button></section>",
-      "css": ".ds-bal { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; color: var(--md-on-surface, #161c24); } .ds-bal-fig { margin: 0; font-size: 48px; line-height: 56px; font-weight: 500; letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; } .ds-bal-fig small { font-size: 0.58em; } .ds-bal-sub { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant, #404753); } .ds-bal-sub b { font-weight: 500; color: var(--md-on-surface, #161c24); } .ds-spark { display: grid; place-items: center; width: 112px; height: 48px; margin-bottom: 4px; border: 0; border-radius: 9999px; background: none; cursor: pointer; transition: background-color 150ms; } .ds-spark:hover { background: rgb(22 28 36 / 0.06); } .ds-spark:focus-visible { outline: 3px solid var(--md-primary, #0060a8); outline-offset: 2px; }"
+      "html": "<section class=\"ds-bal\"><div><p class=\"ds-bal-fig\">794<small>,01 €</small></p><p class=\"ds-bal-sub\">Verfügbar <b>1.794,01 €</b></p></div><button class=\"ds-spark\" aria-label=\"Kontoverlauf\"><svg width=\"96\" height=\"36\" viewBox=\"0 0 96 36\"><path d=\"M3,30H18V24H33V26H48V14H63V18H78V8H93V33H3Z\" fill=\"rgb(0 96 168 / 0.12)\"/><path d=\"M3,30H18V24H33V26H48V14H63V18H78V8H93\" fill=\"none\" stroke=\"#006b59\" stroke-width=\"2\"/><circle cx=\"93\" cy=\"8\" r=\"3.5\" fill=\"#006b59\"/></svg></button></section>",
+      "css": ".ds-bal { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; color: var(--md-on-surface, #181d1b); } .ds-bal-fig { margin: 0; font-size: 48px; line-height: 56px; font-weight: 500; letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; } .ds-bal-fig small { font-size: 0.58em; } .ds-bal-sub { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant, #404845); } .ds-bal-sub b { font-weight: 500; color: var(--md-on-surface, #181d1b); } .ds-spark { display: grid; place-items: center; width: 112px; height: 48px; margin-bottom: 4px; border: 0; border-radius: 9999px; background: none; cursor: pointer; transition: background-color 150ms; } .ds-spark:hover { background: rgb(22 28 36 / 0.06); } .ds-spark:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; }"
     },
     {
       "name": "Booking Row",
@@ -683,7 +876,7 @@
       "refersTo": "booking-row",
       "description": "A day header and bookings: 40dp neutral glyph disc (initials for a person), 16/500 name and amount, 14px meta; credits green, debits ink.",
       "html": "<div class=\"ds-day\">Heute</div><button class=\"ds-row\"><span class=\"ds-disc\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M6 6h15l-2 9H8L6 3H3\"/><circle cx=\"9\" cy=\"20\" r=\"1\"/><circle cx=\"18\" cy=\"20\" r=\"1\"/></svg></span><span class=\"ds-row-text\"><b>REWE</b><span>Lebensmittel · girocard</span></span><span class=\"ds-amt\">−23,40 €</span></button><button class=\"ds-row\"><span class=\"ds-disc\">AM</span><span class=\"ds-row-text\"><b>Anna Meier</b><span>Überweisung</span></span><span class=\"ds-amt ds-credit\">+50,00 €</span></button>",
-      "css": ".ds-day { padding: 12px 16px 4px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--md-on-surface-variant, #404753); } .ds-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 16px; border: 0; background: none; text-align: left; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background-color 150ms; } .ds-row:hover { background: color-mix(in srgb, var(--md-surface-container-high, #e3e8f4) 55%, transparent); } .ds-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--md-primary, #0060a8); } .ds-disc { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 9999px; background: var(--md-surface-container-high, #e3e8f4); color: var(--md-on-surface-variant, #404753); font-size: 14px; font-weight: 500; } .ds-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ds-row-text b { font-size: 16px; font-weight: 500; color: var(--md-on-surface, #161c24); } .ds-row-text span { font-size: 14px; color: var(--md-on-surface-variant, #404753); } .ds-amt { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums lining-nums; color: var(--md-on-surface, #161c24); white-space: nowrap; } .ds-credit { color: #0c7336; }"
+      "css": ".ds-day { padding: 12px 16px 4px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--md-on-surface-variant, #404845); } .ds-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 16px; border: 0; background: none; text-align: left; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background-color 150ms; } .ds-row:hover { background: color-mix(in srgb, var(--md-surface-container-high, #e5e9e6) 55%, transparent); } .ds-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--md-primary, #006b59); } .ds-disc { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 9999px; background: var(--md-surface-container-high, #e5e9e6); color: var(--md-on-surface-variant, #404845); font-size: 14px; font-weight: 500; } .ds-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ds-row-text b { font-size: 16px; font-weight: 500; color: var(--md-on-surface, #181d1b); } .ds-row-text span { font-size: 14px; color: var(--md-on-surface-variant, #404845); } .ds-amt { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums lining-nums; color: var(--md-on-surface, #181d1b); white-space: nowrap; } .ds-credit { color: #0c7336; }"
     },
     {
       "name": "Navigation Bar",
@@ -691,15 +884,15 @@
       "refersTo": "nav-bar",
       "description": "Three places on the phone; no FAB.",
       "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\" aria-current=\"page\"><span><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 11 12 4l9 7v9H3z\"/></svg></span>Übersicht</a><a class=\"ds-nav-item\"><span><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 8h14l-4-4M20 16H6l4 4\"/></svg></span>Zahlungen</a><a class=\"ds-nav-item\"><span><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M5 20V10M12 20V4M19 20v-7\"/></svg></span>Analyse</a></nav>",
-      "css": ".ds-nav { display: flex; height: 64px; background: var(--md-surface-container, #e9eefa); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--md-on-surface-variant, #404753); cursor: pointer; } .ds-nav-item span { display: grid; place-items: center; width: 56px; height: 32px; border-radius: 9999px; transition: background-color 231ms; } .ds-nav-item:hover span { background: rgb(64 71 83 / 0.08); } .ds-nav-item[aria-current] { color: var(--md-secondary, #535d7e); } .ds-nav-item[aria-current] span { background: var(--md-secondary-container, #dae1ff); color: var(--md-on-secondary-container, #3c4665); } .ds-nav-item:focus-visible { outline: 3px solid var(--md-primary, #0060a8); outline-offset: -3px; }"
+      "css": ".ds-nav { display: flex; height: 64px; background: var(--md-surface-container, #ebefec); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--md-on-surface-variant, #404845); cursor: pointer; } .ds-nav-item span { display: grid; place-items: center; width: 56px; height: 32px; border-radius: 9999px; transition: background-color 231ms; } .ds-nav-item:hover span { background: rgb(64 71 83 / 0.08); } .ds-nav-item[aria-current] { color: var(--md-secondary, #386664); } .ds-nav-item[aria-current] span { background: var(--md-secondary-container, #bbece9); color: var(--md-on-secondary-container, #1e4e4c); } .ds-nav-item:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: -3px; }"
     },
     {
       "name": "Grouped Settings List",
       "kind": "custom",
       "refersTo": "settings-row",
-      "description": "Einstellungen only: tiles on Container, 2px seams, 20px outer corners, primary subheader; the Nano row on Gemini's wash.",
-      "html": "<div class=\"ds-set\"><h3>Darstellung</h3><div class=\"ds-set-row\">Design<span>System</span></div><div class=\"ds-set-row ds-ai\">Gemini Nano<span>Bereit</span></div></div>",
-      "css": ".ds-set { display: flex; flex-direction: column; gap: 2px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-set h3 { margin: 0 0 6px; padding: 0 16px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--md-primary, #0060a8); } .ds-set-row { display: flex; justify-content: space-between; padding: 16px; border-radius: 4px; background: var(--md-surface-container, #e9eefa); font-size: 16px; color: var(--md-on-surface, #161c24); cursor: pointer; } .ds-set-row span { font-size: 14px; color: var(--md-on-surface-variant, #404753); } .ds-set-row:first-of-type { border-radius: 20px 20px 4px 4px; } .ds-set-row:last-of-type { border-radius: 4px 4px 20px 20px; } .ds-set-row:hover { box-shadow: inset 0 0 0 100vmax rgb(22 28 36 / 0.08); } .ds-ai { background-image: linear-gradient(115deg, color-mix(in srgb, #4285f4 26%, transparent) 0%, color-mix(in srgb, #9b72cb 20%, transparent) 55%, color-mix(in srgb, #d96570 18%, transparent) 100%); }"
+      "description": "Einstellungen only: tiles on Container, 2px seams, 20px outer corners, primary subheader; the Girovo AI row on its violet wash.",
+      "html": "<div class=\"ds-set\"><h3>Darstellung</h3><div class=\"ds-set-row\">Design<span>System</span></div><div class=\"ds-set-row ds-ai\">Girovo AI<span>Bereit</span></div></div>",
+      "css": ".ds-set { display: flex; flex-direction: column; gap: 2px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-set h3 { margin: 0 0 6px; padding: 0 16px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--md-primary, #006b59); } .ds-set-row { display: flex; justify-content: space-between; padding: 16px; border-radius: 4px; background: var(--md-surface-container, #ebefec); font-size: 16px; color: var(--md-on-surface, #181d1b); cursor: pointer; } .ds-set-row span { font-size: 14px; color: var(--md-on-surface-variant, #404845); } .ds-set-row:first-of-type { border-radius: 20px 20px 4px 4px; } .ds-set-row:last-of-type { border-radius: 4px 4px 20px 20px; } .ds-set-row:hover { box-shadow: inset 0 0 0 100vmax rgb(22 28 36 / 0.08); } .ds-ai { background-image: var(--ai-wash, linear-gradient(115deg, color-mix(in srgb, #7b4fe0 22%, transparent) 0%, color-mix(in srgb, #9b5cf0 12%, transparent) 55%, color-mix(in srgb, #006b59 10%, transparent) 100%)); }"
     },
     {
       "name": "Primary Tabs",
@@ -707,14 +900,14 @@
       "refersTo": "tab-primary",
       "description": "Umsatzdetails on an Android phone: Details, Notiz & Belege, Kategorie; a marked tab has a dot and sr-only text.",
       "html": "<div class=\"ds-tabs\" role=\"tablist\"><button role=\"tab\" aria-selected=\"true\">Details</button><button role=\"tab\" aria-selected=\"false\">Notiz &amp; Belege<i></i><span class=\"ds-sr\">, etwas angehängt</span></button><button role=\"tab\" aria-selected=\"false\">Kategorie</button></div>",
-      "css": ".ds-tabs { display: flex; box-shadow: inset 0 -1px 0 var(--md-outline-variant, #bfc7d5); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-tabs button { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 48px; padding: 0 8px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 500; color: var(--md-on-surface-variant, #404753); cursor: pointer; transition: color 150ms; } .ds-tabs button:hover { background: rgb(64 71 83 / 0.06); } .ds-tabs button:focus-visible { outline: 3px solid var(--md-primary, #0060a8); outline-offset: -3px; } .ds-tabs [aria-selected=true] { color: var(--md-primary, #0060a8); } .ds-tabs [aria-selected=true]::after { content: \"\"; position: absolute; left: 22%; right: 22%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--md-primary, #0060a8); } .ds-tabs i { width: 6px; height: 6px; border-radius: 9999px; background: var(--md-primary, #0060a8); } .ds-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }"
+      "css": ".ds-tabs { display: flex; box-shadow: inset 0 -1px 0 var(--md-outline-variant, #c0c8c4); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-tabs button { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 48px; padding: 0 8px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 500; color: var(--md-on-surface-variant, #404845); cursor: pointer; transition: color 150ms; } .ds-tabs button:hover { background: rgb(64 71 83 / 0.06); } .ds-tabs button:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: -3px; } .ds-tabs [aria-selected=true] { color: var(--md-primary, #006b59); } .ds-tabs [aria-selected=true]::after { content: \"\"; position: absolute; left: 22%; right: 22%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--md-primary, #006b59); } .ds-tabs i { width: 6px; height: 6px; border-radius: 9999px; background: var(--md-primary, #006b59); } .ds-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }"
     },
     {
       "name": "Amount Entry",
       "kind": "input",
       "description": "Überweisung part one on an Android phone: the amount typed into a 64/500 figure, the € at 34px, Verfügbar under it; the three-segment part bar above.",
       "html": "<div class=\"ds-entry\"><div class=\"ds-parts\"><span class=\"on\"></span><span></span><span></span></div><div class=\"ds-fig\"><input inputmode=\"decimal\" placeholder=\"0\" value=\"25,00\" size=\"5\"><span>€</span></div><p>Verfügbar <b>1.794,01 €</b></p></div>",
-      "css": ".ds-entry { font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; text-align: center; } .ds-parts { display: flex; gap: 4px; margin-bottom: 32px; } .ds-parts span { flex: 1; height: 4px; border-radius: 9999px; background: var(--md-secondary-container, #dae1ff); } .ds-parts .on { background: var(--md-primary, #0060a8); } .ds-fig { display: flex; align-items: baseline; justify-content: center; } .ds-fig input { width: 5.4ch; border: 0; background: none; text-align: right; font: inherit; font-size: 64px; line-height: 72px; font-weight: 500; letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; color: var(--md-on-surface, #161c24); caret-color: var(--md-primary, #0060a8); outline: none; } .ds-fig input:focus-visible { caret-color: var(--md-primary, #0060a8); } .ds-fig input::placeholder { color: var(--md-outline-variant, #bfc7d5); } .ds-fig span { margin-left: 6px; font-size: 34px; font-weight: 500; color: var(--md-on-surface-variant, #404753); } .ds-entry p { margin: 8px 0 0; font-size: 14px; color: var(--md-on-surface-variant, #404753); } .ds-entry b { font-weight: 500; color: var(--md-on-surface, #161c24); }"
+      "css": ".ds-entry { font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; text-align: center; } .ds-parts { display: flex; gap: 4px; margin-bottom: 32px; } .ds-parts span { flex: 1; height: 4px; border-radius: 9999px; background: var(--md-secondary-container, #bbece9); } .ds-parts .on { background: var(--md-primary, #006b59); } .ds-fig { display: flex; align-items: baseline; justify-content: center; } .ds-fig input { width: 5.4ch; border: 0; background: none; text-align: right; font: inherit; font-size: 64px; line-height: 72px; font-weight: 500; letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; color: var(--md-on-surface, #181d1b); caret-color: var(--md-primary, #006b59); outline: none; } .ds-fig input:focus-visible { caret-color: var(--md-primary, #006b59); } .ds-fig input::placeholder { color: var(--md-outline-variant, #c0c8c4); } .ds-fig span { margin-left: 6px; font-size: 34px; font-weight: 500; color: var(--md-on-surface-variant, #404845); } .ds-entry p { margin: 8px 0 0; font-size: 14px; color: var(--md-on-surface-variant, #404845); } .ds-entry b { font-weight: 500; color: var(--md-on-surface, #181d1b); }"
     },
     {
       "name": "Bank Tiles",
@@ -722,7 +915,7 @@
       "refersTo": "bank-tile",
       "description": "Anmeldung quick picks on Android: four by two, 56px, 16px corners, white with an inset hairline by day; 12px one-line labels.",
       "html": "<ul class=\"ds-banks\"><li><button><span class=\"ds-tile\">ING</span><span class=\"ds-lbl\">ING</span></button></li><li><button><span class=\"ds-tile\">S</span><span class=\"ds-lbl\">Sparkasse</span></button></li><li><button><span class=\"ds-tile\">DB</span><span class=\"ds-lbl\">Deutsche\nBank</span></button></li><li><button><span class=\"ds-tile\">VR</span><span class=\"ds-lbl\">Volksbank</span></button></li></ul>",
-      "css": ".ds-banks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 10px; margin: 0; padding: 0; list-style: none; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-banks button { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; border-radius: 16px; background: none; cursor: pointer; transition: background-color 150ms; } .ds-banks button:hover { background: var(--md-surface-container-high, #e3e8f4); } .ds-banks button:focus-visible { outline: 3px solid var(--md-primary, #0060a8); outline-offset: 2px; } .ds-tile { display: grid; place-items: center; width: 100%; height: 56px; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px var(--md-outline-variant, #bfc7d5); font-weight: 500; color: #0a2c5e; } .ds-lbl { font-size: 12px; line-height: 16px; white-space: pre-line; color: var(--md-on-surface-variant, #404753); }"
+      "css": ".ds-banks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 10px; margin: 0; padding: 0; list-style: none; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-banks button { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; border-radius: 16px; background: none; cursor: pointer; transition: background-color 150ms; } .ds-banks button:hover { background: var(--md-surface-container-high, #e5e9e6); } .ds-banks button:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; } .ds-tile { display: grid; place-items: center; width: 100%; height: 56px; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px var(--md-outline-variant, #c0c8c4); font-weight: 500; color: #0a2c5e; } .ds-lbl { font-size: 12px; line-height: 16px; white-space: pre-line; color: var(--md-on-surface-variant, #404845); }"
     },
     {
       "name": "Plus Plate",
@@ -735,12 +928,12 @@
   ],
   "narrative": {
     "northStar": "The Private Branch",
-    "overview": "Girovo is a bank branch that opens for one person. Nothing on the walls sells anything, every figure is the bank's own, and the counter is tidy. The look is Material 3 Expressive, drawn by the real `@m3e/web` components (wrapped in `components/ui.tsx`), in Google Sans Flex, on Material You's wallpaper roles on an Android phone and on Girovo's own blue scheme everywhere else (`app/material.css`).\n\nThe phone is the system's reference. Its home has one field at the head that searches every booking, action and setting and, on Android, answers a question about the bookings. Below it the balance is set flat, then a row of chips, then the bookings, then three places at the foot. The page is flat and list-first; tone, weight and space carry the hierarchy, and the colours that carry a value never follow the wallpaper.\n\nThe desktop (from 640px) followed the phone on 2026-10-24 (owner's choice): the Material Symbols, the type, the transfer's two parts, the tabbed Umsatzdetails and the brand-field Anmeldung. On 2026-11-04 it got a frame of its own, \"Konten als Ebenen\" (Round 6, the owner's pick; mocks in `.impeccable/mocks/desktop-shell/`): Google's desktop Material 3 Expressive instead of the phone's rail scaled up. A title bar and a labelled sidebar stand on a tinted canvas, the page is one white sheet beside them, and the accounts are layers ticked on and off like Calendar's calendars. The frame is the desktop's alone (`useDesktopFrame`: not `IS_ANDROID`, and at least 640px wide); Android keeps the classic shell at every width. What stays Android only — the wallpaper's colours and chart tones, the transitions, the phone's sheets and touch targets — is `IS_ANDROID` in code and `html[data-platform=\"android\"]` in CSS.",
+    "overview": "Girovo is a bank branch that opens for one person. Nothing on the walls sells anything, every figure is the bank's own, and the counter is tidy. The look is Material 3 Expressive, drawn by the real `@m3e/web` components (wrapped in `components/ui/`), in Google Sans Flex, on Material You's wallpaper roles on an Android phone and on Girovo's own Tanne scheme everywhere else (`app/material.css`).\n\nThe phone is the system's reference. Its home has one field at the head that searches every booking, action and setting and, on Android, answers a question about the bookings. Below it, with more than one account, every account at once: the Gesamtsaldo set flat, the kinds as chips, the accounts under their groups with their last booking (issue #19, 6.0). A press opens an account's page: its balance set flat, a row of chips, then the bookings. Three places stand at the foot. The page is flat and list-first; tone, weight and space carry the hierarchy, and the colours that carry a value never follow the wallpaper.\n\nThe desktop (from 640px) followed the phone on 2026-10-24 (owner's choice): the Material Symbols, the type, the transfer's two parts, the tabbed Umsatzdetails and the brand-field Anmeldung. On 2026-11-04 it got a frame of its own, \"Konten als Ebenen\" (Round 6, the owner's pick; mocks in `.impeccable/mocks/desktop-shell/`): Google's desktop Material 3 Expressive instead of the phone's rail scaled up. A title bar and a labelled sidebar stand on a tinted canvas, the page is one white sheet beside them, and the accounts are layers ticked on and off like Calendar's calendars. The frame is the desktop's alone (`useDesktopFrame`: not `IS_ANDROID`, and at least 640px wide); Android keeps the classic shell at every width. What stays Android only — the wallpaper's colours and chart tones, the transitions, the phone's sheets and touch targets — is `IS_ANDROID` in code and `html[data-platform=\"android\"]` in CSS.",
     "keyCharacteristics": [
       "Search-first home: a 56dp search bar is the only tinted shape at the top.",
-      "A flat 48/500 balance with tight tracking; no balance card on the phone.",
+      "A flat 48/500 balance with tight tracking; no balance card at any width.",
       "Three text sizes (12, 14, 16), one section step (18), one screen step (22), and display figures.",
-      "Weight 500 for emphasis on the phone; rank is weight and tone before size.",
+      "Weight 500 for emphasis; rank is weight and tone before size.",
       "Owned value colours: green, red, amber and orange each mean one thing.",
       "Three places, no FAB on the phone; Material Symbols Rounded, the current place filled."
     ],
@@ -752,7 +945,7 @@
       },
       {
         "name": "The Fixed Values Rule",
-        "body": "The value colours (including `chart-in` and `chart-out`), the brand plate, Plus Gold and Gemini's colours never take a wallpaper colour. Surfaces, ink, lines, the interactive colour and, on Android only, the six category slots and the rest follow Material You.",
+        "body": "The value colours (including `chart-in` and `chart-out`), the brand plate, Plus Gold and the AI mark's violet never take a wallpaper colour. Surfaces, ink, lines, the interactive colour and, on Android only, the six category slots and the rest follow Material You.",
         "section": "colors"
       },
       {
@@ -762,7 +955,7 @@
       },
       {
         "name": "The Symbol Rule",
-        "body": "On Android every app icon is a Material Symbol (`Icon`'s `ms` name) in a box of exactly 1em, sized in dp: `text-size-adjust: none`, so the system's larger text grows the words, never the glyph. `filled` sets FILL 1, used only for the current place in the navigation bar (24px). Gemini's spark and the avatar glyphs are pictures and stay drawn. The desktop keeps the line icons (24 grid, 1.8 stroke).",
+        "body": "Every app icon is a Material Symbol (`Icon`'s `ms` name) in a box of exactly 1em, sized in px (dp on the phone), so larger system or browser text grows the words, never the glyph: on the phone the icon is zoomed out by the text zoom and its box zoomed back in (see Large Text). `filled` sets FILL 1, used only for the current place in the navigation (24px). Girovo's AI mark and the avatar glyphs are pictures and stay drawn. A glyph that is only an outline at 18px may read as a letter (the flag read as an \"F\"): such an icon is drawn solid. The icon's own `display` sits in the base layer, so `hidden` and the Darstellung's glyph switch decide whether it shows.",
         "section": "typography"
       },
       {
@@ -772,7 +965,7 @@
       },
       {
         "name": "The Medium Weight Rule",
-        "body": "On the phone emphasis is 500, never 600 or 700. Rank comes from weight and tone before size.",
+        "body": "Emphasis is 500, never 600 or 700. Rank comes from weight and tone before size.",
         "section": "typography"
       },
       {
@@ -802,7 +995,12 @@
       },
       {
         "name": "The Phone's Page Rule",
-        "body": "On the phone's home the bookings are visible without scrolling. Whatever would push them down (summaries, the chart) goes behind a tap.",
+        "body": "On an account's page the bookings are visible without scrolling. Whatever would push them down (summaries, the chart) goes behind a tap. With more than one account the home is every account (issue #19), and the bookings are one press away.",
+        "section": "layout"
+      },
+      {
+        "name": "The Layers Rule",
+        "body": "On the desktop the ticked accounts are the Übersicht: their bookings one ledger, their balances one sum (never a partial one), and one ticked alone is that account's page. Zahlungen's badge, the month's marks and Analyse's scope (across the ticked accounts when there are several, the one account otherwise) follow the same ticks. A layer's colour is its chart slot by order, the same on its checkbox and on its rows' dot.",
         "section": "layout"
       },
       {
@@ -827,7 +1025,12 @@
       },
       {
         "name": "The Pinned Way Out Rule",
-        "body": "A dialog's actions and a panel's closing action sit in a footer below the scrolling body and never scroll away.",
+        "body": "A dialog's actions and a panel's closing action sit in a footer below the scrolling body and never scroll away — unless pinned header and footer together would take more than 45% of the screen (`useUnpinned`, the system's largest text): then the sheet scrolls as one, its way out at the end.",
+        "section": "components"
+      },
+      {
+        "name": "The Inert Rule",
+        "body": "While a layer is open everything outside it is `inert`, so neither touch nor a screen reader's swipe walks out of it into the page behind; live regions (toasts, status lines) stay outside it and keep speaking.",
         "section": "components"
       },
       {
@@ -854,29 +1057,24 @@
         "name": "The Two-Sign Rule",
         "body": "On paper a debit is ink and a credit green, and both signs are written out, so a grey copy says the same. A balance carries only its minus.",
         "section": "components"
-      },
-      {
-        "name": "The Layers Rule",
-        "body": "On the desktop the ticked accounts are the Übersicht: their bookings one ledger, their balances one sum (never a partial one), and one ticked alone is that account's page. Zahlungen's badge, the month's marks and Analyse's scope (across the ticked accounts when there are several, the one account otherwise) follow the same ticks. A layer's colour is its chart slot by order, the same on its checkbox and on its rows' dot.",
-        "section": "layout"
       }
     ],
     "dos": [
       "**Do** reach for tokens by name (`text-ink-2`, `bg-inset`, `var(--nav-bg)`) so the theme and Material You resolve themselves.",
       "**Do** put the look in `app/material.css` and only what a phone needs in `app/android.css` behind `data-platform=\"android\"`.",
       "**Do** route every amount through `<Money>` and every IBAN through `.iban`.",
-      "**Do** keep the phone to 12, 14, 16, 18 and 22 plus the display figures (48 for the balance, 32 to 36 for a lead).",
+      "**Do** keep the text to 12, 14, 16, 18 and 22 plus the display figures (48 for the balance, 32 to 36 for a lead).",
       "**Do** use the two heading treatments: 18/500 ink for a section, 14/500 variant ink for a subheader.",
-      "**Do** keep the bookings visible on the phone's first screen; put charts and summaries behind a tap.",
+      "**Do** keep the bookings visible on an account page's first screen; put charts and summaries behind a tap.",
       "**Do** give charts colours by rank (top six, rest grey), green for income and navy-slate for spending.",
-      "**Do** give every new Android icon an `ms` name from Material Symbols Rounded and add it to the subset.",
+      "**Do** give every new icon an `ms` name from Material Symbols Rounded and add it to the subset.",
       "**Do** use the spaced Gedankenstrich (\" – \") and German quotes („…“) in interface strings."
     ],
     "donts": [
       "**Don't** colour a debit red, or a credit card's balance.",
       "**Don't** use amber for anything but Vorgemerkt, or orange as text.",
-      "**Don't** let a value colour, a chart slot, a plate or Gemini's colours follow Material You.",
-      "**Don't** use 600 or 700 on the phone, or positive tracking on a figure.",
+      "**Don't** let a value colour, a chart slot, a plate or the AI mark's violet follow Material You.",
+      "**Don't** use 600 or 700, or positive tracking on a figure.",
       "**Don't** put a card, a shadow or a hairline grid on the page to group a section (Einstellungen's grouped list excepted).",
       "**Don't** float a FAB over the phone's bookings or add a fourth place to the navigation.",
       "**Don't** bring back an outlined secondary button.",
