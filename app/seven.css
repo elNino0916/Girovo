@@ -142,7 +142,7 @@
   height: 8px;
   border-radius: 4px;
   background-color: var(--md-outline-variant);
-  transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s;
+  transition: background-color 0.25s;
 }
 .n7-dot-on {
   width: 32px;
