@@ -23,7 +23,7 @@ SICHER UND PRIVAT
 • Quellcode verfügbar (PolyForm Perimeter License 1.0.1): github.com/elNino0916/Girovo
 
 DIESE VERSION
-• Ohne Googles Bibliotheken gebaut: Einen GiroCode scannt ZXing, den Text einer Rechnung liest Tesseract auf deinem Telefon
+• Ohne Google-Play-Dienste gebaut: Einen GiroCode scannt ZXing, den Text einer Rechnung liest Tesseract auf deinem Telefon
 • Ohne Gemini Nano: Deine Umsätze sortieren Girovos eigene Regeln in Kategorien
 • Alles inklusive – Girovo Plus gibt es nur in der Version aus Google Play
 • Updates kommen aus deinem F-Droid-Repository
