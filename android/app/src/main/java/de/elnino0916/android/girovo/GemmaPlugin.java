@@ -35,6 +35,7 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -92,6 +93,8 @@ public class GemmaPlugin extends Plugin {
     private boolean downloading;
     /** Raised to stop the download under way; `removing` also deletes what came. */
     private boolean stop;
+    /** Löschen under way (until its files are gone): no download starts meanwhile, it would write into what is being deleted. */
+    private boolean removing;
     private long received;
     private String error;
     private boolean unavailable;
@@ -105,6 +108,17 @@ public class GemmaPlugin extends Plugin {
     private ScheduledFuture<?> idle;
     /** When the last prompt ended. */
     private long used;
+
+    /** Whether a write failed for want of room: ENOSPC anywhere in the causes. */
+    private static boolean outOfSpace(Throwable e) {
+        for (Throwable c = e; c != null; c = c.getCause()) {
+            if (c instanceof android.system.ErrnoException
+                    && ((android.system.ErrnoException) c).errno == android.system.OsConstants.ENOSPC) return true;
+            String m = c.getMessage();
+            if (m != null && (m.contains("ENOSPC") || m.contains("No space left"))) return true;
+        }
+        return false;
+    }
 
     private File dir() {
         return new File(getContext().getNoBackupFilesDir(), "gemma");
@@ -171,7 +185,7 @@ public class GemmaPlugin extends Plugin {
     public void download(PluginCall call) {
         boolean start;
         synchronized (lock) {
-            start = supported() && !downloading && !ready();
+            start = supported() && !downloading && !removing && !ready();
             if (start) {
                 downloading = true;
                 stop = false;
@@ -201,22 +215,35 @@ public class GemmaPlugin extends Plugin {
 
     @PluginMethod
     public void remove(PluginCall call) {
+        synchronized (lock) {
+            removing = true;
+        }
         stopDownload();
-        loader.execute(() -> runner.execute(() -> {
-            unload();
-            deleteQuietly(model());
-            deleteQuietly(part());
-            File[] rest = dir().listFiles();
-            if (rest != null) for (File f : rest) deleteQuietly(f);
-            synchronized (lock) {
-                error = null;
-                unavailable = false;
-                fakeReady = false;
+        loader.execute(() -> {
+            try {
+                runner.execute(() -> {
+                    unload();
+                    deleteQuietly(model());
+                    deleteQuietly(part());
+                    File[] rest = dir().listFiles();
+                    if (rest != null) for (File f : rest) deleteQuietly(f);
+                    synchronized (lock) {
+                        error = null;
+                        unavailable = false;
+                        fakeReady = false;
+                        removing = false;
+                    }
+                    JSObject s = stateNow();
+                    notifyListeners("state", s);
+                    call.resolve(s);
+                });
+            } catch (RejectedExecutionException gone) {
+                // The page went away meanwhile (handleOnDestroy): nothing left to answer, and no crash on the shared loader.
+                synchronized (lock) {
+                    removing = false;
+                }
             }
-            JSObject s = stateNow();
-            notifyListeners("state", s);
-            call.resolve(s);
-        }));
+        });
     }
 
     /** { system, user, maxTokens } → { text: answer | null }, one at a time. */
@@ -271,7 +298,13 @@ public class GemmaPlugin extends Plugin {
                 Log.w(TAG, "close: " + closing);
             }
             used = System.currentTimeMillis();
-            idle = clock.schedule(() -> runner.execute(this::unloadIdle), IDLE_MS, TimeUnit.MILLISECONDS);
+            idle = clock.schedule(() -> {
+                try {
+                    runner.execute(this::unloadIdle);
+                } catch (RejectedExecutionException gone) {
+                    // Shut down with the page: the engine went with it.
+                }
+            }, IDLE_MS, TimeUnit.MILLISECONDS);
         }
     }
 
@@ -358,7 +391,8 @@ public class GemmaPlugin extends Plugin {
             }
         } catch (IOException e) {
             Log.w(TAG, "download: " + e);
-            failed = "network";
+            // The disk filled up during the 2.6 GB: room, not the network. What came stays for "Weiter laden".
+            failed = outOfSpace(e) ? "space" : "network";
         } catch (Throwable e) {
             Log.w(TAG, "download: " + e);
             deleteQuietly(part());
