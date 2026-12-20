@@ -236,6 +236,12 @@ declare global {
      * Absent on the desktop.
      */
     backend?: 'nano' | 'own';
+    /**
+     * A phone's own model that would not start in this run (`unavailable`),
+     * with Gemini Nano answering for it (mobile/bridges/gemma-pick.ts): the
+     * own model's row stays, with its error and Löschen.
+     */
+    standIn?: boolean;
   }
 
   /** window.electronGemma (src-tauri/src/bridge.js; on Android mobile/bridges/gemma.ts). */

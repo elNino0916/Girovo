@@ -190,7 +190,7 @@ export function AskReader() {
           }
           // Otherwise (no usable plan, or no model): Gemini Nano's short reading on a phone that has
           // it, the built-in model's elsewhere, and the rules decide (lib/ask-read.ts).
-          const nano = mobile?.ask && gemma?.backend !== 'own' ? mobile.ask : null;
+          const nano = mobile?.ask && (gemma?.backend !== 'own' || gemma.standIn) ? mobile.ask : null;
           const raw = nano ? await nano(ASK_SYSTEM, askText(q, own), ASK_MAX_TOKENS) : null;
           const reading = nano ? parseAskAnswer(raw, own) : await builtInReading(q, payees, askCategory);
           const read = readAsked(q, prev, { today, own, reading, contracts });
@@ -786,8 +786,9 @@ function TurnView({ turn, data, ctx, own, onShown, latest, first }: {
     return nameFits(style.name, about) ? style.name : null;
   }, [first, style.name, answer, details, turn.question]);
   const writer = useWriter(turn, turn.state === 'answered' ? answer : null, ctx, own, latest, style, details, address);
-  // A phone with Girovo's own model has no Gemini Nano to name.
-  const ownModel = useGemma()?.backend === 'own';
+  // A phone with Girovo's own model has no Gemini Nano to name, unless Nano stands in for it (gemma-pick.ts).
+  const gemmaNow = useGemma();
+  const ownModel = gemmaNow?.backend === 'own' && !gemmaNow.standIn;
   return (
     <li className="flex flex-col gap-3">
       {turn.question && (

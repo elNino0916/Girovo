@@ -34,10 +34,10 @@ export function useGemma(): GemmaState | null {
  * a phone's own download. A phone with Gemini Nano keeps Nano's own category
  * guesses and brand names (mobile/server/categories.ts).
  */
-export const gemmaWorks = (s: GemmaState | null): boolean => !!s?.supported && s.backend !== 'nano';
+export const gemmaWorks = (s: GemmaState | null): boolean => !!s?.supported && s.backend !== 'nano' && !s.standIn;
 
-/** Whether Gemma can answer now: loaded, and not given up on for this run (it would not start here). */
-export const gemmaUsable = (s: GemmaState | null): boolean => s?.state === 'ready' && !s.unavailable;
+/** Whether Gemma can answer now: loaded, and not given up on for this run (it would not start here) unless Gemini Nano stands in. */
+export const gemmaUsable = (s: GemmaState | null): boolean => s?.state === 'ready' && (!s.unavailable || !!s.standIn);
 
 /** Gemma's answer to one prompt, or null (not there, not ready, failed): the caller falls back. */
 export async function gemmaPrompt(system: string, user: string, maxTokens: number, json = false): Promise<string | null> {

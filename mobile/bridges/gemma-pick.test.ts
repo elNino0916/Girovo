@@ -51,3 +51,12 @@ test('a download under way or kept keeps its row once Nano 4 answers', () => {
 test('an own model that is on the phone but this phone cannot run does not hide Nano', () => {
   assert.equal(pick(nano4, { ...base, state: 'ready', supported: false }).backend, 'nano');
 });
+
+test('an own model that would not start: Nano 4 stands in, and the own row (with Löschen) stays', () => {
+  const broken = { ...base, state: 'ready' as const, unavailable: true };
+  const s = pick(nano4, broken);
+  assert.equal(s.backend, 'own');
+  assert.equal(s.standIn, true);
+  assert.equal(s.unavailable, true);
+  for (const nano of [nano3, none, null]) assert.equal(pick(nano, broken).standIn, undefined);
+});

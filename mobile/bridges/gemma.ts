@@ -72,8 +72,8 @@ export function installGemma(): GirovoGemmaBridge {
     remove: act(() => GirovoGemma.remove()),
     prompt: async (system, user, maxTokens, json = false) => {
       const now = last.state === 'ready' ? last : await current();
-      if (now.state !== 'ready' || now.unavailable) return null;
-      const asked = now.backend === 'nano'
+      if (now.state !== 'ready' || (now.unavailable && !now.standIn)) return null;
+      const asked = now.backend === 'nano' || now.standIn
         ? GirovoNano.prompt({ system, text: user, maxTokens, json })
         : GirovoGemma.prompt({ system, user, maxTokens, json });
       const text = (await asked.then((r) => r.text, () => null))?.trim();
