@@ -38,6 +38,8 @@ const SWIPE_PX = 48;
 type State = 'due' | 'open' | null;
 let state: State = null;
 let decided = false;
+/** Opened from Über Girovo while still due (an update, in the demo): due again once closed there. */
+let resume = false;
 const listeners = new Set<() => void>();
 const set = (s: State) => {
   state = s;
@@ -50,6 +52,7 @@ const subscribe = (l: () => void) => {
 
 /** Einstellungen → Über Girovo: the pages again. */
 export function openNewInSeven(): void {
+  resume = state === 'due';
   set('open');
 }
 
@@ -90,12 +93,16 @@ export function NewInSeven({ preview }: { preview?: { at?: number } } = {}) {
     return () => clearTimeout(timer);
   }, [shown, quiet, demo]);
 
+  // Seen in the demo (from Über Girovo) is not seen: the real first Übersicht after the update still gets them.
   const close = useCallback(() => {
-    set(null);
-    if (!preview) store.set(SEEN_KEY, '1');
-  }, [!!preview]); // eslint-disable-line react-hooks/exhaustive-deps
+    set(demo && resume ? 'due' : null);
+    resume = false;
+    if (!preview && !demo) store.set(SEEN_KEY, '1');
+  }, [!!preview, demo]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (shown !== 'open' || (demo && !preview)) return null;
+  // In the demo only from Über Girovo (the due showing waits above): drawn at
+  // once, never left open to come up over the login when the demo ends.
+  if (shown !== 'open') return null;
   return <Pages onDone={close} from={preview?.at ?? 0} />;
 }
 
