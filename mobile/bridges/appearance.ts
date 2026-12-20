@@ -2,7 +2,7 @@
 //
 //  - the palette: Material You, the wallpaper's colours, wherever the phone
 //    has them (Android 12 and later); Girovo's own Material colours — made
-//    from its blue, as on the desktop — before that.
+//    from its Tanne, as on the desktop — before that.
 //    <html data-palette="dynamic" | "girovo">; app/material.css does the rest.
 //  - the system bars' icons, light or dark, so they stay readable on whatever
 //    the app draws under them (the bars are transparent — edge to edge).

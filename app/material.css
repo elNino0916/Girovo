@@ -14,8 +14,9 @@
    here:
 
    - Colour: Material's colour roles (--md-*). By default Girovo's own: the
-     Vibrant scheme made from Signal Blue (#0864ad) by material-color-utilities
-     0.4.0 (SchemeVibrant, contrast 0), below. On an Android phone with
+     Tanne scheme of Girovo 7 (#006b59): Girovo's own recipe in HCT,
+     measured from 6.x's blue scheme (primary at the seed's hue, secondary
+     +16° at C24, tertiary +30° at C32, neutrals C5), below. On an Android phone with
      Material You the wallpaper's roles take their place
      (mobile/bridges/material-you.ts). The colours that carry a value never
      follow either: a credit is green, a negative balance red, vorgemerkt
@@ -91,63 +92,63 @@
      Zero specificity, so the wallpaper's roles — a plain :root rule added at
      run time — always win where the phone has them. */
   :where(:root[data-look='material']) {
-    --md-primary: #0060a8;
+    --md-primary: #006b59;
     --md-on-primary: #ffffff;
-    --md-primary-container: #d3e4ff;
-    --md-on-primary-container: #004880;
-    --md-inverse-primary: #a2c9ff;
-    --md-secondary: #535d7e;
+    --md-primary-container: #c6eade;
+    --md-on-primary-container: #005143;
+    --md-inverse-primary: #8fd4c1;
+    --md-secondary: #386664;
     --md-on-secondary: #ffffff;
-    --md-secondary-container: #dae1ff;
-    --md-on-secondary-container: #3c4665;
-    --md-tertiary: #5a5a8b;
+    --md-secondary-container: #bbece9;
+    --md-on-secondary-container: #1e4e4c;
+    --md-tertiary: #1a6871;
     --md-on-tertiary: #ffffff;
-    --md-tertiary-container: #e2dfff;
-    --md-on-tertiary-container: #424271;
-    --md-surface: #f8f9ff;
-    --md-surface-dim: #d5dae6;
-    --md-surface-bright: #f8f9ff;
+    --md-tertiary-container: #a9eef8;
+    --md-on-tertiary-container: #004f57;
+    --md-surface: #f9f9f7;
+    --md-surface-dim: #d7dbd8;
+    --md-surface-bright: #f9f9f7;
     --md-surface-container-lowest: #ffffff;
-    --md-surface-container-low: #eff4ff;
-    --md-surface-container: #e9eefa;
-    --md-surface-container-high: #e3e8f4;
-    --md-surface-container-highest: #dde3ee;
-    --md-on-surface: #161c24;
-    --md-on-surface-variant: #404753;
-    --md-outline: #707784;
-    --md-outline-variant: #bfc7d5;
-    --md-inverse-surface: #2b313a;
-    --md-inverse-on-surface: #ecf1fd;
+    --md-surface-container-low: #f0f5f1;
+    --md-surface-container: #ebefec;
+    --md-surface-container-high: #e5e9e6;
+    --md-surface-container-highest: #dfe3e0;
+    --md-on-surface: #181d1b;
+    --md-on-surface-variant: #404845;
+    --md-outline: #717975;
+    --md-outline-variant: #c0c8c4;
+    --md-inverse-surface: #2c312f;
+    --md-inverse-on-surface: #edf2ee;
     --md-scrim: #000000;
   }
   :where(:root[data-look='material'][data-theme='dark']) {
-    --md-primary: #a2c9ff;
-    --md-on-primary: #00315b;
-    --md-primary-container: #004880;
-    --md-on-primary-container: #d3e4ff;
-    --md-inverse-primary: #0060a8;
-    --md-secondary: #bbc5ea;
-    --md-on-secondary: #252f4d;
-    --md-secondary-container: #3c4665;
-    --md-on-secondary-container: #dae1ff;
-    --md-tertiary: #c3c1f9;
-    --md-on-tertiary: #2b2b59;
-    --md-tertiary-container: #424271;
-    --md-on-tertiary-container: #e2dfff;
-    --md-surface: #0e141c;
-    --md-surface-dim: #0e141c;
-    --md-surface-bright: #343a43;
-    --md-surface-container-lowest: #090f16;
-    --md-surface-container-low: #161c24;
-    --md-surface-container: #1a2028;
-    --md-surface-container-high: #252a33;
-    --md-surface-container-highest: #2f353e;
-    --md-on-surface: #dde3ee;
-    --md-on-surface-variant: #bfc7d5;
-    --md-outline: #8a919e;
-    --md-outline-variant: #404753;
-    --md-inverse-surface: #dde3ee;
-    --md-inverse-on-surface: #2b313a;
+    --md-primary: #8fd4c1;
+    --md-on-primary: #00382d;
+    --md-primary-container: #005143;
+    --md-on-primary-container: #c6eade;
+    --md-inverse-primary: #006b59;
+    --md-secondary: #a0cfcd;
+    --md-on-secondary: #003736;
+    --md-secondary-container: #1e4e4c;
+    --md-on-secondary-container: #bbece9;
+    --md-tertiary: #8dd2dc;
+    --md-on-tertiary: #00363c;
+    --md-tertiary-container: #004f57;
+    --md-on-tertiary-container: #a9eef8;
+    --md-surface: #101413;
+    --md-surface-dim: #101413;
+    --md-surface-bright: #353a38;
+    --md-surface-container-lowest: #0a0f0e;
+    --md-surface-container-low: #181d1b;
+    --md-surface-container: #1c211f;
+    --md-surface-container-high: #262b29;
+    --md-surface-container-highest: #313634;
+    --md-on-surface: #dfe3e0;
+    --md-on-surface-variant: #c0c8c4;
+    --md-outline: #8a938f;
+    --md-outline-variant: #404845;
+    --md-inverse-surface: #dfe3e0;
+    --md-inverse-on-surface: #2c312f;
     --md-scrim: #000000;
   }
 
@@ -500,7 +501,7 @@
   }
   /* Girovo's AI (Fragen, the recap, the asking bars, its Einstellungen rows): its own mark and wash, not Gemini's (owner 2026-11-11). */
   :root[data-look='material'] {
-    /* Girovo's AI mark and the wash under what it wrote (Girovo Next's violet over Girovo's blue, owner 2026-11-11):
+    /* Girovo's AI mark and the wash under what it wrote (Girovo Next's violet over Girovo's Tanne, owner 2026-11-11):
        brand colours, like the plate, so no wallpaper reaches them; the text on the wash keeps the row's own ink. */
     --ai-mark: #7b4fe0;
     /* Girovo AI's flat container (the page's main switch while on, components/settings/rows.tsx MainSwitch)
@@ -508,20 +509,20 @@
     --ai-container: #ece4ff;
     --ai-on-container: #2e1470;
     --ai-on-mark: #ffffff;
-    /* Girovo API's mark (components/icons.tsx ApiMarkIcon): Girovo's blue, a brand colour too. */
-    --api-mark: #0060a8;
+    /* Girovo API's mark (components/icons.tsx ApiMarkIcon): Girovo's Tanne, a brand colour too. */
+    --api-mark: #006b59;
     --ai-wash: linear-gradient(
       115deg,
       color-mix(in srgb, #7b4fe0 22%, transparent) 0%,
       color-mix(in srgb, #9b5cf0 12%, transparent) 55%,
-      color-mix(in srgb, #0060a8 10%, transparent) 100%
+      color-mix(in srgb, #006b59 10%, transparent) 100%
     );
     /* Stronger, for the one moment the wash is the whole surface ("Girovo AI ist bereit", components/insights/ai/AiReady.tsx). */
     --ai-wash-strong: linear-gradient(
       115deg,
       color-mix(in srgb, #7b4fe0 34%, transparent) 0%,
       color-mix(in srgb, #b085ff 20%, transparent) 55%,
-      color-mix(in srgb, #0060a8 14%, transparent) 100%
+      color-mix(in srgb, #006b59 14%, transparent) 100%
     );
   }
   :root[data-look='material'][data-theme='dark'] {
@@ -529,25 +530,25 @@
     --ai-container: #33295a;
     --ai-on-container: #ece4ff;
     --ai-on-mark: #2e1470;
-    --api-mark: #9ecaff;
+    --api-mark: #8fd4c1;
     --ai-wash: linear-gradient(
       115deg,
       color-mix(in srgb, #b085ff 20%, transparent) 0%,
       color-mix(in srgb, #9b5cf0 12%, transparent) 55%,
-      color-mix(in srgb, #a2c9ff 8%, transparent) 100%
+      color-mix(in srgb, #8fd4c1 8%, transparent) 100%
     );
     --ai-wash-strong: linear-gradient(
       115deg,
       color-mix(in srgb, #b085ff 30%, transparent) 0%,
       color-mix(in srgb, #9b5cf0 18%, transparent) 55%,
-      color-mix(in srgb, #a2c9ff 12%, transparent) 100%
+      color-mix(in srgb, #8fd4c1 12%, transparent) 100%
     );
   }
   :root[data-look='material'] [data-settings-group] > [data-item][data-tone='ai'] {
     background-image: var(--ai-wash);
   }
   /* A page's main switch (components/settings/rows.tsx MainSwitch): the switch on Girovo AI's violet, not
-     the app's blue, and the pill's own state layer, as a row's. Girovo API's (data-tone='api') keeps the blue. */
+     the app's Tanne, and the pill's own state layer, as a row's. Girovo API's (data-tone='api') keeps the Tanne. */
   :root[data-look='material'] [data-main-switch]:not([data-tone='api']) m3e-switch {
     --m3e-switch-selected-track-color: var(--ai-mark);
     --m3e-switch-selected-hover-track-color: var(--ai-mark);

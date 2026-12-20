@@ -2,25 +2,25 @@
 name: Girovo
 description: German online banking over FinTS, on your own machine. A private branch for one customer.
 colors:
-  md-primary: "#0060a8"
+  md-primary: "#006b59"
   md-on-primary: "#ffffff"
-  md-primary-container: "#d3e4ff"
-  md-on-primary-container: "#004880"
-  md-secondary: "#535d7e"
-  md-secondary-container: "#dae1ff"
-  md-on-secondary-container: "#3c4665"
-  md-tertiary-container: "#e2dfff"
-  md-surface: "#f8f9ff"
+  md-primary-container: "#c6eade"
+  md-on-primary-container: "#005143"
+  md-secondary: "#386664"
+  md-secondary-container: "#bbece9"
+  md-on-secondary-container: "#1e4e4c"
+  md-tertiary-container: "#a9eef8"
+  md-surface: "#f9f9f7"
   md-surface-container-lowest: "#ffffff"
-  md-surface-container-low: "#eff4ff"
-  md-surface-container: "#e9eefa"
-  md-surface-container-high: "#e3e8f4"
-  md-surface-container-highest: "#dde3ee"
-  md-on-surface: "#161c24"
-  md-on-surface-variant: "#404753"
-  md-outline: "#707784"
-  md-outline-variant: "#bfc7d5"
-  md-inverse-surface: "#2b313a"
+  md-surface-container-low: "#f0f5f1"
+  md-surface-container: "#ebefec"
+  md-surface-container-high: "#e5e9e6"
+  md-surface-container-highest: "#dfe3e0"
+  md-on-surface: "#181d1b"
+  md-on-surface-variant: "#404845"
+  md-outline: "#717975"
+  md-outline-variant: "#c0c8c4"
+  md-inverse-surface: "#2c312f"
   green: "#0c7336"
   green-soft: "#eaf4ee"
   red: "#c8102e"
@@ -204,7 +204,7 @@ components:
 
 **Creative North Star: "The Private Branch"**
 
-Girovo is a bank branch that opens for one person. Nothing on the walls sells anything, every figure is the bank's own, and the counter is tidy. The look is Material 3 Expressive, drawn by the real `@m3e/web` components (wrapped in `components/ui/`), in Google Sans Flex, on Material You's wallpaper roles on an Android phone and on Girovo's own blue scheme everywhere else (`app/material.css`).
+Girovo is a bank branch that opens for one person. Nothing on the walls sells anything, every figure is the bank's own, and the counter is tidy. The look is Material 3 Expressive, drawn by the real `@m3e/web` components (wrapped in `components/ui/`), in Google Sans Flex, on Material You's wallpaper roles on an Android phone and on Girovo's own Tanne scheme everywhere else (`app/material.css`).
 
 The phone is the system's reference. Its home has one field at the head that searches every booking, action and setting and, on Android, answers a question about the bookings. Below it, with more than one account, every account at once: the Gesamtsaldo set flat, the kinds as chips, the accounts under their groups with their last booking (issue #19, 6.0). A press opens an account's page: its balance set flat, a row of chips, then the bookings. Three places stand at the foot. The page is flat and list-first; tone, weight and space carry the hierarchy, and the colours that carry a value never follow the wallpaper.
 
@@ -223,8 +223,8 @@ The desktop (from 640px) followed the phone on 2026-10-24 (owner's choice): the 
 Material's colour roles carry surfaces, ink, lines and the one interactive colour; Girovo's tokens (`--paper`, `--ink`, `--accent`, …) map onto them in `app/material.css`. Girovo's scheme sits at zero specificity so Material You's runtime roles win on the phone. The frontmatter holds the light values; the dark theme keeps the names. "Schwarzer Hintergrund" (`<html data-black>`, a switch under Sprache & Darstellung, off by default) puts the dark theme's page on #000 and leaves every surface that stands on it at its tone; the desktop's sheet keeps its edge with a hairline.
 
 ### Primary
-- **Girovo Blue** (`md-primary`; `accent`, `focus`, `chart-line`): what can be pressed. Filled buttons, links, a checked control, a focused field, the sparkline, the Kontoverlauf line, Einstellungen's group subheaders.
-- **Blue Container** (`md-primary-container`; `stage`): the rail's FAB and the Anmeldung's brand field.
+- **Girovo Tanne** (`md-primary`, Girovo 7's blue green, owner 2026-12-20, `.impeccable/mocks/decision/seven-color/`; 6.x was Girovo Blue #0060a8; `accent`, `focus`, `chart-line`): what can be pressed. Filled buttons, links, a checked control, a focused field, the sparkline, the Kontoverlauf line, Einstellungen's group subheaders.
+- **Tanne Container** (`md-primary-container`; `stage`): the rail's FAB and the Anmeldung's brand field.
 
 ### Secondary
 - **Tonal Wash** (`md-secondary-container`): the tonal button, a selected chip, the navigation indicator pill.
@@ -250,7 +250,7 @@ Material's colour roles carry surfaces, ink, lines and the one interactive colou
 ### Brand and Partner Colours (literal)
 - **Brand Navy** (`brand-plate`): the G€ plate only.
 - **Plus Gold** (`plus-gold`): the G€ in gold on the navy plate, Girovo Plus's mark and every door to Plus.
-- **Girovo's AI** (`ai-mark`, `ai-mark-dark` by night; `--ai-mark`, `--ai-wash` in `app/material.css`): the mark's one colour, Girovo Next's violet, and a thin 115° wash over Container (the violet at 22%, a lighter violet at 12%, Girovo's blue at 10%) under everything Girovo's AI wrote. Text on it keeps the row's ink. Not Gemini's colours or spark (owner, 2026-11-11): Girovo never borrows a provider's branding.
+- **Girovo's AI** (`ai-mark`, `ai-mark-dark` by night; `--ai-mark`, `--ai-wash` in `app/material.css`): the mark's one colour, Girovo Next's violet, and a thin 115° wash over Container (the violet at 22%, a lighter violet at 12%, Girovo's Tanne at 10%) under everything Girovo's AI wrote. Text on it keeps the row's ink. Not Gemini's colours or spark (owner, 2026-11-11): Girovo never borrows a provider's branding.
 
 ### Chart Palette
 Categories take `chart-1` to `chart-6` **by rank** within a chart; the rest are `chart-rest`. The slots are an order, not a mapping. Income is `chart-in`, spending `chart-out` (never red). The Kontoverlauf is a staircase line over a flat 12% area, never a gradient.
@@ -402,13 +402,13 @@ Subheader type on the page's own ground, sticky. A Buchungstag still ahead says 
 Nine pages, one shown at a time (`lib/settings-pages.ts`, sorted anew 2026-11-14): Girovo AI (Girovo Next; on Android where the phone can ask), Girovo API (empty for now); Sicherheit & Datenschutz (Anmeldung, Dieses Gerät, Was das Gerät verlässt), Benachrichtigungen; Umsätze & Kategorien (Beim Anmelden abrufen, Auf diesem Gerät behalten, Kategorien), Daten & Sicherung (Abgleich, Sicherung, Gespeicherte Daten); Sprache & Darstellung (on Android "Sprache"), Updates (only in a build with the updater or Google Play's newer version), Über Girovo. A page with nothing on it is left out. On a phone Einstellungen opens on their list, in those four clusters as separate grouped lists (Plus above them in the Play build): a 40dp disc in the primary container with the page's 22px glyph, the name at 16/500, and under it at 14 what is on the page or how it is set ("Fingerabdruck, automatisches Abmelden", "Deutsch"), two lines at most. A page opens as a screen of its own with its name in the top app bar; back leads to the list. Inside a page, rows group under primary subheaders where it holds several kinds of thing. Rows are 16 for the name and 14 for the line under it, with 22px glyphs. The search's setting opens its page.
 
 ### Scrollbars (the desktop, 6.0)
-No native bar and no gutter: content reaches the sheet's edge. A thumb floats over whatever scrolls (`components/shell/FloatingScrollbars.tsx`): 6px, fully round, 4px from the edge and 8px from the ends, the variant ink at 72 %. It shows while the scroller moves or while the mouse is within 16px of its edge (then 10px and full variant ink), turns Girovo Blue while dragged, and fades a second after the last movement. The phone keeps Android's own overlay bars.
+No native bar and no gutter: content reaches the sheet's edge. A thumb floats over whatever scrolls (`components/shell/FloatingScrollbars.tsx`): 6px, fully round, 4px from the edge and 8px from the ends, the variant ink at 72 %. It shows while the scroller moves or while the mouse is within 16px of its edge (then 10px and full variant ink), turns Girovo Tanne while dragged, and fades a second after the last movement. The phone keeps Android's own overlay bars.
 
 ### Navigation
 M3E's navigation bar on the phone, with three places: Übersicht · Zahlungen · Analyse (the internal tab id `contracts` is labelled Zahlungen). There is no FAB on the phone; Überweisen lives at the head of Zahlungen and in the search. On Android from 640px M3E's nav items form the 96dp rail, Überweisen as a small primary-container FAB at its top, Einstellungen at its foot. On the desktop the frame's sidebar holds them (Layout): Überweisen as M3E's extended FAB, the places as M3E nav-menu items, the month, Konten, Einstellungen at the foot; folded, M3E's vertical nav items. On the phone Einstellungen and Mitteilungen are rows in the Sitzung panel behind the avatar, and the avatar carries the unread dot.
 
 ### Girovo's AI mark
-"Strich-Funke" (owner's pick, 2026-11-11, `.impeccable/mocks/decision/next-ai/mark/`): a twinkle drawn with the G€ plate's rounded strokes, four bars (the upright ones a little longer than the level ones) and two short diagonals at full strength, in the one AI colour (`AiMarkIcon`, components/icons.tsx; balanced 2026-11-14, `.impeccable/mocks/decision/ai-brand/logos2.html` 3). Where Girovo AI's name is a title (its page and row, the switch, the conversation's head, "Girovo AI ist bereit", the Plus perk) it is a wordmark, `AiWordmark` (components/shell/BrandMark.tsx, owner's pick G "Steigend"): "Girovo" growing bolder letter by letter from 330 to 580, "AI" at 760 in the AI colour. Girovo API's is `ApiWordmark` (pick D "Eingabe"): "Girovo", "API" in Plex Mono 600 in Girovo's blue, a cursor block after it; its icon is two angle brackets around a point. In a sentence both names stay plain text. It marks Fragen, the month recap, the asking bars, the search bar and title bar where a question can be asked, and the AI rows in Einstellungen, on the AI wash. "Gemini Nano" stays plain text where Nano really reads a question (Einstellungen' model row on Play phones); no Gemini logo or colour anywhere. A model never states a figure; the app computes it.
+"Strich-Funke" (owner's pick, 2026-11-11, `.impeccable/mocks/decision/next-ai/mark/`): a twinkle drawn with the G€ plate's rounded strokes, four bars (the upright ones a little longer than the level ones) and two short diagonals at full strength, in the one AI colour (`AiMarkIcon`, components/icons.tsx; balanced 2026-11-14, `.impeccable/mocks/decision/ai-brand/logos2.html` 3). Where Girovo AI's name is a title (its page and row, the switch, the conversation's head, "Girovo AI ist bereit", the Plus perk) it is a wordmark, `AiWordmark` (components/shell/BrandMark.tsx, owner's pick G "Steigend"): "Girovo" growing bolder letter by letter from 330 to 580, "AI" at 760 in the AI colour. Girovo API's is `ApiWordmark` (pick D "Eingabe"): "Girovo", "API" in Plex Mono 600 in Girovo's Tanne, a cursor block after it; its icon is two angle brackets around a point. In a sentence both names stay plain text. It marks Fragen, the month recap, the asking bars, the search bar and title bar where a question can be asked, and the AI rows in Einstellungen, on the AI wash. "Gemini Nano" stays plain text where Nano really reads a question (Einstellungen' model row on Play phones); no Gemini logo or colour anywhere. A model never states a figure; the app computes it.
 
 ### Fragen (Girovo Next, 7.0)
 Asking is a conversation (owner's pick "Gespräch", 2026-11-11; `.impeccable/mocks/decision/next-ai/a-gespraech.png`). In Girovo Next the AI pieces stand on the AI wash with Girovo's own mark on every platform.

@@ -13,7 +13,7 @@
 // second word filled with amber running into orange. A Girovo Next does the
 // same in violet: a violet plate with the G€ in white, "Girovo Next" with its
 // second word in violet. A release's wordmark carries its number the same
-// way, set larger, bolder and filled with a blue gradient ("Girovo 6.1"). The
+// way, set larger, bolder and filled with a gradient of Girovo's Tanne ("Girovo 7"). The
 // bar and the login's field follow the theme, so the gradients do too
 // (--brand-nightly, --brand-next, --brand-numeral in app/globals.css): deep
 // by day, bright by night.
@@ -80,7 +80,7 @@ export function BrandPlate({ className, tone = 'standard', size }: { className?:
  * The wordmark, in the caller's size and weight: "Girovo Nightly" on a
  * nightly, its second word in an amber-to-orange gradient; "Girovo Next" on
  * Next, its second word in violet; on a release "Girovo" and its number, a
- * third larger, centred on the word and bolder, in a blue gradient ("Girovo 6.1").
+ * third larger, centred on the word and bolder, in a gradient of Girovo's Tanne ("Girovo 7").
  * Only "Girovo" truncates.
  */
 export function BrandName({ className }: { className?: string }) {
@@ -168,8 +168,8 @@ export function AiWordmark({ className }: { className?: string }) {
 /**
  * Girovo API's wordmark ("Eingabe", owner's pick 2026-11-14,
  * .impeccable/mocks/decision/ai-brand/wordmarks.html D): "Girovo" in the
- * line's own face and weight, "API" in Girovo's mono at 600 in Girovo's blue
- * (--api-mark), and a cursor after it, a block of the same blue at 45%. It
+ * line's own face and weight, "API" in Girovo's mono at 600 in Girovo's Tanne
+ * (--api-mark), and a cursor after it, a block of the same Tanne at 45%. It
  * stands where Girovo API's name is a title (its page, its row), never in a
  * sentence. The words are real text, so it reads and is found as "Girovo API";
  * the cursor is a picture.
