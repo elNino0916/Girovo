@@ -30,6 +30,8 @@ export const de = {
   via: (name: string) => `über ${name}`,
   /** A booking with neither a name nor a booking text. */
   fallbackName: 'Buchung',
+  /** The name of a cash withdrawal whose payee is only the bank's code for the machine ("GA"). */
+  atmName: 'Geldautomat',
   category: 'Kategorie',
   chooseCategory: 'Kategorie wählen',
   entryDate: 'Buchungstag',
@@ -203,6 +205,8 @@ export const de = {
     foreignCurrency: (currency: string) => `Fremdwährung ${currency}`,
     /** A cash machine's record: "Geldautomat · 17.09., 15:55". */
     atm: (day: string, time: string) => `Geldautomat · ${day}, ${time}`,
+    /** The same record under a row already named Geldautomat: "17.09., 15:55". */
+    atmWhen: (day: string, time: string) => `${day}, ${time}`,
   },
 
   /** The kind of booking, as a tag in the drawer names it (lib/categorize.ts BookingKind). */
@@ -598,6 +602,7 @@ export const en: typeof de = {
   clock: (time) => time,
   via: (name) => `via ${name}`,
   fallbackName: 'Transaction',
+  atmName: 'Cash machine',
   category: 'Category',
   chooseCategory: 'Choose category',
   entryDate: 'Booking date',
@@ -737,6 +742,7 @@ export const en: typeof de = {
     creditVia: (card) => `Credit · ${card}`,
     foreignCurrency: (currency) => `Foreign currency ${currency}`,
     atm: (day, time) => `Cash machine · ${day}, ${time}`,
+    atmWhen: (day, time) => `${day}, ${time}`,
   },
 
   kinds: {

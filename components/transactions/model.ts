@@ -186,7 +186,10 @@ export function serviceName(raw: string): string {
 }
 
 // A cash machine's own record: "GA NR00004471 BLZ57069999 0 17.09/15.55".
-const ATM_RECORD = /\bGA\s?NR\S*\s+BLZ\s?\d+\s+\d+\s+(\d{2})\.(\d{2})\/(\d{2})\.(\d{2})\b/;
+// A payee that is only the bank's code for the machine ("GA", "GAA", "GA NR00004471 …").
+const ATM_CODE = /^(?:GAA?|ATM)(?:\s?NR\S*.*)?$/i;
+// The Sparkasse adds "UHR" and where the machine stands: "… 0 21.12/12.29UHR RATHAUS".
+const ATM_RECORD = /\bGA\s?NR\S*\s+BLZ\s?\d+\s+\d+\s+(\d{2})\.(\d{2})\/(\d{2})\.(\d{2})(?:\s?UHR)?(?![\p{L}\d])[ \t]*([^\n]*)/iu;
 
 export function txText(tx: SerializedTransaction): TxText {
   const cache = textCache();
@@ -219,10 +222,11 @@ export function txText(tx: SerializedTransaction): TxText {
   const plainName = (tidy
     ? brand || (shop && displayName(repairBankText(shop))) || displayName(rawName)
     : bankName) || bookingText || words.fallbackName;
-  const name = aiNameOf(tx) || plainName;
   // The second line repeats nothing the first already says: a purpose that
   // is just the payee's name again gives way to the booking text.
   const kind = bookingKind(tx);
+  const named = aiNameOf(tx) || plainName;
+  const name = kind === 'bargeld' && ATM_CODE.test(named.trim()) ? words.atmName : named;
   // Re-cased for reading ("MIETE WHG 3.OG" → "Miete WHG 3.OG") and rid of
   // PayPal's reference block — the list only; the drawer keeps the bank's
   // own text.
@@ -258,7 +262,10 @@ export function txText(tx: SerializedTransaction): TxText {
       ].filter(Boolean).join(' · ')
     : atm
       // "Geldautomat · 17.09., 15:55" — what the machine's record says, in words.
-      ? words.card.atm(dayMonth(+atm[1], +atm[2]), `${atm[3]}:${atm[4]}`)
+      ? [
+          (name === words.atmName ? words.card.atmWhen : words.card.atm)(dayMonth(+atm[1], +atm[2]), `${atm[3]}:${atm[4]}`),
+          atm[5].trim() ? displayName(atm[5].trim()) : '',
+        ].filter(Boolean).join(' · ')
       : shop
         ? words.via(serviceName(rawName))
         : condenseRefs(prettyPurpose(parsed.text));
