@@ -102,6 +102,12 @@
     :root[data-platform='android'] [data-align]:has([data-search-view]) {
       padding: 0;
     }
+    /* Full-screen pages that keep clear of the bars themselves (Neu in Girovo 7,
+       Girovo AI ist bereit): a sheet's top padding would push their last row,
+       Fertig included, under the gesture bar. */
+    :root[data-platform='android'] :is(.n7-layer, .ai-ready-layer) {
+      padding: 0;
+    }
     /* A flow of several steps (the transfer, Geld anfordern): Material's
        full-screen dialog — edge to edge, its header below the status bar. */
     :root[data-platform='android'] :is([data-align='center'], [data-align='bottom']):has([data-panel]) {

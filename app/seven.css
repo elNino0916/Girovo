@@ -62,6 +62,9 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* A scrolling box answers touches itself: without this a sideways swipe over
+     the page went to the browser, never to the page turn. */
+  touch-action: pan-y;
   overscroll-behavior: contain;
 }
 .n7-page {

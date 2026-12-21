@@ -149,6 +149,16 @@ function Pages({ onDone, from }: { onDone: () => void; from: number }) {
     setAt(next);
   };
 
+  /** A sideways swipe turns the page. */
+  const swipe = (x: number, y: number) => {
+    const s = start.current;
+    start.current = null;
+    if (!s) return;
+    const dx = x - s.x;
+    if (Math.abs(dx) <= SWIPE_PX || Math.abs(dx) <= Math.abs(y - s.y)) return;
+    go(at + (dx < 0 ? 1 : -1));
+  };
+
   return (
     <Overlay open onClose={onDone} labelledBy={titleId} describedBy={textId} className="n7-layer">
       <div
@@ -157,15 +167,14 @@ function Pages({ onDone, from }: { onDone: () => void; from: number }) {
           if (e.key === 'ArrowRight') { e.preventDefault(); go(at + 1); }
           if (e.key === 'ArrowLeft') { e.preventDefault(); go(at - 1); }
         }}
-        onPointerDown={(e) => { start.current = { x: e.clientX, y: e.clientY }; }}
-        onPointerUp={(e) => {
-          const s = start.current;
-          start.current = null;
-          if (!s) return;
-          const dx = e.clientX - s.x;
-          if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(e.clientY - s.y)) go(at + (dx < 0 ? 1 : -1));
-        }}
-        onPointerCancel={() => { start.current = null; }}
+        // A finger through touch events: they still end when the browser took the gesture
+        // for a scroll (a pointer gets cancelled then). A mouse or pen through pointer events.
+        onTouchStart={(e) => { const p = e.touches[0]; start.current = e.touches.length === 1 ? { x: p.clientX, y: p.clientY } : null; }}
+        onTouchEnd={(e) => { const p = e.changedTouches[0]; if (p) swipe(p.clientX, p.clientY); }}
+        onTouchCancel={() => { start.current = null; }}
+        onPointerDown={(e) => { if (e.pointerType !== 'touch') start.current = { x: e.clientX, y: e.clientY }; }}
+        onPointerUp={(e) => { if (e.pointerType !== 'touch') swipe(e.clientX, e.clientY); }}
+        onPointerCancel={(e) => { if (e.pointerType !== 'touch') start.current = null; }}
       >
         <div className="n7-head">
           <span className="n7-name">{w.title}</span>
