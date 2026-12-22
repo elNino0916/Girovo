@@ -4,7 +4,6 @@ import { Dialog, FinTSClient, FinTSConfig, Message, type BankingInformation, typ
 import { fetchStatements, type StatementsResponse } from './fints-statements.ts';
 import { CARD_STATEMENT_SEG } from './fints-cards.ts';
 import { PENDING_SEG, PendingInteraction } from './fints-pending.ts';
-import { MAX_APPROVAL_ROUNDS } from './fints-continuation.ts';
 import type { ClientResponseWithResult, FinTSClientEx } from './fints-types';
 
 // A whole dialog with a bank that spreads its answer over several messages
@@ -296,26 +295,25 @@ test('a bank that wants another approval for the next page: the poll waits for i
   ]);
 });
 
-test('a refused follow-up keeps the pages already there, as a refused page does without an approval', async () => {
+test('a refused follow-up fails the read: the pages before it never pass for the whole answer', async () => {
+  // Taken for the whole answer, they would replace the kept bookings of the days that are missing (lib/history.ts mergeDelivery).
   const bank = fakeBank({ order: 'HKKAZ', pages: 3, approval: true, refuse: 2 });
   const resp = await withBank(bank, async (client) => {
     const first = await fetchStatements(client, GIRO, new Date(2025, 0, 1));
     return (await client.getAccountStatementsWithTan(first.tanReference!)) as StatementsResponse;
   });
-  assert.equal(resp.success, true);
-  assert.deepEqual(amounts(resp), [-10]);
-  assert.deepEqual(bank.sent, ['HKIDN', 'HKKAZ', 'HKTAN:S', 'HKKAZ@AUF-2', 'HKEND']);
+  assert.equal(resp.success, false);
+  assert.ok(resp.bankAnswers.some((a) => a.code === 9210), 'the bank says why');
 
-  // Without an approval the same refusal costs the same page and no more.
   const plain = fakeBank({ order: 'HKKAZ', pages: 3, refuse: 2 });
   const plainResp = await withBank(plain, (client) => fetchStatements(client, GIRO, new Date(2025, 0, 1)));
-  assert.deepEqual(amounts(plainResp), [-10]);
-  assert.deepEqual(plain.sent, ['HKIDN', 'HKKAZ', 'HKKAZ@AUF-2', 'HKEND']);
+  assert.equal(plainResp.success, false);
+  assert.deepEqual(plain.sent.slice(0, 3), ['HKIDN', 'HKKAZ', 'HKKAZ@AUF-2']);
 });
 
-test('a bank that keeps asking for approvals is followed a bounded number of times', async () => {
-  const pages = MAX_APPROVAL_ROUNDS + 3;
-  const bank = fakeBank({ order: 'HKKAZ', pages, approval: true, approvalAfter: Array.from({ length: pages }, (_, i) => i + 1) });
+test('a bank that wants an approval for every page is followed to the end', async () => {
+  const pages = 13;
+  const bank = fakeBank({ order: 'HKKAZ', pages, approval: true, approvalAfter: Array.from({ length: pages - 1 }, (_, i) => i + 1) });
   const resp = await withBank(bank, async (client) => {
     let r = (await fetchStatements(client, GIRO, new Date(2025, 0, 1))) as ClientResponseWithResult;
     for (let polls = 0; r.requiresTan && polls < pages + 2; polls++) {
@@ -324,16 +322,12 @@ test('a bank that keeps asking for approvals is followed a bounded number of tim
     return r as StatementsResponse;
   });
   assert.equal(resp.success, true);
-  assert.equal(resp.requiresTan, false);
-  // The first approved page and one more for each round followed; the answer stands there.
-  assert.equal(amounts(resp).length, MAX_APPROVAL_ROUNDS + 1);
-  assert.equal(bank.sent.filter((m) => m === 'HKTAN:S').length, MAX_APPROVAL_ROUNDS + 1);
+  assert.deepEqual(amounts(resp), Array.from({ length: pages }, (_, i) => -10 * (i + 1)));
   assert.equal(bank.sent.at(-1), 'HKEND');
 });
 
-// A TAN asked for part-way through lib-fints' own page loop (patches/lib-fints+1.5.3.patch,
-// Dialog.handlePartedMessages): without the patch the TAN request was dropped there and
-// the pages so far stood as the whole answer.
+// A TAN asked for part-way through lib-fints' own page loop (Dialog.handlePartedMessages):
+// the pages before it wait for the approval.
 
 test('a TAN asked for part-way, with no approval before: it is asked for, and then every page arrives in order', async () => {
   const bank = fakeBank({ order: 'HKKAZ', pages: 3, approvalAfter: [1] });
@@ -375,21 +369,19 @@ test('a decoupled approval polled while still waiting: the pages before it are k
   assert.deepEqual(bank.sent, ['HKIDN', 'HKKAZ', 'HKKAZ@AUF-2', 'HKTAN:S', 'HKTAN:S', 'HKTAN:S', 'HKKAZ@AUF-3', 'HKEND']);
 });
 
-test('the approval part-way turned down: the pages before it stand', async () => {
+test('the approval part-way turned down fails the read', async () => {
   const bank = fakeBank({ order: 'HKKAZ', pages: 3, approvalAfter: [1], refuseApproved: true });
   const resp = await withBank(bank, async (client) => {
     const first = await fetchStatements(client, GIRO, new Date(2025, 0, 1));
     assert.equal(first.requiresTan, true);
     return (await client.getAccountStatementsWithTan(first.tanReference!)) as StatementsResponse;
   });
-  assert.equal(resp.success, true);
-  assert.deepEqual(amounts(resp), [-10]);
+  assert.equal(resp.success, false);
+  assert.ok(resp.bankAnswers.some((a) => a.code === 9942));
 });
 
 test('a bank that names the same Aufsetzpunkt again is not followed in circles', async () => {
   const bank = fakeBank({ order: 'HKKAZ', pages: 6, repeatMark: true });
-  const resp = await withBank(bank, (client) => fetchStatements(client, GIRO, new Date(2025, 0, 1)));
-  assert.equal(resp.success, true);
-  assert.deepEqual(amounts(resp), [-10, -20]);
-  assert.deepEqual(bank.sent, ['HKIDN', 'HKKAZ', 'HKKAZ@AUF-2', 'HKEND']);
+  await assert.rejects(withBank(bank, (client) => fetchStatements(client, GIRO, new Date(2025, 0, 1))), /same continuation mark/);
+  assert.deepEqual(bank.sent, ['HKIDN', 'HKKAZ', 'HKKAZ@AUF-2']);
 });

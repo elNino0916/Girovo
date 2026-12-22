@@ -110,7 +110,9 @@ test('lib-fints requests run under the policy; other fetches pass through', asyn
   try {
     const client = new HttpClient(URL_);
     const message = { encode: () => "HNHBK:1:3+'" } as unknown as Parameters<HttpClient['sendMessage']>[0];
-    await assert.rejects(client.sendMessage(message), (e: unknown) => e instanceof BankUnavailable && e.status === 503);
+    // lib-fints wraps what broke; its dialog hands the cause on (patches/, lib/fints-dialog.test.ts).
+    const cause = (e: unknown) => (e as Error).cause;
+    await assert.rejects(client.sendMessage(message), (err: unknown) => { const e = cause(err); return e instanceof BankUnavailable && e.status === 503; });
     assert.ok(seen[0] instanceof AbortSignal, 'the bank request carries a signal');
 
     // Outside a bank call: untouched, error page and all.
@@ -121,7 +123,7 @@ test('lib-fints requests run under the policy; other fetches pass through', asyn
     // A caller's signal reaches the request inside lib-fints.
     const ctrl = new AbortController();
     ctrl.abort();
-    await assert.rejects(withBankSignal(ctrl.signal, () => client.sendMessage(message)), (e: unknown) => e instanceof BankRequestCancelled);
+    await assert.rejects(withBankSignal(ctrl.signal, () => client.sendMessage(message)), (e: unknown) => cause(e) instanceof BankRequestCancelled);
   } finally {
     globalThis.fetch = original;
     console.warn = warn;

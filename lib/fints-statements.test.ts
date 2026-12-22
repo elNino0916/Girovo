@@ -117,3 +117,14 @@ test('a card\'s answer is cut to the asked end; other accounts\' answers stand a
   assert.equal(cutToAsked('card', '2026-11-04', all, blocks, '2026-11-04').transactions.length, 4, 'up to today: nothing to cut');
   assert.equal(cutToAsked('camt', '2026-09-30', all, blocks, '2026-11-04').transactions.length, 4);
 });
+
+test('camt: a report without a balance or an entry is an empty day; bookings without a balance still fail the read', () => {
+  const camt = (body: string) => `<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.08"><BkToCstmrAcctRpt><GrpHdr><MsgId>1</MsgId></GrpHdr><Rpt><Id>1</Id><Acct><Id><IBAN>DE02120300000000202051</IBAN></Id></Acct>${body}</Rpt></BkToCstmrAcctRpt></Document>`;
+  const read = (body: string) => {
+    const r = response();
+    quietly(() => new NotedStatementInteractionCAMT('1', undefined, undefined).handleResponse(answer('HICAZ', [{ bookedTransactions: [camt(body)] }]), r));
+    return r.statements;
+  };
+  assert.deepEqual(read(''), []);
+  assert.throws(() => read('<Ntry><Amt Ccy="EUR">1.00</Amt><CdtDbtInd>DBIT</CdtDbtInd></Ntry>'), /balance/i);
+});

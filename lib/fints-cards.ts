@@ -23,7 +23,6 @@
 
 import type { Balance, Message, Segment, Statement, StatementResponse, Transaction } from 'lib-fints';
 import { CreditCardStatementInteraction, splitBySeparator } from './fints-internals.js';
-import { continuesAfterApproval } from './fints-continuation.ts';
 import { msgs } from './i18n/index.ts';
 
 export const CARD_STATEMENT_SEG = 'DKKKU';
@@ -166,9 +165,9 @@ export function cardStatements(segments: readonly DikkuSegment[]): { statements:
 
 /**
  * lib-fints' DKKKU request, read here (see the top of this file); a long list's
- * further pages arrive after an approval as without one (lib/fints-continuation.ts).
+ * further pages arrive after an approval as without one (lib-fints).
  */
-export class CardStatementInteraction extends continuesAfterApproval(CreditCardStatementInteraction) {
+export class CardStatementInteraction extends CreditCardStatementInteraction {
   handleResponse(response: Message, answer: Parameters<CreditCardStatementInteraction['handleResponse']>[1]): void {
     // Answered as a statement answer, not lib-fints' own card shape (see the top of this file).
     const clientResponse = answer as unknown as StatementResponse;

@@ -213,9 +213,11 @@ fn this_test_process_is_an_unknown_publisher() {
   assert_eq!(me.exe.to_lowercase(), exe.to_string_lossy().to_lowercase());
   assert_eq!(me.sha256, identify::sha256_of(&exe).unwrap());
   assert_eq!(me.sha256.len(), 64);
-  // Cargo's test programs are unsigned and carry no version resource: the file's name.
+  // Unsigned. On Windows tauri-build puts the app's version resource into the
+  // test program too, whose FileDescription is the name; elsewhere the file's.
   assert_eq!(me.publisher, identify::Publisher::unknown());
-  assert_eq!(me.name, exe.file_name().unwrap().to_string_lossy());
+  let file = exe.file_name().unwrap().to_string_lossy();
+  assert_eq!(me.name, if cfg!(windows) { "Girovo" } else { &*file });
   // Started by cargo (or a shell): a parent, itself without one.
   let parent = me.parent.as_ref().expect("a parent process");
   assert_ne!(parent.pid, me.pid);

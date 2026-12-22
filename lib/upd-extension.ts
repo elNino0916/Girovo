@@ -3,7 +3,7 @@
 // it can carry the account's balance in AcctBal, "analog HISAL"; then the
 // spec asks clients not to send a separate balance request. Version 00.00
 // is only {"umsltzt": …}. lib-fints reads the field but drops it; Girovo's
-// patch (patches/lib-fints+1.5.3.patch) keeps it as `extension`.
+// patch (patches/lib-fints+1.7.0.patch) keeps it as `extension`.
 //
 // Pure and node-test-safe: no path aliases, `.ts` on sibling imports.
 
