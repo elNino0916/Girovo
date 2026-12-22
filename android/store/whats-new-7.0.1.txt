@@ -1,0 +1,8 @@
+<en-US>
+• Neu in Girovo 7: swipe through the pages, and Fertig on the last page is no longer hidden
+• Cash withdrawals are called Geldautomat, with the time and place of the machine
+</en-US>
+<de-DE>
+• Neu in Girovo 7: Die Seiten lassen sich wischen, und Fertig auf der letzten Seite ist nicht mehr verdeckt
+• Bargeld vom Automaten heißt Geldautomat, mit Uhrzeit und Ort des Automaten
+</de-DE>
