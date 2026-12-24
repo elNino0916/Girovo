@@ -94,7 +94,7 @@ export function TxFilterBar({
           The vertical padding is room for the focus ring, which a scroller
           would otherwise clip. A wide window wraps instead: a mouse has no
           sideways swipe, and a scrollbar-less row would hide its end. */}
-      <div className="-mx-4 -my-1 flex items-center gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:-mx-5 sm:flex-wrap sm:overflow-x-visible sm:px-5">
+      <div className="-mx-4 -my-2 flex items-center gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:-mx-5 sm:flex-wrap sm:overflow-x-visible sm:px-5">
         {leading}
         {/* A search handed over from the search view: shown, and taken away in one press. */}
         {filter.query.trim() && (

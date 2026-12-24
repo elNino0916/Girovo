@@ -273,8 +273,6 @@ export const de = {
     asOf: (time: string) => `Stand ${time}`,
     change: 'Ändern geht hier nicht: Lösche den Auftrag und lege ihn neu an.',
     remove: 'Löschen …',
-    /** The delete button's full name, for a screen reader. */
-    removeLabel: (kind: Kind, name: string) => `${kind === 'standing' ? 'Dauerauftrag' : 'Terminüberweisung'} an ${name} löschen …`,
     deleted: 'Gelöscht',
     deletedToast: (kind: Kind, name: string) =>
       `${kind === 'standing' ? 'Dauerauftrag' : 'Terminüberweisung'} an ${name} gelöscht.`,
@@ -288,7 +286,6 @@ export const de = {
   /** Changing one (components/transfer/ChangeOrder.tsx): amount, purpose, date or rhythm — never the payee. */
   change: {
     button: 'Ändern …',
-    buttonLabel: (kind: Kind, name: string) => `${kind === 'standing' ? 'Dauerauftrag' : 'Terminüberweisung'} an ${name} ändern …`,
     title: { standing: 'Dauerauftrag ändern', dated: 'Terminüberweisung ändern' } as Record<Kind, string>,
     intro: 'Du kannst Betrag, Verwendungszweck und Termin ändern, aber nicht den Empfänger.',
     payee: 'Empfänger',
@@ -314,7 +311,6 @@ export const de = {
   /** Pausing a Dauerauftrag (components/transfer/PauseOrder.tsx). */
   pause: {
     button: 'Pausieren …',
-    buttonLabel: (name: string) => `Dauerauftrag an ${name} pausieren …`,
     title: 'Dauerauftrag pausieren',
     intro: 'In dieser Zeit überweist deine Bank nichts. Danach läuft er normal weiter.',
     from: 'Pause ab',
@@ -628,7 +624,6 @@ export const en: typeof de = {
     asOf: (time) => `As of ${time}`,
     change: 'Changing an order is not possible here: delete it and create it again.',
     remove: 'Delete…',
-    removeLabel: (kind, name) => `Delete ${kind === 'standing' ? 'standing order' : 'scheduled transfer'} to ${name}…`,
     deleted: 'Deleted',
     deletedToast: (kind, name) => `${kind === 'standing' ? 'Standing order' : 'Scheduled transfer'} to ${name} deleted.`,
     deleteUnclear: 'It is unclear whether your bank deleted the order. Do not delete it again until you have chosen “Refresh”.',
@@ -638,7 +633,6 @@ export const en: typeof de = {
 
   change: {
     button: 'Change…',
-    buttonLabel: (kind, name) => `Change ${kind === 'standing' ? 'standing order' : 'scheduled transfer'} to ${name}…`,
     title: { standing: 'Change standing order', dated: 'Change scheduled transfer' },
     intro: 'You can change the amount, payment reference and date, but not the payee.',
     payee: 'Payee',
@@ -662,7 +656,6 @@ export const en: typeof de = {
 
   pause: {
     button: 'Pause…',
-    buttonLabel: (name) => `Pause standing order to ${name}…`,
     title: 'Pause standing order',
     intro: 'Your bank transfers nothing during this time. After that it runs as usual.',
     from: 'Pause from',

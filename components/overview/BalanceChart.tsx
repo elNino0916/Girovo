@@ -456,7 +456,7 @@ export function BalanceChart({
                 fontSize={12}
                 fontWeight={600}
                 fill={g.below ? 'var(--red)' : 'var(--ink-2)'}
-                stroke="var(--surface)"
+                stroke="var(--paper)"
                 strokeWidth={4}
                 strokeLinejoin="round"
                 paintOrder="stroke"
@@ -472,7 +472,7 @@ export function BalanceChart({
                 textAnchor={zeroLabel.start ? 'start' : 'end'}
                 fontSize={12}
                 fill="var(--ink-3)"
-                stroke="var(--surface)"
+                stroke="var(--paper)"
                 strokeWidth={4}
                 strokeLinejoin="round"
                 paintOrder="stroke"

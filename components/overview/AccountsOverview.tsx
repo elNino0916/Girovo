@@ -277,6 +277,8 @@ export function AccountsOverview({ pane = false }: {
 
   return (
     <section aria-labelledby={titleId} className="min-w-0">
+      {/* A phone: the head on the brand field, the accounts on the sheet under it (app/material.css). The pane has neither. */}
+      <div data-field-head={pane ? undefined : ''}>
       {/* Gesamtsaldo, with "Konten anordnen" and the eye at the row's end. */}
       <div className="-mr-2 flex min-h-12 items-center justify-between gap-2">
         <h2 id={titleId} className="text-[14px] leading-5 font-medium text-ink-2 sm:text-[16px] sm:leading-6">{words.total}</h2>
@@ -329,14 +331,14 @@ export function AccountsOverview({ pane = false }: {
       <div className={pane ? undefined : 'sm:flex sm:items-end sm:justify-between sm:gap-6'}>
         <div ref={figureRef} tabIndex={-1} aria-busy={loadingAllBalances || undefined} className="min-w-0 outline-none">
           {figures.total != null ? (
-            <div className="flex items-end justify-between gap-4">
+            <div className="flex flex-wrap items-end justify-between gap-x-4">
               <p data-balance className={cx('min-w-0 leading-none', (privacy || figures.total >= 0) && 'text-headline')}>
                 <Money
                   value={figures.total / 100}
                   tone="auto"
                   split
                   // In the pane a lead (36), so the open account's balance beside it stays the larger figure.
-                  className={pane ? 'text-[36px] leading-[44px] font-medium' : 'text-[48px] leading-[56px] font-medium'}
+                  className={pane ? 'text-[36px] leading-[44px] font-medium' : 'text-[48px] leading-[56px] font-medium max-sm:text-[clamp(40px,12.6vw,52px)] max-sm:leading-[60px]'}
                   centsClassName="text-[0.58em]"
                 />
               </p>
@@ -451,6 +453,8 @@ export function AccountsOverview({ pane = false }: {
         </figure>
       )}
 
+      </div>
+
       {detailsOpen && (
         <Overlay open onClose={() => setDetailsOpen(false)} label={words.detailsTitle} align="bottom">
           <Sheet onClose={() => setDetailsOpen(false)}>
@@ -464,7 +468,9 @@ export function AccountsOverview({ pane = false }: {
       )}
 
       {/* The kinds as filters; from 640px the grouping and "Alle Salden abrufen" at the row's end. */}
-      <div className="-mx-4 mt-5 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:mt-6 sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden">
+      <div data-field-sheet={pane ? undefined : ''}>
+      {/* The padding is room for the chips' 48dp touch targets, which the scroller would clip. */}
+      <div className="-mx-4 -my-2 flex items-center gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:mx-0 sm:mt-6 sm:mb-0 sm:overflow-visible sm:p-0 [&::-webkit-scrollbar]:hidden">
         {kinds.length > 1 && (
           <div role="group" aria-label={words.filterLabel} className={pane ? 'flex min-w-0 flex-wrap gap-2' : 'flex shrink-0 gap-2 sm:flex-wrap'}>
             <FilterChip selected={!shownFilter} onClick={() => setFilter(null)}>{words.all}</FilterChip>
@@ -579,6 +585,7 @@ export function AccountsOverview({ pane = false }: {
           </Button>
         </div>
       )}
+      </div>
 
       {arranging && <ArrangeSheet onClose={() => setArranging(false)} />}
     </section>

@@ -251,7 +251,8 @@ export function AccountHero() {
       <h2 id={titleId} className="sr-only">{words.title(label)}</h2>
       <AccountHead account={a} label={label} />
 
-      <div className="flex items-end justify-between gap-4">
+      {/* A balance too long to stand beside its sparkline sends it to the next line. */}
+      <div className={cx('flex items-end justify-between gap-x-4', main && 'flex-wrap')}>
         <div ref={figureRef} tabIndex={-1} aria-busy={figureLoading || undefined} className="min-w-0 outline-none">
           {main ? (
             <>
@@ -262,7 +263,7 @@ export function AccountHero() {
                   currency={main.currency}
                   tone={card ? 'plain' : 'auto'}
                   split
-                  className="text-[48px] leading-[56px] font-medium"
+                  className="text-[48px] leading-[56px] font-medium max-sm:text-[clamp(40px,12.6vw,52px)] max-sm:leading-[60px]"
                   centsClassName="text-[0.58em]"
                 />
               </p>
@@ -356,6 +357,7 @@ function DepotHero({ account }: { account: SerializedAccount }) {
   const tr = useT();
   const words = tr.depot;
   const figureRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const acct = account.accountNumber;
   const p = portfolios[acct];
   const loading = portfolioLoading === acct;
@@ -369,34 +371,31 @@ function DepotHero({ account }: { account: SerializedAccount }) {
     void loadPortfolio(account);
   };
   const asOf = p && (
-    <p className="tnum mt-2 text-[13px] leading-snug text-ink-3">
+    <p className="tnum mt-1 text-[14px] leading-5 text-ink-2">
       {words.asOf(new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(p.readAt)))}
     </p>
   );
   return (
-    <HeroFrame label={label}>
-      <div className="@container px-5 pt-5 pb-6 sm:px-8 sm:pt-7 sm:pb-7">
+    <section className="min-w-0" aria-labelledby={titleId}>
+        <h2 id={titleId} className="sr-only">{tr.insights.hero.title(label)}</h2>
         <div ref={figureRef} tabIndex={-1} aria-busy={loading || undefined} className="min-w-0 outline-none">
-          <p className="text-[14px] leading-snug font-semibold text-ink-2">
-            {words.total}
-            <span className="font-normal text-ink-3"> · {label}</span>
-          </p>
+          <p className="text-[14px] leading-5 font-medium text-ink-2">{words.total}</p>
           {p?.totalValue != null ? (
             <>
-              <p className="mt-1.5 leading-none font-bold tracking-[-0.015em] text-headline">
+              <p data-balance className="leading-none text-headline">
                 <Money
                   value={p.totalValue}
                   currency={p.currency}
                   tone="plain"
                   split
-                  className="text-[40px] @min-[520px]:text-[52px]"
-                  centsClassName="text-[0.5em] font-semibold"
+                  className="text-[48px] leading-[56px] font-medium max-sm:text-[clamp(40px,12.6vw,52px)] max-sm:leading-[60px]"
+                  centsClassName="text-[0.58em]"
                 />
               </p>
               {asOf}
             </>
           ) : loading ? (
-            <Skeleton className="mt-2 h-10 w-56 max-w-full rounded-[6px] @min-[520px]:h-12" />
+            <Skeleton className="mt-2 h-10 w-56 max-w-full rounded-[6px]" />
           ) : failure ? (
             <FigureNote problem title={tr.common.fetchFailed} action={{ label: tr.common.retry, run: read }} busy={busy}>
               {failure.message}
@@ -415,8 +414,7 @@ function DepotHero({ account }: { account: SerializedAccount }) {
         {/* The read, announced once — here, not again by the tile below. */}
         <p role="status" className="sr-only">{loading ? words.loading : ''}</p>
         <AccountLine account={account} />
-      </div>
-    </HeroFrame>
+    </section>
   );
 }
 
@@ -525,17 +523,6 @@ function AccountHead({ account, label }: { account: SerializedAccount; label: st
         )}
       </p>
     </div>
-  );
-}
-
-function HeroFrame({ label, children }: { label: string; children: ReactNode }) {
-  const id = useId();
-  const t = useT();
-  return (
-    <section data-hero className="panel min-w-0 overflow-clip" aria-labelledby={id}>
-      <h2 id={id} className="sr-only">{t.insights.hero.title(label)}</h2>
-      {children}
-    </section>
   );
 }
 

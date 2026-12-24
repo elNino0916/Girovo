@@ -73,7 +73,7 @@ export function Sidebar({ open, actions }: { open: boolean; actions: ShellAction
         <>
           {actions.canTransfer && (
             <M3eFab
-              variant="primary-container"
+              variant="primary"
               size="small"
               extended={open}
               lowered
@@ -305,7 +305,7 @@ function SettingsSections({ open }: { open: boolean }) {
         <span className="truncate text-[22px] leading-7 font-medium">{t.common.nav.settings}</span>
       </div>
       <div
-        className="mb-3.5 flex h-10 shrink-0 items-center gap-2.5 rounded-full bg-[var(--md-surface-container-high)] pr-1 pl-3.5 text-ink-2 transition-colors duration-150 hover:bg-[var(--md-surface-container-highest)]"
+        className="mb-3.5 flex h-10 shrink-0 items-center gap-2.5 rounded-full bg-[var(--on-field)] pr-1 pl-3.5 text-ink-2 transition-colors duration-150 hover:bg-[var(--on-field-hover)]"
         onMouseDown={(e) => {
           // A press beside the text (the glyph, the padding) still means the field.
           if (e.target !== inputRef.current && !(e.target as HTMLElement).closest('button')) {
@@ -415,7 +415,7 @@ function SideRow({ page, glyph, title, summary, on, alert, onClick }: {
       className={cx(
         'row-focus flex h-14 w-full items-center gap-3 px-3 text-left transition-colors duration-150',
         on
-          ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]'
+          ? 'bg-[var(--field-current)] text-[var(--md-on-primary-container)]'
           : 'bg-[var(--frame-sheet)] text-ink hover:bg-[color-mix(in_srgb,var(--md-on-surface)_6%,var(--frame-sheet))]',
       )}
     >

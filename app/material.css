@@ -99,8 +99,8 @@
     --md-inverse-primary: #8fd4c1;
     --md-secondary: #386664;
     --md-on-secondary: #ffffff;
-    --md-secondary-container: #bbece9;
-    --md-on-secondary-container: #1e4e4c;
+    --md-secondary-container: #d9e8e1;
+    --md-on-secondary-container: #123f35;
     --md-tertiary: #1a6871;
     --md-on-tertiary: #ffffff;
     --md-tertiary-container: #a9eef8;
@@ -129,8 +129,8 @@
     --md-inverse-primary: #006b59;
     --md-secondary: #a0cfcd;
     --md-on-secondary: #003736;
-    --md-secondary-container: #1e4e4c;
-    --md-on-secondary-container: #bbece9;
+    --md-secondary-container: #22433b;
+    --md-on-secondary-container: #cbe9de;
     --md-tertiary: #8dd2dc;
     --md-on-tertiary: #00363c;
     --md-tertiary-container: #004f57;
@@ -290,6 +290,27 @@
     --focus: var(--md-primary);
     --scrim: color-mix(in srgb, var(--md-scrim) 32%, transparent);
 
+    /* The brand field: the login's green, kept as the app's frame. The desktop's
+       title bar and sidebar stand on it, on a phone the top bar and the Übersicht's
+       head; everything read lies on the sheet over it. Mixed from the roles, so with
+       Material You it takes the wallpaper's colour. What is pressed on it
+       (the search, a chip's ground) is --on-field. */
+    --field: color-mix(in oklab, var(--md-primary-container) 72%, var(--md-surface-container-high));
+    --on-field: color-mix(in srgb, #fff 62%, var(--field));
+    --on-field-hover: color-mix(in srgb, #fff 78%, var(--field));
+
+    /* The current row among white ones on the field: a step deeper than it. */
+    --field-current: color-mix(in oklab, var(--md-primary) 24%, var(--field));
+
+    /* Categories by rank: one hue in steps, so they are never read as the
+       accounts, whose layers are the chart slots' own hues. */
+    --rank-1: color-mix(in oklab, var(--md-primary) 50%, var(--md-on-surface));
+    --rank-2: color-mix(in oklab, var(--md-primary) 76%, var(--md-on-surface));
+    --rank-3: var(--md-primary);
+    --rank-4: color-mix(in oklab, var(--md-primary) 84%, var(--md-surface-container-lowest));
+    --rank-5: color-mix(in oklab, var(--md-primary) 71%, var(--md-surface-container-lowest));
+    --rank-6: color-mix(in oklab, var(--md-primary) 60%, var(--md-surface-container-lowest));
+
     --chart-line: var(--md-primary);
     --chart-area: color-mix(in srgb, var(--md-primary) 12%, transparent);
     --chart-grid: color-mix(in srgb, var(--md-outline-variant) 60%, transparent);
@@ -308,12 +329,17 @@
     --menu-selected: var(--md-tertiary-container);
     --menu-selected-ink: var(--md-on-tertiary-container);
     --dialog-bg: var(--md-surface-container-high);
-    --progress-track: var(--md-secondary-container);
+    /* Mixed from the action's own colour, so an empty track reads on the field as on the sheet. */
+    --progress-track: color-mix(in srgb, var(--md-primary) 24%, transparent);
     --snackbar-bg: var(--md-inverse-surface);
     --snackbar-ink: var(--md-inverse-on-surface);
     --snackbar-action: var(--md-inverse-primary);
   }
   :root[data-look='material'][data-theme='dark'] {
+    --field-current: var(--md-primary-container);
+    --field: color-mix(in oklab, var(--md-primary-container) 30%, var(--md-surface-container-lowest));
+    --on-field: color-mix(in srgb, #fff 9%, var(--field));
+    --on-field-hover: color-mix(in srgb, #fff 14%, var(--field));
     --shadow-tile: 0 0 0 1px rgb(255 255 255 / 0.06);
     /* Dark notices in the dark theme (owner, 2026-11-08): Material's inverse
        surface would make every toast a bright card on a dark screen. They
@@ -362,28 +388,98 @@
   @media (min-width: 640px) {
     :root[data-look='material'] [data-shell]:not([data-frame]) {
       padding-left: 96px;
+      background-color: var(--field);
+    }
+    /* A tablet or a phone on its side: the rail and the top bar are the field,
+       the page the sheet beside them, as in the desktop's frame. */
+    :root[data-look='material'] [data-shell]:not([data-frame]) > header {
+      --bar: var(--field);
+      --search-bg: var(--on-field);
+    }
+    :root[data-look='material'] [data-shell]:not([data-frame]) > [data-scroll-root] {
+      border-top-left-radius: 28px;
+      background-color: var(--md-surface);
+    }
+    :root[data-look='material'] [data-rail] {
+      background-color: var(--field);
+    }
+    :root[data-look='material'][data-theme='light'] [data-rail] m3e-nav-item {
+      --m3e-nav-item-active-container-color: var(--md-surface);
     }
   }
 
   /* ---- the desktop's frame ("Konten als Ebenen", 2026-11-04) --------------
-     Google's desktop M3 Expressive (components/shell/frame.ts): a tinted
-     canvas holds the title bar and the sidebar, the page is a white sheet
-     beside them. By night the canvas is the darkest tone and the sheet a step
-     up, as Google's apps draw it. Inside the sheet the page's own ground is
-     the sheet's, so a sticky day header matches it. */
+     Google's desktop M3 Expressive (components/shell/frame.ts) on Girovo's
+     own ground: the brand field holds the title bar and the sidebar, the page
+     is a white sheet beside them. By night the field is the darkest green and
+     the sheet a step up. Inside the sheet the page's own ground is the
+     sheet's, so a sticky day header matches it. */
   :root[data-look='material'] {
-    --frame-canvas: var(--md-surface-container-low);
+    --frame-canvas: var(--field);
     --frame-sheet: var(--md-surface-container-lowest);
   }
   :root[data-look='material'][data-theme='dark'] {
-    --frame-canvas: var(--md-surface-container-lowest);
-    --frame-sheet: var(--md-surface-container-low);
+    --frame-sheet: color-mix(in srgb, var(--md-surface) 50%, var(--md-surface-container-low));
   }
   :root[data-look='material'] [data-frame-sheet] {
     --paper: var(--frame-sheet);
   }
   :root[data-look='material'] [data-frame-bar] {
     --bar: var(--frame-canvas);
+  }
+  /* Another place comes up on the sheet in a breath: opacity alone, so nothing moves under the pointer. */
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-look='material'] [data-frame] [data-place] {
+      animation: frame-place-in 180ms cubic-bezier(0.2, 0, 0, 1) backwards;
+    }
+  }
+  /* The month on the field: a range and a hovered day on its own light ground. */
+  :root[data-look='material'] [data-frame-month] {
+    --md-secondary-container: var(--on-field);
+  }
+
+  /* A phone draws the same field: the top bar, and on the Übersicht the
+     balance under it (data-field-head), then the sheet with everything
+     that is read (data-field-sheet), its round corners laid over the field.
+     The other pages have no head of their own: their sheet begins under the
+     bar. The sheet is the page's ground, so its bottom needs no edge. */
+  @media (max-width: 639.98px) {
+    /* The shell too, so no line of paper shows between bar and page at a fractional density. */
+    :root[data-look='material'] [data-shell]:not([data-frame]) {
+      background-color: var(--field);
+    }
+    :root[data-look='material'] [data-shell]:not([data-frame]) > header {
+      --bar: var(--field);
+      --search-bg: var(--on-field);
+    }
+    :root[data-look='material'] [data-field-head] {
+      --paper: var(--field);
+      --inset: var(--on-field);
+      --md-sys-color-secondary-container: var(--on-field);
+      margin: -8px -16px 0;
+      padding: 8px 16px 44px;
+      background-color: var(--field);
+    }
+    /* Vorgemerkt a tone deeper, for 4.5:1 on the field. */
+    :root[data-look='material'][data-theme='light'] [data-field-head] {
+      --color-amber: color-mix(in srgb, var(--amber) 85%, #000);
+    }
+    :root[data-look='material'] [data-field-sheet] {
+      position: relative;
+      margin: -28px -16px 0;
+      padding: 16px 16px 0;
+      border-radius: 28px 28px 0 0;
+      background-color: var(--md-surface);
+    }
+    :root[data-look='material'] [data-shell]:not([data-frame]) > [data-scroll-root] {
+      /* One layer: a ground under a strip would shine through as a hairline at a fractional density. */
+      background: linear-gradient(var(--field) 40px, var(--md-surface) 40px) local;
+    }
+    :root[data-look='material'] [data-page-sheet] {
+      padding-top: 8px;
+      border-radius: 28px 28px 0 0;
+      background-color: var(--md-surface);
+    }
   }
 
   /* ---- "Schwarzer Hintergrund" (lib/theme.ts, <html data-black>) ----------
@@ -396,6 +492,7 @@
     --md-surface: #000000;
     --md-surface-dim: #000000;
     --md-surface-container-lowest: #000000;
+    --field: #000000;
     --frame-sheet: #000000;
   }
   /* The desktop's sheet and the canvas around it are one black then: a
@@ -419,23 +516,67 @@
     --m3e-nav-menu-item-font-weight: 500;
     --m3e-nav-menu-item-line-height: 20px;
     --m3e-nav-menu-item-label-color: var(--ink);
-    --m3e-nav-menu-item-selected-label-color: var(--md-on-secondary-container);
-    --m3e-nav-menu-item-selected-container-color: var(--md-secondary-container);
+    /* The current place is the sheet's own white, as a tab of the page beside it. */
+    --m3e-nav-menu-item-selected-label-color: var(--md-primary);
+    --m3e-nav-menu-item-selected-container-color: var(--frame-sheet);
     --m3e-nav-menu-item-badge-font-size: 14px;
     --m3e-nav-menu-item-badge-font-weight: 500;
+  }
+  :root[data-look='material'][data-theme='dark'] [data-frame-side] m3e-nav-menu-item {
+    --m3e-nav-menu-item-selected-label-color: var(--md-on-secondary-container);
+    --m3e-nav-menu-item-selected-container-color: var(--md-secondary-container);
+  }
+  /* The one filled action on the field: its colour lifts it, a cast shadow would dirty the green. */
+  :root[data-look='material'] :is([data-frame-side], [data-rail]) m3e-fab {
+    --m3e-fab-lowered-container-elevation: none;
+    --m3e-fab-lowered-focus-container-elevation: none;
+    --m3e-fab-lowered-pressed-container-elevation: none;
+  }
+  /* The folded rail's current place, by day: the secondary container is too near the field. */
+  :root[data-look='material'][data-theme='light'] [data-frame-side] m3e-nav-item {
+    --m3e-nav-item-active-container-color: var(--frame-sheet);
   }
   :root[data-look='material'] [data-frame-side] m3e-nav-item {
     flex: none;
     width: 100%;
   }
 
-  /* The sheet's density: the rows are one line at 48px (TxRow's frame
-     branch), the day a 36px subheader — the phone's 64px rows were drawn
-     for a thumb. */
+  /* The sheet's ledger: rows of one line at 44px (TxRow's frame branch), and
+     each day ruled off from the one before, as a statement is: a hairline from
+     the names' edge to the figures', the date under it in ink. The rows
+     themselves have no lines; the phone's 64px rows are drawn for a thumb. */
   :root[data-look='material'] [data-frame] #main [data-day-header] {
-    min-height: 36px;
-    padding-top: 10px;
-    padding-bottom: 2px;
+    min-height: 32px;
+    margin: 4px 0 0;
+    padding: 8px 20px 0;
+  }
+  /* The line is drawn inside, so the sticky header still covers its rows from edge to edge. */
+  :root[data-look='material'] #main [data-day-header]::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 16px;
+    left: 16px;
+    height: 1px;
+    background-color: color-mix(in srgb, var(--md-outline-variant) 75%, transparent);
+  }
+  /* The first line keeps its distance from the filters above the list. */
+  :root[data-look='material'] [data-shell]:not([data-frame]) [data-tx-list] {
+    margin-top: 8px;
+  }
+  :root[data-look='material'] [data-frame] #main [data-day-header]::before {
+    right: 20px;
+    left: 20px;
+  }
+  :root[data-look='material'] #main [data-day-header] h3 {
+    color: var(--ink);
+  }
+
+  /* The phone's accounts are ruled the same way: a line under the group's name and between two. */
+  @media (max-width: 639.98px) {
+    :root[data-look='material'] [data-field-sheet] li > [data-account-row] {
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--md-outline-variant) 60%, transparent);
+    }
   }
 
   /* ---- the page: flat, list-first ----------------------------------------
@@ -444,7 +585,7 @@
      by space, not lines — and the one container is the balance (below).
      Inside a section the page's own colour stands in for the tile's
      surface, and the hairlines go. */
-  :root[data-look='material'] #main .panel:not([data-hero]) {
+  :root[data-look='material'] #main .panel {
     --surface: var(--paper);
     --line: transparent;
     margin-inline: -16px;
@@ -458,13 +599,13 @@
      reaches out as far, so its rows and chips share the page's left edge
      with the balance and the headings. */
   @media (min-width: 640px) {
-    :root[data-look='material'] #main .panel:not([data-hero]) {
+    :root[data-look='material'] #main .panel {
       margin-inline: -20px;
     }
   }
   /* What floats over a flat section — a menu, a list box, a popover — is not
      the page: its dividers and surface come back. */
-  :root[data-look='material'] #main .panel:not([data-hero]) :is([role='menu'], [role='listbox'], [role='dialog']) {
+  :root[data-look='material'] #main .panel :is([role='menu'], [role='listbox'], [role='dialog']) {
     --surface: var(--md-surface-container-low);
     --line: var(--md-outline-variant);
   }
@@ -631,11 +772,15 @@
   :root[data-look='material'] :is(.text-\[12px\], .text-\[12\.5px\]) {
     font-size: 12px;
   }
-  :root[data-look='material'] :is(.text-\[12px\], .text-\[12\.5px\]):not(.iban) {
+  :root[data-look='material'] :is(.text-\[12px\], .text-\[12\.5px\]):not(.iban, .tnum, .amount) {
     letter-spacing: 0.2px;
   }
   :root[data-look='material'] :is(.text-\[13px\], .text-\[13\.5px\], .text-\[14px\]) {
     font-size: 14px;
+  }
+  /* Whole pixels: a 14px line drawn "snug" (1.375) would stand on 19.25. */
+  :root[data-look='material'] :is(.text-\[13px\], .text-\[13\.5px\], .text-\[14px\]).leading-snug {
+    line-height: 20px;
   }
   :root[data-look='material'] :is(.text-\[14\.5px\], .text-\[15px\], .text-\[16px\]) {
     font-size: 16px;
@@ -665,8 +810,19 @@
     font-weight: 500;
     letter-spacing: 0;
   }
-  /* Labels are medium (500), not semibold. */
-  :root[data-look='material'] .font-semibold {
+  /* What a component sets for a wide window: these rules stand outside
+     Tailwind's layers, so its sm: sizes lost to the phone's. */
+  @media (min-width: 640px) {
+    :root[data-look='material'] :is(.sm\:text-\[13px\], .sm\:text-\[14px\]) {
+      font-size: 14px;
+    }
+    :root[data-look='material'] .sm\:text-\[32px\] {
+      font-size: 32px;
+      line-height: 40px;
+    }
+  }
+  /* Labels are medium (500), not semibold or bold: Google Sans Flex holds its rank by size and tone. */
+  :root[data-look='material'] :is(.font-semibold, .font-bold, .eyebrow, .id-tail) {
     font-weight: 500;
   }
   /* Figures a hair tighter than text, so tabular digits close up into a
@@ -678,51 +834,11 @@
     letter-spacing: 0;
   }
 
-  /* The balance: the screen's one container, in the wallpaper's own colour
-     (the stage's tokens: primary-container with Material You, Girovo's navy
-     without). What is drawn inside it takes that colour's ink. */
-  :root[data-look='material'] #main [data-hero] {
-    --ink: var(--stage-ink);
-    --ink-2: var(--stage-ink-2);
-    --ink-3: var(--stage-ink-2);
-    --headline: var(--stage-ink);
-    --line: var(--stage-line);
-    --line-strong: var(--stage-line);
-    --surface: var(--stage);
-    --inset: color-mix(in srgb, var(--stage-ink) 10%, transparent);
-    --accent: var(--stage-ink);
-    --chart-line: var(--stage-ink);
-    --chart-area: color-mix(in srgb, var(--stage-ink) 16%, transparent);
-    --chart-grid: color-mix(in srgb, var(--stage-ink) 12%, transparent);
-    --chart-axis: color-mix(in srgb, var(--stage-ink) 28%, transparent);
-    --md-sys-color-primary: var(--stage-ink);
-    --md-sys-color-on-primary: var(--stage);
-    --md-sys-color-secondary-container: color-mix(in srgb, var(--stage-ink) 14%, transparent);
-    --md-sys-color-on-secondary-container: var(--stage-ink);
-    --md-sys-color-on-surface: var(--stage-ink);
-    --md-sys-color-on-surface-variant: var(--stage-ink-2);
-    --md-sys-color-outline: color-mix(in srgb, var(--stage-ink) 60%, transparent);
-    --md-sys-color-outline-variant: var(--stage-line);
-    position: relative;
-    border-radius: 28px;
-    background-color: var(--stage);
-    color: var(--stage-ink);
-    box-shadow: none;
-  }
   /* The phone's balance, flat under the search (AccountHero): display
      figures drawn tighter than text, so 794,01 reads as one number. */
   :root[data-look='material'] :is([data-balance], [data-figure]) .amount {
     letter-spacing: -0.025em;
   }
-  /* On a phone the IBAN takes its line alone; renaming goes to the corner. */
-  @media (max-width: 639.98px) {
-    :root[data-look='material'] [data-hero] [data-rename] {
-      position: absolute;
-      top: 12px;
-      right: 12px;
-    }
-  }
-
   /* ---- buttons (@m3e/web button and icon-button) -------------------------
      M3E draws them — the round shape squeezed square while pressed, the state
      layers, the ripple. Here only what is Girovo's: a quiet text button in
@@ -1170,4 +1286,9 @@
 @keyframes ai-ready-pop {
   from { opacity: 0; transform: scale(0.96); }
   to { opacity: 1; transform: none; }
+}
+
+@keyframes frame-place-in {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
 }

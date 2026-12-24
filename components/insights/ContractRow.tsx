@@ -247,7 +247,7 @@ export function ContractRow({
         </span>
       </div>
 
-      <div id={detailId} hidden={!open} className="bg-inset px-4 pt-3 pb-4 sm:px-6 md:pl-[4.75rem]">
+      <div id={detailId} hidden={!open} className="bg-inset px-4 pt-3 pb-4 sm:px-5 md:pl-[4.5rem]">
         {open && (
           <>
             <p className="text-[13px] text-ink-2">
@@ -370,7 +370,7 @@ export function ContractGroup({
   const id = useId();
   return (
     <section className="panel overflow-hidden" aria-labelledby={id}>
-      <div className="px-4 pt-4 pb-3 sm:px-6 sm:pt-5">
+      <div className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
         <h2 id={id} className="section-head">{title}</h2>
         {subtitle && <div className="mt-0.5 text-[13px] text-ink-3">{subtitle}</div>}
       </div>

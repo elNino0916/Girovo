@@ -41,7 +41,7 @@ export function TaxYearTile() {
         title={t.tax.tile.title}
         actions={<Button variant="secondary" size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t.tax.tile.open}</Button>}
       >
-        <p className="px-4 pb-4 text-[14px] leading-snug text-ink-2 sm:px-6 sm:pb-5">{t.tax.tile.text}</p>
+        <p className="px-4 pb-4 text-[14px] leading-snug text-ink-2 sm:px-5 sm:pb-5">{t.tax.tile.text}</p>
       </InsightTile>
       {open && <TaxYearDrawer onClose={() => setOpen(false)} />}
     </>

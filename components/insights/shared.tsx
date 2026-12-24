@@ -153,7 +153,7 @@ export function InsightTile({
   const id = useId();
   return (
     <section className={cx('panel overflow-hidden', className)} aria-labelledby={id}>
-      <TileHeader title={title} titleId={id} subtitle={subtitle} actions={actions} className="px-4 pt-4 pb-3 sm:px-6 sm:pt-5" />
+      <TileHeader title={title} titleId={id} subtitle={subtitle} actions={actions} className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5" />
       {children}
     </section>
   );

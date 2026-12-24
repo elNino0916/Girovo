@@ -44,7 +44,7 @@ import {
   WHOLE_RANGE, averageExpense, defaultPeriod, firstBookingDay, loadedPeers, useMonths, usePeriodFigures, useScopeData,
 } from './insights/analysis-model';
 import {
-  AnalysisSkeleton, CategoryBreakdown, Kpi, LargestExpenses, MonthlyComparison, PeriodPicker, TopPayees,
+  AnalysisSkeleton, CategoryBreakdown, LargestExpenses, MonthlyComparison, PeriodPicker, TopPayees,
   periodLabel,
 } from './insights/AnalysisParts';
 import { AnalysisAskHead } from './insights/AskThread';
@@ -56,15 +56,19 @@ import { LoadHistoryButton, YEAR_SPAN, fmtDayKey, spanDays, useShowInList } from
 import { useLayers } from './overview/layers';
 import { useDesktopFrame } from './shell/frame';
 
-/** One of the phone's summary figures after the lead: the label left, the value right, a note under the label. */
-function SummaryRow({ label, sub, children }: { label: React.ReactNode; sub?: React.ReactNode; children: React.ReactNode }) {
+/** One of the figures beside the lead: a label over its value on a wide window, a line of the two on a phone; a note under the label. */
+function SummaryFigure({ label, sub, children }: { label: React.ReactNode; sub?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-2">
-      <dt className="min-w-0">
-        <span className="block text-[14px] leading-5 text-ink-2">{label}</span>
-        {sub && <span className="block text-[12.5px] leading-4 text-ink-3">{sub}</span>}
+    <div className="flex items-baseline justify-between gap-4 py-2 sm:flex-col sm:items-start sm:justify-start sm:gap-0.5 sm:py-0">
+      <dt className="min-w-0 text-[14px] leading-5 text-ink-2">
+        <span className="block">{label}</span>
+        {sub && <span className="block text-[12px] leading-4 sm:hidden">{sub}</span>}
       </dt>
-      <dd className="shrink-0 text-[16px] leading-[22px] font-medium text-ink">{children}</dd>
+      <dd className="shrink-0 text-[16px] leading-6 font-medium text-ink">
+        {children}
+        {/* Under the value there, so the figures of the row stay on one line. */}
+        {sub && <span className="hidden text-[12px] leading-4 font-normal text-ink-2 sm:block">{sub}</span>}
+      </dd>
     </div>
   );
 }
@@ -330,7 +334,7 @@ export function Analysis() {
       <section className="panel overflow-hidden" aria-labelledby={headingId}>
         <h2 id={headingId} className="sr-only">{words.overview}</h2>
         <p className="sr-only" aria-live="polite">{announced}</p>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 pt-4 sm:px-6 sm:pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 pt-4 sm:px-5 sm:pt-5">
           <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
             {peers.length > 0 && !frame && (
               <Segmented
@@ -359,30 +363,8 @@ export function Analysis() {
           )}
         </div>
 
-        {/* The range never splits at its dash, and no dot is left hanging at
-            a line's end where the facts wrap. */}
-        <p className="tnum px-4 pt-3 text-[13px] leading-relaxed text-ink-3 sm:px-6">
-          {/* The period is the picker's, the account the only one unless there
-              are several, and where it was worked out goes without saying. */}
-          <DotList
-            items={[
-              accounts.length > 1 && t.insights.basis(namesList(scopeNames)),
-              t.insights.count.bookings(totals.count),
-              // The other accounts are one switch away — and a card's purchases
-              // are there, not here, when this account pays the card's bill
-              // as an Umbuchung.
-              data.scope === 'account' && peers.length > 0 && t.insights.without(namesList(peerNames)),
-              totals.excluded > 0 && words.transfersLeftOut(totals.excluded),
-              lateStart && <span className="whitespace-nowrap">{words.firstBooking(fmtDayKey(first))}</span>,
-              data.clipped && words.commonPeriod,
-              data.otherCurrencyAccounts > 0 && words.otherCurrencyAccounts(data.otherCurrencyAccounts),
-              totals.otherCurrency > 0 && words.foreignBookings(totals.otherCurrency),
-            ]}
-          />
-        </p>
-
         {/* Android: the sums move while Gemini Nano fills in categories. */}
-        <CategoryProgress className="px-4 pt-3 sm:px-6" />
+        <CategoryProgress className="px-4 pt-3 sm:px-5" />
 
         {/* Nothing booked means nothing to sum — a row of 0,00 € would read
             as a finding. The empty tile below says what is going on instead. */}
@@ -390,65 +372,36 @@ export function Analysis() {
           <div className="h-4 sm:h-5" />
         ) : (
           <>
-            {/* A phone: the month's spending leads — the figure people open
-                the Analyse for, with how it compares — and the other three
-                follow as a label and a value each. */}
-            <div className="px-4 pt-4 pb-2 transition-opacity duration-200 sm:hidden" style={{ opacity: loading ? 0.55 : 1 }}>
-              <p className="text-[14px] leading-5 font-medium text-ink-2">{t.common.booking.spending}</p>
-              <p data-figure className="leading-none">
-                <Money value={totals.expense} currency={data.currency} tone="plain" split className="text-[36px] leading-[44px] font-medium" centsClassName="text-[0.58em]" />
-              </p>
-              {versusAverage && <p className="mt-1 text-[14px] leading-5 text-ink-2">{versusAverage}</p>}
-              <dl className="mt-3">
-                <SummaryRow label={t.insights.income}>
+            {/* The month's spending leads, the figure people open the Analyse for, with how it
+                compares; the other three stay quiet: beside it on a wide window, as the
+                Übersicht's month, under it on a phone, a label and a value each. */}
+            <div
+              className="px-4 pt-4 pb-2 transition-opacity duration-200 sm:flex sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-10 sm:gap-y-4 sm:px-5 sm:pt-5"
+              style={{ opacity: loading ? 0.55 : 1 }}
+            >
+              <div className="min-w-0">
+                <p className="text-[14px] leading-5 font-medium text-ink-2">{t.common.booking.spending}</p>
+                <p data-figure className="leading-none">
+                  <Money value={totals.expense} currency={data.currency} tone="plain" split className="text-[36px] leading-[44px] font-medium" centsClassName="text-[0.58em]" />
+                </p>
+                {versusAverage && <p className="mt-1 text-[14px] leading-5 text-ink-2">{versusAverage}</p>}
+              </div>
+              <dl className="mt-3 sm:mt-0 sm:flex sm:flex-wrap sm:gap-x-10 sm:gap-y-3">
+                <SummaryFigure label={t.insights.income}>
                   <Money value={totals.income} currency={data.currency} tone="plain" />
-                </SummaryRow>
-                <SummaryRow label={t.common.booking.difference}>
+                </SummaryFigure>
+                {/* The sign says it. */}
+                <SummaryFigure label={t.common.booking.difference}>
                   <Money value={totals.net} currency={data.currency} signed tone="credit" />
-                </SummaryRow>
-                <SummaryRow
+                </SummaryFigure>
+                <SummaryFigure
                   label={<>{words.average.label}<span className="sr-only"> ({words.average.spoken})</span></>}
                   sub={average ? words.average.fromMonths(average.months.length) : words.average.needsTwo}
                 >
-                  {average ? <Money value={average.value} currency={data.currency} tone="plain" /> : <span className="text-ink-3">{words.average.tooShort}</span>}
-                </SummaryRow>
+                  {average ? <Money value={average.value} currency={data.currency} tone="plain" /> : <span className="text-ink-2">{words.average.tooShort}</span>}
+                </SummaryFigure>
               </dl>
             </div>
-            <dl
-              className="mt-4 grid grid-cols-2 gap-px border-t border-line bg-line transition-opacity duration-200 max-sm:hidden desk:grid-cols-4"
-              style={{ opacity: loading ? 0.55 : 1 }}
-            >
-              <Kpi label={t.insights.income}>
-                <Money value={totals.income} currency={data.currency} tone="plain" />
-              </Kpi>
-              <Kpi
-                label={t.common.booking.spending}
-                sub={versusAverage}
-              >
-                <Money value={totals.expense} currency={data.currency} tone="plain" />
-              </Kpi>
-              {/* The sign says it. */}
-              <Kpi label={t.common.booking.difference}>
-                <Money value={totals.net} currency={data.currency} signed tone="credit" />
-              </Kpi>
-              <Kpi
-                label={
-                  <>
-                    <span aria-hidden className="sm:hidden">{words.average.short}</span>
-                    <span aria-hidden className="hidden sm:inline">{words.average.label}</span>
-                    <span className="sr-only">{words.average.spoken}</span>
-                  </>
-                }
-                sub={average ? words.average.fromMonths(average.months.length) : words.average.needsTwo}
-              >
-                {average ? <Money value={average.value} currency={data.currency} tone="plain" /> : <span className="text-[15px] font-semibold text-ink-3">{words.average.tooShort}</span>}
-              </Kpi>
-            </dl>
-            {showHistoryButton && (
-              <div className="border-t border-line px-4 py-3 sm:px-6">
-                <LoadHistoryButton variant="tertiary" flush note label={yearLabel} />
-              </div>
-            )}
           </>
         )}
       </section>
@@ -516,6 +469,36 @@ export function Analysis() {
           </div>
         </div>
       )}
+
+      {/* What the figures count, and the one control here that asks the bank for more: under what they qualify. */}
+      <div className="panel">
+        {/* The range never splits at its dash, and no dot is left hanging at
+            a line's end where the facts wrap. */}
+        <p className="px-4 text-[14px] leading-5 text-ink-2 sm:px-5">
+          {/* The period is the picker's, the account the only one unless there
+              are several, and where it was worked out goes without saying. */}
+          <DotList
+            items={[
+              accounts.length > 1 && t.insights.basis(namesList(scopeNames)),
+              t.insights.count.bookings(totals.count),
+              // The other accounts are one switch away — and a card's purchases
+              // are there, not here, when this account pays the card's bill
+              // as an Umbuchung.
+              data.scope === 'account' && peers.length > 0 && t.insights.without(namesList(peerNames)),
+              totals.excluded > 0 && words.transfersLeftOut(totals.excluded),
+              lateStart && <span className="whitespace-nowrap">{words.firstBooking(fmtDayKey(first))}</span>,
+              data.clipped && words.commonPeriod,
+              data.otherCurrencyAccounts > 0 && words.otherCurrencyAccounts(data.otherCurrencyAccounts),
+              totals.otherCurrency > 0 && words.foreignBookings(totals.otherCurrency),
+            ]}
+          />
+        </p>
+        {!empty && showHistoryButton && (
+          <div className="px-4 pt-2 sm:px-5">
+            <LoadHistoryButton variant="tertiary" flush note label={yearLabel} />
+          </div>
+        )}
+      </div>
 
       {/* The year's bookings for the tax return, whatever the period on view. */}
       <TaxYearTile />

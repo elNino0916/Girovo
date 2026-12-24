@@ -31,9 +31,9 @@ import type { ActionOutcome } from './provider/bank-extras';
 import { ChangeOrderDialog } from './transfer/ChangeOrder';
 import { PauseLine, PauseOrderDialog } from './transfer/PauseOrder';
 import { useFints, type BankOrdersInfo, type OrderDeletion } from './FintsProvider';
-import { CalendarIcon, ChevronIcon, RepeatIcon } from './icons';
+import { CalendarIcon, ChevronIcon, MoreIcon, PauseIcon, PencilIcon, RepeatIcon, TrashIcon } from './icons';
 import { Money } from './Money';
-import { Alert, Button, Dialog, DotList, Select, Skeleton, Tag, TileHeader, cx } from './ui';
+import { Alert, Button, Dialog, DotList, IconButton, Menu, MenuItem, Select, Skeleton, Tag, TileHeader, cx } from './ui';
 
 /** The tile's id: "Aufträge ansehen" and the palette scroll it into view. */
 export const BANK_ORDERS_ID = 'bank-orders';
@@ -148,7 +148,7 @@ export function BankOrders() {
           <Button
             variant="tertiary"
             size="xs"
-            className="-mr-2.5"
+            className="max-sm:-ml-3 sm:-mr-2.5"
             busy={!!loadingKind}
             disabled={busy && !loadingKind}
             onClick={() => loadBankOrders(account)}
@@ -282,7 +282,7 @@ function KindGroup({
                 <OrderRow
                   key={o.ref}
                   order={o}
-                  glyph={<Glyph size={18} />}
+                  glyph={<Glyph size={20} />}
                   deletion={deletions[o.ref]}
                   pause={pauses[o.ref]}
                   onRemove={onRemove}
@@ -337,6 +337,7 @@ function OrderRow({
   const { busy } = useFints();
   const t = useT();
   const words = t.orders.list;
+  const who = o.name || fmtIban(o.iban);
   const deleted = deletion?.status === 'deleted';
   // A deleted order stays in the list it was read in, struck through and
   // receded — the list is from before; "Aktualisieren" shows the bank's state.
@@ -344,16 +345,16 @@ function OrderRow({
   // Sent once, however it ended, the order is not acted on again before the list is read anew.
   const open = !deletion && !pause;
   return (
-    <li className="flex items-start gap-3 border-b border-line px-4 py-3 last:border-b-0 sm:px-5">
-      <span aria-hidden className={cx('mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-inset text-headline', gone)}>
+    <li className="flex items-start gap-4 border-b border-line px-4 py-2.5 last:border-b-0 sm:px-5">
+      <span aria-hidden className={cx('mt-1 grid size-8 shrink-0 place-items-center text-ink-2', gone)}>
         {glyph}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
           <p className={cx('min-w-0 truncate text-[15px] leading-snug font-semibold text-ink', deleted && 'line-through', gone)}>
-            {o.name || fmtIban(o.iban)}
+            {who}
           </p>
-          <Money value={-o.amount} currency={o.currency} signed tone="credit" className={cx('shrink-0 text-[15px] font-semibold', gone)} />
+          <Money value={-o.amount} currency={o.currency} signed tone="credit" split centsClassName="text-ink-2" className={cx('shrink-0 text-[15px] font-semibold', gone)} />
         </div>
         <p className={cx('tnum mt-0.5 text-[13px] leading-snug text-ink-3', gone)}>{whenLine(t, o)}</p>
         {o.purpose && (
@@ -385,46 +386,25 @@ function OrderRow({
             <Alert tone="warn" className="mt-2">{t.orders.pause.unclear}</Alert>
           </>
         )}
-        {open && (o.changeable || o.deletable || (o.pausable && onPause)) && (
-          <div className="mt-1 -ml-3 flex flex-wrap">
-            {o.changeable && (
-              <Button
-                variant="tertiary"
-                size="xs"
-                disabled={busy}
-                aria-haspopup="dialog"
-                aria-label={t.orders.change.buttonLabel(o.kind, o.name || fmtIban(o.iban))}
-                onClick={() => onChange(o)}
-              >
-                {t.orders.change.button}
-              </Button>
-            )}
-            {o.pausable && onPause && (
-              <Button
-                variant="tertiary"
-                size="xs"
-                disabled={busy}
-                aria-haspopup="dialog"
-                aria-label={t.orders.pause.buttonLabel(o.name || fmtIban(o.iban))}
-                onClick={() => onPause(o)}
-              >
-                {t.orders.pause.button}
-              </Button>
-            )}
-            {o.deletable && (
-              <Button
-                variant="tertiary"
-                size="xs"
-                disabled={busy}
-                aria-label={words.removeLabel(o.kind, o.name || fmtIban(o.iban))}
-                onClick={() => onRemove(o)}
-              >
-                {words.remove}
-              </Button>
-            )}
-          </div>
-        )}
       </div>
+      {/* What can be done with it waits in one menu: the row says what the order is. */}
+      <span className="-mr-2 w-10 shrink-0">
+        {open && (o.changeable || o.deletable || (o.pausable && onPause)) && (
+          <Menu
+            placement="bottom-end"
+            label={t.insights.contracts.actionsFor(who)}
+            trigger={(p) => (
+              <IconButton {...p} size="md" disabled={busy} aria-label={t.insights.contracts.actionsFor(who)}>
+                <MoreIcon size={20} />
+              </IconButton>
+            )}
+          >
+            {o.changeable && <MenuItem icon={<PencilIcon size={18} />} onSelect={() => onChange(o)}>{t.orders.change.button}</MenuItem>}
+            {o.pausable && onPause && <MenuItem icon={<PauseIcon size={18} />} onSelect={() => onPause(o)}>{t.orders.pause.button}</MenuItem>}
+            {o.deletable && <MenuItem tone="danger" icon={<TrashIcon size={18} />} onSelect={() => onRemove(o)}>{words.remove}</MenuItem>}
+          </Menu>
+        )}
+      </span>
     </li>
   );
 }

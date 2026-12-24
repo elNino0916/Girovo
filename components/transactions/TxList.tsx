@@ -164,7 +164,7 @@ export function TxList({
                 // column reads as one, the way a printed statement's date column does.
                 <li
                   key={rowKey(tx)}
-                  className="relative after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[68px] after:h-px after:bg-line last:after:hidden sm:after:left-[72px]"
+                  className="relative after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-16 after:h-px after:bg-line last:after:hidden sm:after:left-[68px]"
                 >
                   <TxRow
                     tx={tx}

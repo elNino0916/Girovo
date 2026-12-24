@@ -124,8 +124,6 @@ export const de = {
     otherCurrencyAccounts: (n: number) => `${counted(n, 'Konto', 'Konten')} in anderer Währung nicht enthalten`,
     foreignBookings: (n: number) => `${counted(n, 'Umsatz', 'Umsätze')} in Fremdwährung nicht enthalten`,
     average: {
-      /** On a phone. */
-      short: 'Ø Monatsausgaben',
       label: 'Ø Ausgaben pro Monat',
       spoken: 'Durchschnittliche Ausgaben pro Monat',
       fromMonths: (n: number) => `aus ${counted(n, 'vollem Monat', 'vollen Monaten')}`,
@@ -746,7 +744,6 @@ export const en: typeof de = {
     otherCurrencyAccounts: (n) => `${countedEn(n, 'account', 'accounts')} in another currency not included`,
     foreignBookings: (n) => `${countedEn(n, 'transaction', 'transactions')} in a foreign currency not included`,
     average: {
-      short: 'Avg. monthly spending',
       label: 'Avg. spending per month',
       spoken: 'Average spending per month',
       fromMonths: (n) => `from ${countedEn(n, 'full month', 'full months')}`,

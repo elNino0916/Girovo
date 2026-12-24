@@ -160,11 +160,11 @@
      alternates dark/light down the order — that, not hue, is what keeps
      neighbours apart for colour-blind readers. */
   --chart-1: #0053a4;
-  --chart-2: #0ca4a0;
+  --chart-2: #067d7a;
   --chart-3: #5f38a7;
-  --chart-4: #e968a1;
+  --chart-4: #c4427e;
   --chart-5: #3846b1;
-  --chart-6: #049cd1;
+  --chart-6: #0079a6;
   --chart-rest: #8a96a3;
   /* Einnahmen vs Ausgaben: a credit is green everywhere in this app, so the
      income bar is too; spending is navy-slate, not red, because spending is
@@ -247,12 +247,12 @@
   --ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
 
   /* Same hues, stepped for the dark band (validated against --surface). */
-  --chart-1: #0267c7;
+  --chart-1: #1f7ad4;
   --chart-2: #0aa7a4;
   --chart-3: #8a66d9;
   --chart-4: #bc3e79;
   --chart-5: #6f87f9;
-  --chart-6: #00729b;
+  --chart-6: #0a80ab;
   --chart-rest: #5d6f83;
   --chart-in: #41ad6b;
   --chart-out: #5a82bd;

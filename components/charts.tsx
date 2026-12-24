@@ -9,7 +9,7 @@
 //   baseline, carry a 4px rounded end where the value is and stay square at
 //   the base; neighbours are kept apart by a 2px gap, never by an outline.
 //   Grid lines are solid hairlines one step off the tile.
-// - Colour is a token, never a literal: --chart-1 … --chart-6 by rank, then
+// - Colour is a token, never a literal: --rank-1 … --rank-6 by rank, then
 //   --chart-rest; --chart-in / --chart-out for money in and out. Text never
 //   wears a series colour — a short key stroke beside it carries identity.
 // - Every figure goes through a formatter the caller hands in, which is how
@@ -36,7 +36,7 @@ import { cx } from './ui';
 
 /** Categorical slots in their validated order (see the chart tokens in globals.css). */
 export const CHART_SLOTS = [
-  'var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)',
+  'var(--rank-1)', 'var(--rank-2)', 'var(--rank-3)', 'var(--rank-4)', 'var(--rank-5)', 'var(--rank-6)',
 ] as const;
 export const CHART_REST = 'var(--chart-rest)';
 export const CHART_IN = 'var(--chart-in)';
@@ -480,7 +480,7 @@ export function PairedBars({
                       style={{
                         fontSize: 12,
                         fill: selectedKey === d.key ? 'var(--ink)' : 'var(--ink-3)',
-                        fontWeight: selectedKey === d.key ? 600 : 400,
+                        fontWeight: selectedKey === d.key ? 500 : 400,
                       }}
                     >
                       {d.label}

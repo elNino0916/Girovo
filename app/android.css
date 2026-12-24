@@ -26,6 +26,12 @@
     --chart-5: color-mix(in oklab, var(--md-tertiary) 62%, var(--md-surface));
     --chart-6: color-mix(in oklab, var(--md-secondary) 62%, var(--md-surface));
     --chart-rest: var(--md-outline);
+    --rank-1: var(--chart-1);
+    --rank-2: var(--chart-2);
+    --rank-3: var(--chart-3);
+    --rank-4: var(--chart-4);
+    --rank-5: var(--chart-5);
+    --rank-6: var(--chart-6);
   }
   /* The system's larger text (Android's font scale, which reaches the page
      as text zoom, app/layout.tsx) grows what is read; a display figure — the

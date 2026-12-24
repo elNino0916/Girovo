@@ -69,7 +69,7 @@ export function AccountLayers({ onArrange }: { onArrange: () => void }) {
         data-layer={a.accountNumber}
         // min-h, not h: a name too long beside its balance takes a second line
         // ("ONLINE-KREDIT" beside "−14.395,13 €" was cut to "ONLINE-…").
-        className={cx('mx-3 flex min-h-9 items-center gap-2 rounded-[18px] pr-3 pl-2', current && 'bg-[var(--md-surface-container)]')}
+        className={cx('mx-3 flex min-h-9 items-center gap-2 rounded-[18px] pr-3 pl-2', current && 'bg-[var(--on-field)]')}
       >
         <M3eCheckbox
           checked={on}

@@ -120,7 +120,7 @@ export function FrameSearch() {
       <div
         className={cx(
           'relative flex h-11 items-center gap-3.5 rounded-full pr-2 pl-4 text-bar-ink-2',
-          !open && 'bg-[var(--md-surface-container-high)] transition-colors duration-150 hover:bg-[var(--md-surface-container-highest)]',
+          !open && 'bg-[var(--on-field)] transition-colors duration-150 hover:bg-[var(--on-field-hover)]',
         )}
         onMouseDown={(e) => {
           // A press beside the text (the glyph, the padding) still means the field.

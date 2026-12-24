@@ -294,9 +294,9 @@ function ContractsFromBookings() {
             <Disclosure
               title={<span className="text-[15px] font-semibold text-ink">{words.endedTitle(ended.length)}</span>}
               trailing={<span className="hidden text-[13px] text-ink-3 sm:inline">{words.notInTotals}</span>}
-              headerClassName="min-h-14 sm:px-6"
+              headerClassName="min-h-14 sm:px-5"
             >
-              <p className="border-t border-line px-4 pt-3 pb-1 text-[13px] text-ink-3 sm:px-6">
+              <p className="border-t border-line px-4 pt-3 pb-1 text-[13px] text-ink-3 sm:px-5">
                 {words.endedHint}
               </p>
               <ul>{ended.map((s) => <ContractRow key={s.id} s={s} account={accountName(s)} onDismiss={dismiss} />)}</ul>
@@ -306,11 +306,11 @@ function ContractsFromBookings() {
             <Disclosure
               title={<span className="text-[15px] font-semibold text-ink">{words.hiddenTitle(dismissed.length)}</span>}
               trailing={<span className="hidden text-[13px] text-ink-3 sm:inline">{words.notInTotals}</span>}
-              headerClassName="min-h-14 sm:px-6"
+              headerClassName="min-h-14 sm:px-5"
               className={ended.length > 0 ? 'border-t border-line' : undefined}
             >
               {vaultStatus === 'error' || vaultStatus === 'unavailable' ? (
-                <p className="border-t border-line px-4 pt-3 pb-1 text-[13px] text-ink-3 sm:px-6">
+                <p className="border-t border-line px-4 pt-3 pb-1 text-[13px] text-ink-3 sm:px-5">
                   {t.transactions.categorize.sessionOnly}
                 </p>
               ) : null}
@@ -334,7 +334,7 @@ function AddContractRow() {
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="row-focus flex min-h-16 w-full items-center gap-4 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] sm:px-6"
+        className="row-focus flex min-h-16 w-full items-center gap-4 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] sm:px-5"
       >
         <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-inset text-ink-2">
           <PlusIcon size={20} />
@@ -442,7 +442,7 @@ function SummaryTile({ model, notice }: { model: RecurringModel; notice: boolean
         </dl>
       )}
       {/* What the figures leave out, then which accounts they are drawn from. */}
-      <div className="px-4 py-3 sm:px-6">
+      <div className="px-4 py-3 sm:px-5">
         <p className="tnum text-[13px] leading-relaxed text-ink-3">
           <DotList
             items={[
@@ -464,7 +464,7 @@ function FailedNotice({ failed }: { failed: AccountBasis[] }) {
   const t = useT();
   const names = failed.map((b) => accountLabel(b.account));
   return (
-    <div className="border-b border-line px-4 py-4 sm:px-6">
+    <div className="border-b border-line px-4 py-4 sm:px-5">
       <Alert
         tone="error"
         className="mt-0"
@@ -600,7 +600,7 @@ function SummaryFigure({
 }) {
   const t = useT();
   return (
-    <div className={cx('min-w-0 bg-surface px-4 py-3.5 sm:px-6 sm:py-5', wide && 'col-span-2 desk:col-span-1')}>
+    <div className={cx('min-w-0 bg-surface px-4 py-3.5 sm:px-5 sm:py-5', wide && 'col-span-2 desk:col-span-1')}>
       <dt className="text-[13px] leading-snug font-semibold text-ink-2">{label}</dt>
       <dd className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[20px] leading-tight font-bold text-ink sm:text-[24px]">
         {children ? (
@@ -623,7 +623,7 @@ function ContractsSkeleton() {
     <div aria-hidden className="space-y-4 sm:space-y-6">
       <div className="panel grid grid-cols-2 gap-px overflow-hidden bg-line desk:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="bg-surface px-4 py-3.5 sm:px-6 sm:py-5">
+          <div key={i} className="bg-surface px-4 py-3.5 sm:px-5 sm:py-5">
             <Skeleton className="h-3 w-28 max-w-full" />
             <Skeleton className="mt-3 h-6 w-32 max-w-full" />
             <Skeleton className="mt-2 h-3 w-24 max-w-full" />
@@ -633,7 +633,7 @@ function ContractsSkeleton() {
       <div className="panel py-4">
         <Skeleton className="mx-4 h-4 w-40 sm:mx-6" />
         {[60, 48, 54, 40].map((w) => (
-          <div key={w} className="flex items-center gap-3 px-4 py-3 sm:px-6">
+          <div key={w} className="flex items-center gap-3 px-4 py-3 sm:px-5">
             <Skeleton circle className="size-10 shrink-0" />
             <div className="flex-1">
               <Skeleton className="h-3" style={{ width: `${w}%` }} />

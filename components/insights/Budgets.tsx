@@ -83,7 +83,7 @@ export function BudgetTile({
       }
     >
       {note && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2 sm:px-5">
           <p className="text-[13px] leading-snug text-ink-3">{note}</p>
           {!month && newest && (
             <Button variant="tertiary" size="xs" className="-ml-3" onClick={() => onShowMonth(newest.month)}>
@@ -98,10 +98,10 @@ export function BudgetTile({
             <button
               type="button"
               onClick={() => onShow(line.id)}
-              className="row-focus group flex w-full items-center gap-2.5 px-4 py-3 text-left transition-colors duration-150 hover:bg-inset sm:gap-3 sm:px-6"
+              className="row-focus group flex w-full items-center gap-2.5 px-4 py-3 text-left transition-colors duration-150 hover:bg-inset sm:gap-3 sm:px-5"
             >
-              <span className="hidden size-9 shrink-0 place-items-center rounded-full bg-inset text-ink-2 transition-colors duration-150 group-hover:bg-surface sm:grid">
-                <CategoryIcon id={line.id} size={18} />
+              <span className="hidden size-8 shrink-0 place-items-center text-ink-2 sm:grid">
+                <CategoryIcon id={line.id} size={20} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -127,7 +127,7 @@ export function BudgetTile({
           </li>
         ))}
       </ul>
-      <p className="px-4 pt-1 pb-4 text-[13px] leading-snug text-ink-3 sm:px-6 sm:pb-5">{words.basis}</p>
+      <p className="px-4 pt-1 pb-4 text-[13px] leading-snug text-ink-3 sm:px-5 sm:pb-5">{words.basis}</p>
     </InsightTile>
   );
 }
@@ -281,8 +281,8 @@ function BudgetForm({
           return (
             <li key={id} className="border-b border-line py-2.5 last:border-b-0">
               <div className="flex items-center gap-3">
-                <span aria-hidden className="hidden size-9 shrink-0 place-items-center rounded-full bg-inset text-ink-2 sm:grid">
-                  <CategoryIcon id={id} size={18} />
+                <span aria-hidden className="hidden size-8 shrink-0 place-items-center text-ink-2 sm:grid">
+                  <CategoryIcon id={id} size={20} />
                 </span>
                 <label htmlFor={fieldId} className="min-w-0 flex-1">
                   <span className="block text-[15px] leading-snug font-semibold text-ink">{categoryLabel(id)}</span>

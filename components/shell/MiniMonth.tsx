@@ -112,7 +112,7 @@ export function MiniMonth({
                     : picked ? 'text-ink shadow-[inset_0_0_0_1.5px_var(--md-primary)]'
                       : inRange ? 'text-[var(--md-on-secondary-container)]'
                         : c.out ? 'text-ink-2 opacity-75' : 'text-ink',
-                  onSelect && !isToday && 'enabled:hover:bg-[var(--md-surface-container-high)]',
+                  onSelect && !isToday && 'enabled:hover:bg-[var(--on-field)]',
                   !onSelect && 'cursor-default',
                 )}
               >

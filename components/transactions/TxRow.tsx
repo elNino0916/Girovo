@@ -77,7 +77,7 @@ export const TxRow = memo(function TxRow({
     : category ? categoryLabel(category) : '';
   const categoryTitle = split ? t.transactions.split.summaryLabel(split.map((p) => categoryLabel(p.id))) : categoryText;
 
-  // The desktop's frame: a desktop's row, one line at 48px — the name, then
+  // The desktop's frame: a desktop's row, one line at 44px — the name, then
   // the category and how the money moved, then (in a ledger of several) the
   // account, then the amount. The bank's prose waits for the detail.
   if (frame && !compact) {
@@ -93,7 +93,7 @@ export const TxRow = memo(function TxRow({
         data-tx-key={txKey(tx)}
         onClick={() => onOpen(tx)}
         title={note?.title}
-        className="row-focus flex min-h-12 w-full items-center gap-4 px-5 py-1 text-left transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--inset)_55%,var(--surface))]"
+        className="row-focus flex min-h-11 w-full items-center gap-3 px-5 py-1 text-left transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--inset)_55%,var(--surface))]"
       >
         <CounterpartyAvatar
           tx={tx}
@@ -102,11 +102,12 @@ export const TxRow = memo(function TxRow({
           credit={credit}
           pending={pending}
           size="sm"
-          glyph={showCategory ? (split ? <PieIcon size={18} /> : <CategoryIcon id={category} size={18} />) : undefined}
+          bare
+          glyph={showCategory ? (split ? <PieIcon size={20} /> : <CategoryIcon id={category} size={20} />) : undefined}
         />
-        <span className="flex w-[34%] min-w-0 shrink-0 items-center gap-1.5">
+        <span className="flex w-[32%] min-w-0 shrink-0 items-center gap-1.5">
           <span
-            className="min-w-0 truncate text-[14px] leading-5 font-medium text-ink"
+            className="min-w-0 truncate text-[16px] leading-[22px] font-medium text-ink"
             title={bankName && bankName !== name ? t.transactions.row.perBank(bankName) : undefined}
           >
             {name}
@@ -125,7 +126,7 @@ export const TxRow = memo(function TxRow({
           {note && <span className="sr-only">{`, ${note.text}`}</span>}
         </span>
         {layer && (
-          <span data-tx-layer className="flex w-[150px] shrink-0 items-center gap-2 text-[14px] leading-5 text-ink-2">
+          <span data-tx-layer className="flex w-[132px] shrink-0 items-center gap-2 text-[14px] leading-5 text-ink-2">
             <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: layer.color }} />
             <span className="min-w-0 truncate">{layer.name}</span>
           </span>
@@ -134,7 +135,7 @@ export const TxRow = memo(function TxRow({
           <span className="sr-only">{reserved ? t.transactions.card.reserved : credit ? t.common.booking.credit : t.common.booking.debit}</span>
           {reserved
             ? <Money value={reserved.amount} currency={reserved.currency} signed tone="plain" className="text-[14px] leading-5 font-medium text-ink-3" />
-            : <Money value={tx.amount} currency={tx.currency} signed tone="credit" className="text-[14px] leading-5 font-medium" />}
+            : <Money value={tx.amount} currency={tx.currency} signed tone="credit" {...quietCents(credit)} className="text-[16px] leading-[22px] font-medium" />}
         </span>
       </button>
     );
@@ -150,7 +151,7 @@ export const TxRow = memo(function TxRow({
       className={cx(
         // Hover is a half-step of the day band's fill, so a hovered row never
         // reads as one more header.
-        'row-focus flex w-full items-center gap-3 text-left transition-colors duration-150',
+        'row-focus flex w-full items-center gap-4 text-left transition-colors duration-150',
         'hover:bg-[color-mix(in_srgb,var(--inset)_55%,var(--surface))]',
         compact ? 'min-h-[60px] px-4 py-2.5' : 'min-h-[64px] px-4 py-3 max-sm:py-2.5 sm:px-5',
       )}
@@ -161,8 +162,10 @@ export const TxRow = memo(function TxRow({
         name={name}
         credit={credit}
         pending={pending}
+        size={compact ? 'md' : 'sm'}
+        bare={!compact}
         // The category's glyph is the row's face; a person keeps their initials.
-        glyph={!compact && showCategory ? (split ? <PieIcon size={20} /> : <CategoryIcon id={category} size={20} />) : undefined}
+        glyph={!compact && showCategory ? (split ? <PieIcon size={24} /> : <CategoryIcon id={category} size={24} />) : undefined}
       />
 
       <span className="min-w-0 flex-1">
@@ -222,6 +225,7 @@ export const TxRow = memo(function TxRow({
           currency={reserved ? reserved.currency : tx.currency}
           signed
           tone={reserved ? 'plain' : 'credit'}
+          {...(reserved ? undefined : quietCents(credit))}
           className={cx('block text-[15px] leading-snug font-semibold', reserved && 'text-ink-3')}
         />
         {note && (
@@ -233,6 +237,9 @@ export const TxRow = memo(function TxRow({
     </button>
   );
 });
+
+/** A debit's cents stand back a tone, so the euros line up as the figure; a credit stays one green. */
+const quietCents = (credit: boolean) => (credit ? undefined : { split: true, centsClassName: 'text-ink-2' } as const);
 
 /**
  * The mark of a booking the user wrote a note on: a quiet glyph after the
@@ -254,8 +261,8 @@ function NoteMark({ note }: { note: string }) {
 /** A placeholder row shaped like the real one — avatar, two lines, an amount. */
 export function TxRowSkeleton({ width = 60, compact = false }: { width?: number; compact?: boolean }) {
   return (
-    <div aria-hidden className={cx('flex items-center gap-3', compact ? 'min-h-[60px] px-4 py-2.5' : 'min-h-[64px] px-4 py-3 sm:px-5')}>
-      <Skeleton circle className="size-10 shrink-0" />
+    <div aria-hidden className={cx('flex items-center gap-4', compact ? 'min-h-[60px] px-4 py-2.5' : 'min-h-[64px] px-4 py-3 sm:px-5')}>
+      <Skeleton circle className={cx('shrink-0', compact ? 'size-10' : 'size-8')} />
       <div className="min-w-0 flex-1">
         <Skeleton className="h-3.5 rounded-full" width={`${width}%`} />
         <Skeleton className="mt-2 h-3 rounded-full" width={`${Math.max(22, width - 20)}%`} />

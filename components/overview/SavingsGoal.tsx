@@ -242,7 +242,7 @@ export function GoalsSection() {
   if (!goals.length || !goalsAllowed(plus.state)) return null;
   return (
     <section aria-labelledby={id} className="panel">
-      <div className="px-4 py-4 sm:px-6">
+      <div className="px-4 py-4 sm:px-5">
         <h2 id={id} className="section-head">{words.title}</h2>
         <ul className="mt-3 space-y-5">
           {goals.map((g) => {

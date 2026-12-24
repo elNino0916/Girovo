@@ -80,7 +80,7 @@ export function BottomBar({ actions }: { actions: ShellActions }) {
         aria-label={tr.shell.bottomBar.label}
         data-rail
         className={cx(
-          // The rail stands on the page's own surface, as Material's does.
+          // The rail is part of the brand field (app/material.css), the page a sheet beside it.
           'fixed inset-y-0 left-0 z-40 hidden w-24 flex-col items-center bg-paper sm:flex',
           IS_ANDROID && 'pt-[calc(env(safe-area-inset-top)+16px)]',
         )}
@@ -92,9 +92,9 @@ export function BottomBar({ actions }: { actions: ShellActions }) {
           </div>
         )}
         {actions.canTransfer && (
-          // In the rail the FAB sits flat on its surface, as M3E's rail sets it.
+          // In the rail the FAB sits flat on the field, filled as the desktop's.
           <M3eFab
-            variant="primary-container"
+            variant="primary"
             size="small"
             lowered
             aria-label={tr.shell.transfer}

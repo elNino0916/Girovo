@@ -143,22 +143,6 @@ export function PeriodPicker({
 }
 
 // ---------------------------------------------------------------------------
-// KPI strip — one row of figures, hairlines between them
-// ---------------------------------------------------------------------------
-
-export function Kpi({
-  label, children, sub,
-}: { label: ReactNode; children: ReactNode; sub?: ReactNode }) {
-  return (
-    <div className="min-w-0 bg-surface px-4 py-4 sm:px-6 sm:py-5">
-      <dt className="text-[13px] leading-snug font-semibold text-ink-2">{label}</dt>
-      <dd className="mt-1 text-[20px] leading-tight font-bold text-ink sm:text-[24px]">{children}</dd>
-      {sub && <dd className="mt-1 text-[13px] leading-snug text-ink-3">{sub}</dd>}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Ausgaben nach Kategorie
 // ---------------------------------------------------------------------------
 
@@ -208,7 +192,7 @@ export function CategoryBreakdown({
         </EmptyState>
       ) : (
         <>
-          <div className="px-4 pb-2 sm:px-6">
+          <div className="px-4 pb-2 sm:px-5">
             <ShareBar segments={segments} formatValue={(v) => money(v, currency)} onSelect={(k) => k !== 'rest' && onShow(k as CategoryId)} />
           </div>
           <ul className="pb-2">
@@ -217,13 +201,13 @@ export function CategoryBreakdown({
                 <button
                   type="button"
                   onClick={() => onShow(r.id)}
-                  className="row-focus group flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-inset sm:gap-3 sm:px-6"
+                  className="row-focus group flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-inset sm:gap-3 sm:px-5"
                 >
                   {/* Phones give the icon's column to the name, so "Lebensmittel &
                       Drogerie" stays on one line beside its amount down to 360px;
                       the name says what the glyph would. */}
-                  <span className="hidden size-9 shrink-0 place-items-center rounded-full bg-inset text-ink-2 transition-colors duration-150 group-hover:bg-surface sm:grid">
-                    <CategoryIcon id={r.id} size={18} />
+                  <span className="hidden size-8 shrink-0 place-items-center text-ink-2 sm:grid">
+                    <CategoryIcon id={r.id} size={20} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2 sm:gap-3">
@@ -323,7 +307,7 @@ export function MonthlyComparison({
         </Button>
       }
     >
-      <div id={tableId} className="px-4 pb-4 sm:px-6 sm:pb-5">
+      <div id={tableId} className="px-4 pb-4 sm:px-5 sm:pb-5">
         {table ? (
           <MonthTable months={months} currency={currency} />
         ) : (
@@ -385,16 +369,16 @@ function MonthTable({ months, currency }: { months: readonly AnalysisMonth[]; cu
         <caption className="sr-only">{words.caption}</caption>
         <thead>
           <tr className="border-b border-line text-left text-[13px] text-ink-3">
-            <th scope="col" className="px-4 py-2 font-semibold sm:px-6">{words.month}</th>
+            <th scope="col" className="px-4 py-2 font-semibold sm:px-5">{words.month}</th>
             <th scope="col" className="px-3 py-2 text-right font-semibold">{t.insights.income}</th>
             <th scope="col" className="px-3 py-2 text-right font-semibold">{t.common.booking.spending}</th>
-            <th scope="col" className="px-4 py-2 text-right font-semibold sm:px-6">{t.common.booking.difference}</th>
+            <th scope="col" className="px-4 py-2 text-right font-semibold sm:px-5">{t.common.booking.difference}</th>
           </tr>
         </thead>
         <tbody>
           {[...months].reverse().map((m) => (
             <tr key={m.month} className="border-b border-line last:border-b-0">
-              <th scope="row" className="px-4 py-2.5 text-left font-semibold text-ink sm:px-6">
+              <th scope="row" className="px-4 py-2.5 text-left font-semibold text-ink sm:px-5">
                 {monthTitle(m)}
                 {!m.complete && (
                   <span className="block text-[12.5px] font-normal text-ink-3">
@@ -404,7 +388,7 @@ function MonthTable({ months, currency }: { months: readonly AnalysisMonth[]; cu
               </th>
               <td className="px-3 py-2.5 text-right"><Money value={m.income} currency={currency} tone="plain" /></td>
               <td className="px-3 py-2.5 text-right"><Money value={m.expense} currency={currency} tone="plain" /></td>
-              <td className="px-4 py-2.5 text-right sm:px-6"><Money value={m.net} currency={currency} signed tone="plain" /></td>
+              <td className="px-4 py-2.5 text-right sm:px-5"><Money value={m.net} currency={currency} signed tone="plain" /></td>
             </tr>
           ))}
         </tbody>
@@ -436,7 +420,7 @@ function ListRow({
       <button
         type="button"
         onClick={onClick}
-        className="row-focus flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-inset sm:px-6"
+        className="row-focus flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-inset sm:px-5"
       >
         {avatar}
         <span className="min-w-0 flex-1">
@@ -576,24 +560,19 @@ export function AnalysisSkeleton() {
   return (
     <div aria-hidden className="space-y-4 sm:space-y-6">
       <div className="panel overflow-hidden">
-        <div className="flex flex-wrap items-center gap-3 px-4 pt-4 sm:px-6 sm:pt-5">
+        <div className="flex flex-wrap items-center gap-3 px-4 pt-4 sm:px-5 sm:pt-5">
           <Skeleton className="h-9 w-56 rounded-full" />
           <Skeleton className="h-9 w-44 rounded-[8px]" />
         </div>
-        <Skeleton className="mx-4 mt-3 h-3 w-72 sm:mx-6" />
-        <div className="mt-4 grid grid-cols-2 gap-px border-t border-line bg-line desk:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="bg-surface px-4 py-4 sm:px-6 sm:py-5">
-              <Skeleton className="h-3 w-20" />
-              <Skeleton className="mt-3 h-6 w-28" />
-              <Skeleton className="mt-2 h-3 w-24" />
-            </div>
-          ))}
+        <div className="px-4 pt-5 pb-2 sm:px-5">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="mt-3 h-8 w-44" />
+          <Skeleton className="mt-3 h-3 w-36" />
         </div>
       </div>
       <div className="grid gap-4 sm:gap-6 desk:grid-cols-2">
         {[0, 1].map((k) => (
-          <div key={k} className="panel px-4 py-5 sm:px-6">
+          <div key={k} className="panel px-4 py-5 sm:px-5">
             <Skeleton className="h-4 w-44" />
             <Skeleton className="mt-5 h-3 w-full rounded-[6px]" />
             {[70, 52, 40, 28, 18].map((w) => (

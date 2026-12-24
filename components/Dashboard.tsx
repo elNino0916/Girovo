@@ -94,7 +94,7 @@ export function Dashboard() {
 
 /**
  * The desktop's frame (the owner's pick, 2026-11-04): the title bar and the
- * sidebar on a tinted canvas, the page one white sheet beside them with its
+ * sidebar on the brand field, the page one white sheet beside them with its
  * own scroll ([data-scroll-root], as the classic shell's). The Übersicht is
  * the ticked accounts ("Konten als Ebenen"): their ledger, or the one
  * account's page when it is ticked alone. The other places keep their pages,
@@ -174,7 +174,7 @@ function FramedDashboard() {
       </header>
       <div className="flex min-h-0 flex-1">
         <Sidebar open={sidebarOpen} actions={actions} />
-        <div data-frame-sheet className="mr-4 mb-4 flex min-w-0 flex-1 overflow-hidden rounded-[16px] bg-[var(--frame-sheet)]">
+        <div data-frame-sheet className="mr-4 mb-4 flex min-w-0 flex-1 overflow-hidden rounded-[20px] bg-[var(--frame-sheet)]">
           <div ref={scrollRef} data-scroll-root className="relative h-full min-w-0 flex-1 overflow-y-auto overscroll-contain">
             <main id="main" className={cx('relative mx-auto w-full', !ledger && 'max-w-[1280px] px-7 pt-5 pb-12')}>
               {/* Aufträge are a level below Zahlungen: the way back beside their name (as Verträge & Abos). */}
@@ -261,6 +261,8 @@ function ClassicDashboard() {
         {/* One page at a time, named by the top app bar's title (its h1). */}
         <main
           id="main"
+          // A phone: the Übersicht draws its head on the brand field itself; every other page is a sheet under the bar.
+          data-page-sheet={tab === 'overview' ? undefined : ''}
           className={cx(
             'relative mx-auto w-full px-4 pt-2 pb-6 sm:pb-12',
             // The Übersicht is one column under the search bar, as wide as it (Masthead, SEARCH_EDGES) —
@@ -351,7 +353,9 @@ function Overview() {
 
   return (
     <div className="flex flex-col gap-3 sm:gap-6">
-      <Slot name="hero"><AccountHero /></Slot>
+      {/* A phone: the balance on the brand field, everything read on the sheet under it (app/material.css). */}
+      <div data-field-head className="min-w-0"><Slot name="hero"><AccountHero /></Slot></div>
+      <div data-field-sheet className="flex min-w-0 flex-col gap-3 max-sm:-mt-10! sm:gap-6">
       {/* A Depot has no Umsätze to add up. */}
       {!depot && <Slot className="max-sm:hidden"><MonthFigures /></Slot>}
       {/* Girovo AI's most pressing note, one line (nothing while there is none). */}
@@ -363,6 +367,7 @@ function Overview() {
         {depot ? <Portfolio /> : <Transactions />}
       </Slot>
       {depot && activeAccount.canDepotMoves && <Slot><DepotMoves /></Slot>}
+      </div>
     </div>
   );
 }

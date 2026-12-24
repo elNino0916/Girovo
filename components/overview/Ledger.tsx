@@ -210,7 +210,7 @@ export function Ledger() {
                 {totalWords.total}
                 {hidden.length > 0 && ` · ${words.shownCount(shown.length, layers.length)}`}
               </h2>
-              <p data-balance className="mt-0.5 text-[36px] leading-[44px] font-medium tracking-[-0.025em]">
+              <p data-balance className="mt-0.5 text-[48px] leading-[56px] font-medium tracking-[-0.025em]">
                 <Money value={figures.total / 100} currency="EUR" tone="plain" split centsClassName="text-[0.58em]" />
               </p>
               {stand && <p className="tnum text-[14px] leading-5 text-ink-2">{stand}</p>}

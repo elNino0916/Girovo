@@ -1054,10 +1054,12 @@ export function MonthRecap({ narrower = false }: { narrower?: boolean }) {
   if (!canAsk || !recap || hidden || inThread) return null;
   const name = fmtMonth(month).split(' ')[0];
   return (
-    <section data-ai aria-labelledby={titleId} className="rounded-[16px] px-4 pt-3 pb-3.5 sm:px-5">
-      <div className="mb-1.5 flex items-center gap-2">
+    <section data-ai aria-labelledby={titleId} className="rounded-[16px] px-4 pt-3 pb-3.5 sm:px-5 sm:pt-2 sm:pb-3">
+      <div className="mb-1.5 flex items-center gap-2 sm:mb-0">
         <AiMarkIcon size={16} aria-hidden />
         <h2 id={titleId} className="min-w-0 flex-1 text-[14px] leading-5 font-medium text-ink">{narrower ? words.titleAll(name) : words.title(name)}</h2>
+        {/* A wide window keeps the way into the conversation on the title's line. */}
+        <Button variant="tertiary" size="xs" className="max-sm:hidden" onClick={() => openAskWithRecap(month, words.conversation(name))}>{words.more}</Button>
         <IconButton
           size="sm"
           aria-label={words.hide}
@@ -1073,7 +1075,7 @@ export function MonthRecap({ narrower = false }: { narrower?: boolean }) {
       <RecapText recap={recap} own={own} />
       <AskNotes data={data} ctx={ctx} own={own} month={month} />
       <Mistakes />
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2 sm:hidden">
         <Button variant="secondary" size="sm" onClick={() => openAskWithRecap(month, words.conversation(name))}>{words.more}</Button>
       </div>
     </section>

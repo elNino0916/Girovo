@@ -105,8 +105,9 @@ function HoldingRow({ h }: { h: SerializedHolding }) {
       </div>
       <div className="shrink-0 text-right">
         {h.value != null && <Money value={h.value} currency={h.currency} className="text-[15px] font-semibold" />}
+        {/* A gain is green; a loss is ink with its minus: red is a negative balance or an error. */}
         {change != null && (
-          <p className={cx('tnum text-[12.5px] leading-snug', change >= 0 ? 'text-green' : 'text-red')}>
+          <p className={cx('tnum text-[12.5px] leading-snug', change > 0 ? 'text-green' : 'text-ink-2')}>
             {privacy ? (
               <span role="img" aria-label={maskedLabel()}>{AMOUNT_MASK}</span>
             ) : words.sinceBuy(new Intl.NumberFormat(intlLocale(), {

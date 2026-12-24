@@ -64,7 +64,7 @@ function PageTitle({ hidden = false, text }: { hidden?: boolean; text?: ReactNod
 
 /**
  * The phone's Übersicht opens on this: Material's search bar, 56dp and fully
- * round on the container-high tone, the one tinted shape at the top. The
+ * round, light on the brand field (from 640px on the container-high tone). The
  * whole bar is the way into the search except the avatar at its end, which
  * is the Sitzung panel's.
  */
@@ -77,7 +77,7 @@ function SearchBar() {
     // 56dp on a phone; in the desktop's title bar (60px, less when zoomed) 48 at most.
     <div
       data-search-bar
-      className="flex h-14 min-w-0 flex-1 items-center rounded-full bg-[var(--md-surface-container-high)] pr-1 [--dot-ring:var(--md-surface-container-high)] sm:h-[max(32px,min(48px,calc(var(--barbar-h)_-_12px)))]"
+      className="flex h-14 min-w-0 flex-1 items-center rounded-full bg-[var(--search-bg,var(--md-surface-container-high))] pr-1 [--dot-ring:var(--search-bg,var(--md-surface-container-high))] sm:h-[max(32px,min(48px,calc(var(--barbar-h)_-_12px)))]"
       style={NO_DRAG}
     >
       <button

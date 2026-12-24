@@ -190,6 +190,8 @@ type AvatarProps = {
    * (no category worth naming) keeps their initials.
    */
   glyph?: ReactNode;
+  /** The glyph stands bare in the row's column, no disc: a row of the ledger (initials and logos keep theirs). */
+  bare?: boolean;
   size?: AvatarSize;
   /**
    * The brand behind the booking, when the caller has already resolved it.
@@ -273,7 +275,7 @@ function BankOwnAvatar({ size, children }: { size: 'sm' | 'md' | 'lg'; children:
 }
 
 function AvatarFace({
-  tx, merchant, name, pending = false, glyph, size: requested = 'md',
+  tx, merchant, name, pending = false, glyph, bare = false, size: requested = 'md',
 }: Omit<AvatarProps, 'merchant'> & { merchant: Merchant | null }) {
   const t = useT();
   // The logo that failed, rather than a flag: when the booking's brand
@@ -338,7 +340,7 @@ function AvatarFace({
       className={cx(
         'grid shrink-0 place-items-center rounded-full font-semibold',
         MONOGRAM[size],
-        pending ? 'bg-amber-soft text-amber' : 'bg-inset text-ink-2',
+        pending ? 'bg-amber-soft text-amber' : bare && glyph ? 'text-ink-2' : 'bg-inset text-ink-2',
       )}
     >
       {glyph ?? initials(name)}
