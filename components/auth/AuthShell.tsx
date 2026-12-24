@@ -48,12 +48,14 @@ const NO_DRAG = { WebkitAppRegion: 'no-drag' } as CSSProperties;
  * before, back for the daily login — no progress, the phone's small header.
  */
 export function AuthCard({
-  children, step, aside, compact = false,
+  children, step, aside, compact = false, direct = true,
 }: {
   children: ReactNode;
   step?: AuthStep;
   aside?: ReactNode;
   compact?: boolean;
+  /** false: this login does not go straight to a bank (lib/fints-connect.ts), so the brand line, which says so, goes. */
+  direct?: boolean;
 }) {
   const t = useT();
   const phone = usePhone();
@@ -68,7 +70,7 @@ export function AuthCard({
           {/* By night the field is a deep blue too: a hairline of its ink keeps the navy plate's edge. */}
           <BrandPlate size={48} className="dark:shadow-[0_0_0_1.5px_color-mix(in_srgb,var(--stage-ink)_45%,transparent)]" />
           <BrandName className="mt-5 flex text-[28px] leading-9 font-medium" />
-          <p className="mt-3 max-w-[24ch] text-lg leading-[26px]">{t.auth.brandLine}</p>
+          {direct && <p className="mt-3 max-w-[24ch] text-lg leading-[26px]">{t.auth.brandLine}</p>}
         </div>
         <SponsorLink className="mb-3 self-start text-stage-ink-2 hover:text-stage-ink" />
         {/* For support questions, development builds included ("3.1.3-dev.123"). */}
@@ -285,7 +287,8 @@ function useTelemetryLine(mentionUsage = true): string | null {
  * in the desktop app error reports — plus usage data with the yes — to the
  * developer (components/telemetry).
  */
-export function PrivacyAside({ merchantLogos }: { merchantLogos?: boolean }) {
+/** `connect`: the login goes to FinTS/Connect, not straight to a bank (lib/fints-connect.ts). */
+export function PrivacyAside({ merchantLogos, connect = false }: { merchantLogos?: boolean; connect?: boolean }) {
   const { logoConsent } = useFints();
   const { state: update } = useUpdates();
   const usage = useUsageConsent();
@@ -299,10 +302,10 @@ export function PrivacyAside({ merchantLogos }: { merchantLogos?: boolean }) {
     useTelemetryLine(false) ?? '',
   ].filter(Boolean).join(' ');
   // Nothing leaves the machine but bank traffic — now, and without a yes.
-  const nothingOut = !updateChecks && !usage && (!logoLine || logoConsent === 'off');
+  const nothingOut = !connect && !updateChecks && !usage && (!logoLine || logoConsent === 'off');
   const points: { icon: ReactNode; title: string; text: string }[] = [
-    { icon: <LockIcon size={18} />, ...words.pin },
-    { icon: <LandmarkIcon size={18} />, ...words.direct },
+    { icon: <LockIcon size={18} />, ...(connect ? words.connect.pin : words.pin) },
+    { icon: <LandmarkIcon size={18} />, ...(connect ? words.connect.direct : words.direct) },
     // Said before the fact: the app does not ask, it announces.
     { icon: <ShieldIcon size={18} check />, ...words.device },
     nothingOut

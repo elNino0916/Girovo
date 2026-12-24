@@ -24,7 +24,7 @@ import { UNREGISTERED, restorePlan, withProductFallback } from '@/lib/product-fa
 import { accountsFor, bankAnswerCodes, bankAnswerText, logResp, serializeTanMethod } from '@/lib/serialize';
 import {
   DEBUG, FALLBACK_PRODUCT_ID, PRODUCT_ID, PRODUCT_VERSION, asClientEx, getSession, newSession, restoredClient,
-  type Session,
+  type Session, saveSessionProfile,
 } from '@/lib/session';
 import {
   forgetProfile, keptPinIsStale, markPinRefused, openProfile, pinWasRefused, type DeviceProfile, type OpenedProfile,
@@ -258,6 +258,19 @@ async function login(
     console.log(`[product] the bank takes the own product ID now (blz=${bankId}) — this login sets the device up afresh`);
     // Kept for /api/select-tan, where a bank may still refuse the own ID.
     getSession(sessionId)!.remembered = remembered;
+  }
+  // A server without any approval method (FinTS/Connect: the approval is in its own dashboard) has
+  // nothing to choose at the next step. It took the PIN and named the accounts, so the login is done.
+  const direct = sync.success && !client.config.availableTanMethods.length ? accountsFor(getSession(sessionId)!) : [];
+  if (direct.length) {
+    const s = getSession(sessionId)!;
+    s.remembered = undefined;
+    saveSessionProfile(s);
+    outcome('ok', { restored: false, tanMethods: 0, product: productOf(client.config.productId) });
+    const payload: ConnectResponse = {
+      sessionId, bank: meta, restored: true, withoutApproval: true, accounts: direct, selectedTanMethod: null,
+    };
+    return json(payload);
   }
   outcome('ok', {
     restored: false, tanMethods: client.config.availableTanMethods.length,

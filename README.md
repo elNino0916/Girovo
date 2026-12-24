@@ -282,6 +282,13 @@ optisch (flicker code), chipTAN QR, photoTAN, chipTAN manuell and smsTAN.
 - **Postfach** (HKPOF, HKKAA) — the bank's messages and documents in the
   Mitteilungen. Opening one marks it as collected at the bank. Files are only
   saved, and their text is shown as plain text.
+- **PayPal, Revolut, Austrian banks and more through FinTS/Connect** — a paid
+  service (https://fintsconnect.com) that puts accounts without a FinTS access
+  of their own behind one FinTS server (BLZ 920 200 00). The bank search lists
+  its banks with their country and town, marked *Nur mit FinTS/Connect,
+  kostenpflichtig* (`lib/fints-connect.ts`). The login asks for the service's
+  own login name and PIN, never the bank's. Read only, and the data goes
+  through the service. Not yet tried with a real access.
 - **Geld anfordern** — a GiroCode (EPC QR) for your own IBAN, optionally with
   amount and purpose, that any German banking app can scan; save as PNG or copy
   the account details.

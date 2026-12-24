@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseBankQuery } from './bank-query.ts';
+import { CONNECT_PROVIDERS, COUNTRY_WORDS, FINTS_CONNECT, type Country } from './fints-connect.ts';
 
 export type Brand =
   | 'sparkasse' | 'sparda' | 'psd' | 'vrbank' | 'deutschebank' | 'postbank'
@@ -26,6 +27,9 @@ export type Institute = {
   url: string;
   urlAlt?: string;
   brand: Brand;
+  country: Country;
+  /** Reached through FinTS/Connect, which costs money (lib/fints-connect.ts). */
+  connect?: true;
 };
 
 /**
@@ -46,7 +50,7 @@ export type PopularBank = {
   search?: string;
 };
 
-type RawInstitute = Omit<Institute, 'brand'>;
+type RawInstitute = Omit<Institute, 'brand' | 'country' | 'connect'>;
 
 const raw: RawInstitute[] = JSON.parse(
   fs.readFileSync(path.join(process.cwd(), 'banks-data.json'), 'utf8'),
@@ -86,7 +90,12 @@ function brandOf(name: string): Brand {
   return 'generic';
 }
 
-const institutes: Institute[] = raw.map((b) => ({ ...b, brand: brandOf(b.name) }));
+const institutes: Institute[] = raw.map((b) => ({ ...b, brand: brandOf(b.name), country: 'DE' }));
+
+/** FinTS/Connect itself, and its providers under their own names: one BLZ, one login. */
+const viaConnect = (name: string, brand: Brand, country: Country, location = ''): Institute =>
+  ({ blz: FINTS_CONNECT.blz, name, location, bic: '', url: FINTS_CONNECT.url, brand, country, connect: true });
+const fintsConnect = viaConnect(FINTS_CONNECT.name, 'generic', 'DE');
 
 /**
  * Every town a German bank sits in, as the institute database writes it —
@@ -97,7 +106,7 @@ export function bankTowns(): string[] {
   return [...new Set(institutes.map((b) => b.location).filter(Boolean))];
 }
 
-const byBlz = new Map(institutes.map((b) => [b.blz, b]));
+const byBlz = new Map([...institutes, fintsConnect].map((b) => [b.blz, b]));
 
 // ---------------------------------------------------------------------------
 // Search: by BLZ (prefix), by BIC (prefix) or by name/location (word
@@ -126,13 +135,24 @@ const ALIASES: Partial<Record<Brand, string>> = {
 // Name, town and alias — not the BIC. A BIC read as free text matches inside
 // other banks' codes: "DKB" is the end of BYLADEM1DKB, a Sparkasse in
 // Dinkelsbühl. BICs are matched from their start only, below.
-const searchIndex = institutes.map((b) => ({
-  bank: b,
-  text: normalize(`${b.name} ${b.location} ${ALIASES[b.brand] ?? ''}`),
-  name: normalize(b.name),
-  alias: ALIASES[b.brand] ?? null,
-}));
-type IndexEntry = (typeof searchIndex)[number];
+type IndexEntry = { bank: Institute; text: string; name: string; alias: string | null };
+const searchIndex: IndexEntry[] = [
+  // Ahead of the institutes, so a broad query's cap never cuts them off
+  // before they are ranked.
+  { bank: fintsConnect, text: normalize(FINTS_CONNECT.name), name: normalize(FINTS_CONNECT.name), alias: null },
+  ...CONNECT_PROVIDERS.map((p) => ({
+    bank: viaConnect(p.name, p.brand ?? 'generic', p.country, p.town),
+    text: normalize(`${p.name} ${p.town ?? ''} ${p.also ?? ''} ${COUNTRY_WORDS[p.country]}`),
+    name: normalize(p.name),
+    alias: null,
+  })),
+  ...institutes.map((b) => ({
+    bank: b,
+    text: normalize(`${b.name} ${b.location} ${ALIASES[b.brand] ?? ''}`),
+    name: normalize(b.name),
+    alias: ALIASES[b.brand] ?? null,
+  })),
+];
 
 /** A BIC, or the start of one: four letters, then the country (MALADE51KOB). */
 const BIC_PREFIX = /^[A-Za-z]{4}[A-Za-z0-9]{0,7}$/;
@@ -170,10 +190,12 @@ export function searchBanks(query: string, limit = 25): Institute[] {
   }
   // Rank: a bank asked for by its short name ("DKB") or a name that starts
   // with the query first, then shorter names (usually the "head" institute),
-  // then the BLZ, so rows of one name keep one order.
+  // then the BLZ, so rows of one name keep one order. Among equally
+  // good matches, what Girovo reaches directly comes before what needs the
+  // paid FinTS/Connect.
   const rank = (e: IndexEntry) => ((e.alias && words.includes(e.alias)) || e.name.startsWith(nq) ? 0 : 1);
   matches.sort((a, b) =>
-    rank(a) - rank(b) || a.bank.name.length - b.bank.name.length || a.bank.blz.localeCompare(b.bank.blz));
+    rank(a) - rank(b) || Number(!!a.bank.connect) - Number(!!b.bank.connect) || a.bank.name.length - b.bank.name.length || a.bank.blz.localeCompare(b.bank.blz));
   return [...bicHits, ...matches.map((e) => e.bank)].slice(0, limit);
 }
 

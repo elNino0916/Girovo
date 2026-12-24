@@ -63,7 +63,7 @@ test('rows of one name keep the order of their BLZ', () => {
 });
 
 test('banks without FinTS are simply not in the list', () => {
-  for (const q of ['N26', 'Revolut', 'Trade Republic', 'bunq']) assert.deepEqual(searchBanks(q), [], q);
+  for (const q of ['Trade Republic', 'bunq']) assert.deepEqual(searchBanks(q), [], q);
 });
 
 test('lookupBlz answers for a listed BLZ and nothing else', () => {
@@ -71,4 +71,39 @@ test('lookupBlz answers for a listed BLZ and nothing else', () => {
   assert.equal(lookupBlz(' 12030000 ')?.blz, '12030000');
   assert.equal(lookupBlz('00000000'), null);
   assert.equal(lookupBlz(undefined), null);
+});
+
+test('FinTS/Connect: its banks are found by name, town and country, and marked', () => {
+  const names = (q: string) => searchBanks(q).filter((b) => b.connect).map((b) => b.name);
+  const [paypal] = searchBanks('PayPal');
+  assert.deepEqual([paypal.name, paypal.blz, paypal.country, paypal.connect], ['PayPal', '92020000', 'DE', true]);
+  assert.deepEqual(names('amex'), ['American Express']);
+  assert.equal(searchBanks('N26')[0].name, 'N26 Bank');
+  const spaengler = searchBanks('Spängler')[0];
+  assert.deepEqual([spaengler.location, spaengler.country], ['Salzburg', 'AT']);
+  assert.ok(names('Österreich').length >= 20);
+  assert.ok(names('Raiffeisen Linz').includes('Raiffeisenbanken'));
+  // No Austrian bank wears a German group's mark.
+  for (const q of ['Volksbanken Österreich', 'Raiffeisenbanken', 'UniCredit Bank Austria', 'Ärzte Wien']) {
+    assert.ok(searchBanks(q).filter((b) => b.country === 'AT').every((b) => b.brand === 'generic'), q);
+  }
+});
+
+test('FinTS/Connect comes after equally good matches Girovo reaches directly', () => {
+  for (const q of ['Volksbank', 'Sparkasse', 'ING', 'Bank']) {
+    const hits = searchBanks(q);
+    assert.ok(!hits[0].connect, q);
+  }
+  // Reached directly and free: not offered through the paid service.
+  assert.ok(searchBanks('DKB').every((b) => !b.connect));
+  assert.ok(searchBanks('Commerzbank').every((b) => !b.connect));
+});
+
+test('FinTS/Connect: one BLZ, looked up as the service itself', () => {
+  const c = lookupBlz('92020000');
+  assert.deepEqual([c?.name, c?.url, c?.connect], ['FinTS/Connect', 'https://banksapi.io/fints', true]);
+  assert.deepEqual(searchBanks('920 200 00').map((b) => b.name), ['FinTS/Connect']);
+  // Every other bank is a German one of the list.
+  assert.equal(lookupBlz('12030000')?.country, 'DE');
+  assert.equal(lookupBlz('12030000')?.connect, undefined);
 });

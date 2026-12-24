@@ -10,6 +10,7 @@
 import type { ClientResponse, FinTSClient, Statement } from 'lib-fints';
 import type { CustomerOrderInteraction } from './fints-internals.js';
 import type { VopVerdict } from './fints-vop';
+import type { Country } from './fints-connect';
 import type { DatedRules, OrderPause, OrderSchedule, PauseRules, StandingRules } from './order-schedule';
 
 export type { TanMethod } from './fints-internals.js';
@@ -481,6 +482,8 @@ export type ConnectResponse =
       restored: true;
       accounts: SerializedAccount[];
       selectedTanMethod: SerializedTanMethod | null;
+      /** Not a remembered device: the server took the PIN and has no approval methods at all (FinTS/Connect). */
+      withoutApproval?: true;
     }
   | {
       sessionId: string;
@@ -664,4 +667,7 @@ export type BankSearchHit = {
   bic: string;
   url: string;
   brand: string;
+  country: Country;
+  /** Reached through FinTS/Connect (lib/fints-connect.ts). */
+  connect?: true;
 };

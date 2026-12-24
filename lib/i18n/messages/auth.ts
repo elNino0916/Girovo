@@ -51,6 +51,14 @@ export const de = {
       title: 'Kein Tracking',
       text: 'Keine Werbung, keine Nutzungsstatistik ohne deine Zustimmung.',
     },
+    /** FinTS/Connect in place of a bank (lib/fints-connect.ts): `pin`, `direct` and `note` would not be true of it. */
+    connect: {
+      pin: { title: 'Deine PIN geht nur an FinTS/Connect', text: 'Gespeichert wird sie nur, wenn du es einschaltest.' },
+      direct: { title: 'Nicht direkt zur Bank', text: 'FinTS/Connect holt deine Kontodaten bei deiner Bank ab.' },
+      note: 'Deine PIN geht nur an FinTS/Connect. Der Dienst holt deine Kontodaten bei deiner Bank ab. Girovo merkt sich danach dieses Gerät.',
+      /** Instead of `note`, while the PIN is kept beside the first login. */
+      noteKept: 'Diese PIN bleibt geschützt auf diesem Rechner. FinTS/Connect holt deine Kontodaten bei deiner Bank ab.',
+    },
     /** The desktop app's update check is on. */
     updates: 'Bei der Suche nach Updates erfährt girovo.de nur deine Version.',
     logosOn: 'Für Firmenlogos gehen Firmennamen an Brandfetch.',
@@ -86,7 +94,7 @@ export const de = {
     searching: 'Suche …',
     unavailable: 'Die Suche klappt gerade nicht. Versuch es gleich noch einmal.',
     // An IBAN on its way.
-    ibanForeign: 'Nur deutsche Banken. Eine deutsche IBAN beginnt mit DE.',
+    ibanForeign: 'Das geht nur mit deutschen IBANs. Such deine Bank mit ihrem Namen.',
     ibanInvalid: 'Diese IBAN stimmt nicht. Prüfe sie bitte noch einmal.',
     ibanIncomplete: 'Tippe weiter. Die BLZ steckt in Stelle 5 bis 12 deiner IBAN.',
     // Nothing found, said for what was searched.
@@ -102,6 +110,10 @@ export const de = {
     // The status line a screen reader hears; the BLZ comes in formatted.
     statusIbanBank: (name: string, blz: string) => `Die Bank zu deiner IBAN: ${name}, BLZ ${blz}`,
     statusOne: (name: string, blz: string) => `1 Bank gefunden: ${name}, BLZ ${blz}`,
+    statusOneConnect: (name: string) => `1 Bank gefunden: ${name}, nur mit FinTS/Connect, kostenpflichtig`,
+    /** On a hit Girovo reaches only through that paid service (lib/fints-connect.ts). */
+    needsConnect: 'Nur mit FinTS/Connect, kostenpflichtig',
+    countries: { DE: 'Deutschland', AT: 'Österreich' },
     /** `atLeast` when the search stopped at its limit. */
     statusMany: (n: number, atLeast: boolean) => `${atLeast ? `Mindestens ${n}` : n} Banken gefunden.`,
   },
@@ -161,6 +173,26 @@ export const de = {
         withIt: 'Mit deinem Passwort',
         hint: 'Das Passwort zu deiner Postbank ID.',
         missing: 'Bitte gib dein Passwort ein.',
+      },
+    },
+    /**
+     * The login goes to FinTS/Connect (lib/fints-connect.ts): its own login
+     * name and PIN, never the ones of the bank or PayPal.
+     */
+    connect: {
+      intro: 'Mit den Zugangsdaten aus FinTS/Connect.',
+      title: 'Du brauchst FinTS/Connect',
+      /** `bank`: the one picked, or null when FinTS/Connect itself was. */
+      text: (bank: string | null) =>
+        `Der Dienst kostet Geld. Verbinde dort zuerst ${bank ?? 'deine Bank'}, dann melde dich hier an. Überweisen geht damit nicht.`,
+      link: 'FinTS/Connect ansehen',
+      loginLabel: 'Anmeldename aus FinTS/Connect',
+      secret: {
+        label: 'PIN aus FinTS/Connect',
+        short: 'PIN',
+        withIt: 'Mit deiner PIN',
+        hint: 'Nicht das Passwort deiner Bank oder von PayPal.',
+        missing: 'Bitte gib deine PIN ein.',
       },
     },
     reveal: (secret: string) => `${secret} anzeigen`,
@@ -462,6 +494,12 @@ export const en: typeof de = {
       title: 'No tracking',
       text: 'No ads, no usage statistics without your consent.',
     },
+    connect: {
+      pin: { title: 'Your PIN goes only to FinTS/Connect', text: 'It is stored only if you turn that on.' },
+      direct: { title: 'Not straight to your bank', text: 'FinTS/Connect fetches your account data from your bank.' },
+      note: 'Your PIN goes only to FinTS/Connect. The service fetches your account data from your bank. Girovo then remembers this device.',
+      noteKept: 'This PIN stays protected on this computer. FinTS/Connect fetches your account data from your bank.',
+    },
     updates: 'When Girovo looks for updates, girovo.de only learns your version.',
     logosOn: 'For company logos, company names go to Brandfetch.',
     logosOff: 'Company logos are off.',
@@ -489,7 +527,7 @@ export const en: typeof de = {
     searchFor: (bank) => `Search for ${bank}`,
     searching: 'Searching…',
     unavailable: 'Search isn’t working right now. Try again in a moment.',
-    ibanForeign: 'German banks only. A German IBAN starts with DE.',
+    ibanForeign: 'This only works with German IBANs. Search for your bank by name.',
     ibanInvalid: 'This IBAN is not correct. Please check it again.',
     ibanIncomplete: 'Keep typing. The bank code (BLZ) is in positions 5 to 12 of your IBAN.',
     noneForIban: 'No bank for this IBAN. Not every bank works with Girovo.',
@@ -501,6 +539,9 @@ export const en: typeof de = {
     sameNames: 'Enter your IBAN to find exactly your bank.',
     statusIbanBank: (name, blz) => `The bank for your IBAN: ${name}, BLZ ${blz}`,
     statusOne: (name, blz) => `1 bank found: ${name}, BLZ ${blz}`,
+    statusOneConnect: (name) => `1 bank found: ${name}, only with FinTS/Connect, paid`,
+    needsConnect: 'Only with FinTS/Connect, paid',
+    countries: { DE: 'Germany', AT: 'Austria' },
     statusMany: (n, atLeast) => `${atLeast ? `At least ${n}` : n} banks found.`,
   },
 
@@ -546,6 +587,20 @@ export const en: typeof de = {
         withIt: 'With your password',
         hint: 'The password for your Postbank ID.',
         missing: 'Please enter your password.',
+      },
+    },
+    connect: {
+      intro: 'With your login details from FinTS/Connect.',
+      title: 'You need FinTS/Connect',
+      text: (bank) => `The service costs money. Connect ${bank ?? 'your bank'} there first, then log in here. Transfers don’t work with it.`,
+      link: 'See FinTS/Connect',
+      loginLabel: 'Login name from FinTS/Connect',
+      secret: {
+        label: 'PIN from FinTS/Connect',
+        short: 'PIN',
+        withIt: 'With your PIN',
+        hint: 'Not your bank or PayPal password.',
+        missing: 'Please enter your PIN.',
       },
     },
     reveal: (secret) => `Show ${secret}`,

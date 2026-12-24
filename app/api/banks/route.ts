@@ -14,7 +14,7 @@ export function GET(req: NextRequest) {
   if (blz !== null) {
     const b = /^\d{8}$/.test(blz) ? lookupBlz(blz) : null;
     return json({
-      bank: b ? { blz: b.blz, name: b.name, location: b.location, bic: b.bic, brand: b.brand } : null,
+      bank: b ? { blz: b.blz, name: b.name, location: b.location, bic: b.bic, brand: b.brand, country: b.country } : null,
     });
   }
   return json(POPULAR_BANKS);

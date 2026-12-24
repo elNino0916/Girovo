@@ -12,6 +12,7 @@ import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { post, store } from '@/lib/client-api';
 import { formatBankAnswer, isBankOutage, isCredentialAnswer, isNotAboutPin, isStaleKeptPin } from '@/lib/bank-answer';
 import { APPROVAL_APP } from '@/lib/brands';
+import { CONNECT_PROVIDERS, FINTS_CONNECT, viaFintsConnect } from '@/lib/fints-connect';
 import type { MetaResponse } from '@/lib/fints-types';
 import type { Messages } from '@/lib/i18n';
 import { rich, useT } from '@/lib/i18n/react';
@@ -25,7 +26,7 @@ import { BankAnswerAlert } from '../BankAnswer';
 import { BankLogo } from '../BankLogo';
 import { IntegrityNotice } from '../android/IntegrityNotice';
 import { useFints, type ChosenBank } from '../FintsProvider';
-import { AlertTriangleIcon, EyeIcon, EyeOffIcon, FingerprintIcon, PhoneIcon, ShieldIcon } from '../icons';
+import { AlertTriangleIcon, ExternalIcon, EyeIcon, EyeOffIcon, FingerprintIcon, PhoneIcon, ShieldIcon } from '../icons';
 import { Alert, Button, Field, IconButton, Input } from '../ui';
 import { PrivacyNote } from './AuthShell';
 import { LoginHelp } from './LoginHelp';
@@ -209,7 +210,9 @@ export function Credentials({
     return () => clearTimeout(t);
   }, [submitting]);
 
-  const secret = words.secrets[SECRET[bank.brand] ?? GENERIC_SECRET];
+  // FinTS/Connect has a login name and a PIN of its own: never the bank's here.
+  const connect = viaFintsConnect(bank.blz);
+  const secret = connect ? words.connect.secret : words.secrets[SECRET[bank.brand] ?? GENERIC_SECRET];
 
   /** One login with `secretValue`: typed (no `unsealed`), or opened with a fingerprint. */
   const attempt = useCallback(async (secretValue: string, unsealed?: Unsealed) => {
@@ -496,7 +499,7 @@ export function Credentials({
     if (typeof e.getModifierState === 'function') setCapsLock(e.getModifierState('CapsLock'));
   };
 
-  const loginLabel = words.loginLabels[LOGIN_LABEL[bank.brand] ?? GENERIC_LOGIN_LABEL];
+  const loginLabel = connect ? words.connect.loginLabel : words.loginLabels[LOGIN_LABEL[bank.brand] ?? GENERIC_LOGIN_LABEL];
   const shownError = error === null ? null : error || words.failed;
   const locked = shownError ? formatBankAnswer(shownError).locked : false;
   const capsId = `pin${uid}-caps`;
@@ -504,7 +507,7 @@ export function Credentials({
   return (
     <>
       <h1 className="text-[28px] leading-tight font-medium text-headline sm:text-[32px]">{words.title}</h1>
-      {!returning && <p className="mt-1.5 text-[15px] leading-snug text-ink-2">{words.intro}</p>}
+      {!returning && <p className="mt-1.5 text-[15px] leading-snug text-ink-2">{connect ? words.connect.intro : words.intro}</p>}
 
       {meta && !meta.productRegistered && (
         <Alert tone="warn" className="mt-5">
@@ -541,8 +544,15 @@ export function Credentials({
           <p className="mt-0.5 text-[13px] leading-snug text-ink-3">
             {/* The BLZ never splits; the town may go to the next line, and the
                 no-break space keeps the dot at the end of the first. */}
-            <span className="whitespace-nowrap">BLZ <span className="num">{fmtBlz(bank.blz)}</span></span>
-            {bank.location && <>&nbsp;· {bank.location}</>}
+            {connect && bank.country && bank.name !== FINTS_CONNECT.name ? (
+              // Every bank there shares one BLZ; the place says which one was picked.
+              [bank.location, tr.auth.bankPicker.countries[bank.country]].filter(Boolean).join(', ')
+            ) : (
+              <>
+                <span className="whitespace-nowrap">BLZ <span className="num">{fmtBlz(bank.blz)}</span></span>
+                {bank.location && <>&nbsp;· {bank.location}</>}
+              </>
+            )}
           </p>
         </div>
         {/* Stacked (below lg), the word ends near the name's right edge
@@ -558,6 +568,22 @@ export function Credentials({
           {words.change}<span className="sr-only">: {words.changeBank(bank.name)}</span>
         </Button>
       </div>
+
+      {connect && !returning && (
+        <Alert tone="info" title={words.connect.title} className="mt-3">
+          <p>{words.connect.text(CONNECT_PROVIDERS.some((p) => p.name === bank.name) ? bank.name : null)}</p>
+          <a
+            href={FINTS_CONNECT.site}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1.5 inline-block font-semibold text-accent underline-offset-4 hover:underline"
+          >
+            {words.connect.link}
+            <ExternalIcon size={12} className="ml-1 inline-block align-[-1px]" />
+            <span className="sr-only">{` ${tr.shell.opensExternally}`}</span>
+          </a>
+        </Alert>
+      )}
 
       <form onSubmit={submit} noValidate className="mt-6">
         <Field
@@ -640,7 +666,7 @@ export function Credentials({
             the whole brand (lib/brands.ts), so it holds for banks found by
             search too. A remembered device says the opposite below (usually
             no approval), so the two never show together. */}
-        {(!returning || !!shownError) && !(remembered && !shownError) && (
+        {!connect && (!returning || !!shownError) && !(remembered && !shownError) && (
           <p className="mt-3 flex items-start gap-2 text-[13px] leading-snug text-ink-3">
             <PhoneIcon size={16} className="mt-px shrink-0" />
             <span>{words.approvalHint(APPROVAL_APP[bank.brand])}</span>
@@ -730,9 +756,15 @@ export function Credentials({
         )}
       </form>
 
-      {(!returning || !!shownError) && <LoginHelp step="credentials" />}
+      {!connect && (!returning || !!shownError) && <LoginHelp step="credentials" />}
 
-      {!returning && <PrivacyNote note={pinKept ? tr.settings.linkedUnlock.privacyNote : undefined} />}
+      {!returning && (
+        <PrivacyNote
+          note={connect
+            ? tr.auth.privacy.connect[pinKept ? 'noteKept' : 'note']
+            : pinKept ? tr.settings.linkedUnlock.privacyNote : undefined}
+        />
+      )}
     </>
   );
 }

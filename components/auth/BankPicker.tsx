@@ -25,7 +25,7 @@ import { IS_ANDROID } from '@/lib/platform';
 import { BankLogo } from '../BankLogo';
 import type { BankSearchHit, ChosenBank } from '../FintsProvider';
 import { CloseIcon, SearchIcon } from '../icons';
-import { Alert, Button, IconButton, Input, Skeleton, Spinner, cx } from '../ui';
+import { Alert, Button, IconButton, Input, Skeleton, Spinner, Tag, cx } from '../ui';
 import { startDemo } from '../demo/demo-mode';
 import { PrivacyNote } from './AuthShell';
 import { LoginHelp } from './LoginHelp';
@@ -45,7 +45,7 @@ const TILE_LABEL: Record<string, string> = {
  * them. Named only when the query is one of them — every other miss gets the
  * general sentence, which makes no claim about any bank.
  */
-const WITHOUT_FINTS = ['N26', 'Revolut', 'Trade Republic', 'bunq', 'C24', 'Tomorrow', 'Vivid'];
+const WITHOUT_FINTS = ['Trade Republic', 'bunq'];
 
 function bankWithoutFinTS(query: string): string | null {
   const squash = (s: string) => s.toLowerCase().replace(/[\s-]+/g, '');
@@ -168,7 +168,7 @@ export function BankPicker({
     // The query may be an IBAN: it leaves the field with the pick.
     setQuery('');
     setDismissed(true);
-    onPick({ blz: b.blz, name: b.name, location: b.location, brand: b.brand, bic: b.bic });
+    onPick({ blz: b.blz, name: b.name, location: b.location, brand: b.brand, bic: b.bic, country: b.country });
   };
 
   const pickPopular = (b: PopularBank) => {
@@ -245,7 +245,9 @@ export function BankPicker({
     : placeNote
       ?? (hits
         ? hits.length === 1
-          ? (isIbanBank(parsed, hits) ? tr.statusIbanBank : tr.statusOne)(hits[0].name, fmtBlz(hits[0].blz))
+          ? hits[0].connect
+            ? tr.statusOneConnect(hits[0].name)
+            : (isIbanBank(parsed, hits) ? tr.statusIbanBank : tr.statusOne)(hits[0].name, fmtBlz(hits[0].blz))
           : `${tr.statusMany(Math.min(hits.length, SEARCH_LIMIT), hits.length >= SEARCH_LIMIT)}${topNote ? ` ${topNote}` : ''}`
         : '');
 
@@ -342,7 +344,8 @@ export function BankPicker({
             >
               {options.map((b, i) => (
                 <li
-                  key={b.blz}
+                  // Every bank behind FinTS/Connect shares its BLZ.
+                  key={`${b.blz} ${b.name}`}
                   id={optId(i)}
                   role="option"
                   aria-selected={i === active}
@@ -366,17 +369,13 @@ export function BankPicker({
                         one region often differ only in their last words. */}
                     <span className="line-clamp-2 block text-[15px] leading-snug font-semibold text-ink">{b.name}</span>{' '}
                     <span className="mt-0.5 block text-[13px] leading-snug text-ink-3">
-                      {/* The town gets its own line on a phone, so a wrap
-                          never strands a separator at a line's end. */}
-                      {b.location && (
-                        <span className="block sm:inline">
-                          {b.location}
-                          <span className="hidden sm:inline"> · </span>
-                        </span>
-                      )}
-                      <span className="whitespace-nowrap">BLZ <span className="num">{fmtBlz(b.blz)}</span></span>
+                      {/* The place gets its own line, so a wrap never
+                          strands a separator at a line's end. */}
+                      <span className="block">{[b.location, tr.countries[b.country]].filter(Boolean).join(', ')}</span>
+                      {!b.connect && <span className="whitespace-nowrap">BLZ <span className="num">{fmtBlz(b.blz)}</span></span>}
                       {b.bic && <span className="whitespace-nowrap"> · <span className="num">{b.bic}</span></span>}
                     </span>
+                    {b.connect && <Tag size="sm" className="mt-1.5">{tr.needsConnect}</Tag>}
                   </span>
                 </li>
               ))}

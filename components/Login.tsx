@@ -11,6 +11,7 @@ import { IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
 import { useTermsAccepted } from '@/lib/terms';
 import { useDemo } from './demo/demo-mode';
 import { Button, Skeleton } from './ui';
+import { viaFintsConnect } from '@/lib/fints-connect';
 import { useT } from '@/lib/i18n/react';
 
 // The auth shell lives in components/auth/AuthShell.tsx; re-exported here
@@ -56,7 +57,8 @@ export function Login() {
     <AuthCard
       step={bank ? 'credentials' : 'bank'}
       compact={returning && !bankChecking}
-      aside={returning ? undefined : <PrivacyAside merchantLogos={meta?.merchantLogos} />}
+      direct={!viaFintsConnect(bank?.blz)}
+      aside={returning ? undefined : <PrivacyAside merchantLogos={meta?.merchantLogos} connect={viaFintsConnect(bank?.blz)} />}
     >
       {bankChecking || termsAccepted === null ? (
         // The bank from last time is being checked against the list — a

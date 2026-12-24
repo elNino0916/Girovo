@@ -22,6 +22,7 @@ import { sanitizeApiGrants, sanitizeApiLog } from '@/lib/api/grants';
 import type { CategoryId } from '@/lib/categories';
 import { post } from '@/lib/client-api';
 import type { KeptDoc } from '@/lib/docs';
+import type { Country } from '@/lib/fints-connect';
 import type {
   BankMessage, BankStatementsAnswer, SerializedAccount, SerializedBalance, SerializedBankOrder, SerializedTanMethod,
   SerializedTransaction, SerializedVop, TanPollResponse,
@@ -58,10 +59,13 @@ export type ChosenBank = {
   brand: string;
   bic?: string | null;
   location?: string;
+  country?: Country;
 };
 
 export type BankSearchHit = {
-  blz: string; name: string; location: string; bic: string; brand: string;
+  blz: string; name: string; location: string; bic: string; brand: string; country: Country;
+  /** Reached through FinTS/Connect (lib/fints-connect.ts). */
+  connect?: true;
 };
 
 /**

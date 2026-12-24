@@ -693,7 +693,7 @@ function useFintsState() {
       get<{ bank: BankSearchHit | null }>(`/api/banks?blz=${encodeURIComponent(remembered.blz)}`)
         .then(({ bank: listed }) => {
           if (listed) {
-            setBank({ blz: listed.blz, name: listed.name, location: listed.location, brand: listed.brand, bic: listed.bic });
+            setBank({ blz: listed.blz, name: listed.name, location: listed.location, brand: listed.brand, bic: listed.bic, country: listed.country });
           } else {
             setStaleBank(remembered);
           }
@@ -3631,7 +3631,7 @@ function useFintsState() {
       setSelectedMethodBoth(data.selectedTanMethod);
       setTanMethodsBoth(data.selectedTanMethod ? [data.selectedTanMethod] : []);
       setDeviceRemembered(true);
-      toast(msgs().provider.login.deviceRecognised);
+      if (!data.withoutApproval) toast(msgs().provider.login.deviceRecognised);
       afterAccountsReady(data.accounts || []);
     } else if ('tanMethods' in data) {
       setTanMethodsBoth(data.tanMethods || []);
