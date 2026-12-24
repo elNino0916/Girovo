@@ -89,6 +89,8 @@ export const de = {
     count: (n: ReactNode): ReactNode[] => [n, ' Bankleitzahlen zur Auswahl'],
     /** The one-click picks under the search. */
     quickPicks: 'Schnellauswahl',
+    /** Names the two-way switch beside it: Deutschland, Österreich. */
+    country: 'Land',
     /** A pick that starts a search: a group of banks with no single BLZ. */
     searchFor: (bank: string) => `${bank} suchen`,
     searching: 'Suche …',
@@ -526,6 +528,7 @@ export const en: typeof de = {
     results: 'Banks found',
     count: (n) => [n, ' bank codes to choose from'],
     quickPicks: 'Quick picks',
+    country: 'Country',
     searchFor: (bank) => `Search for ${bank}`,
     searching: 'Searching…',
     unavailable: 'Search isn’t working right now. Try again in a moment.',

@@ -28,7 +28,7 @@ optisch (flicker code), chipTAN QR, photoTAN, chipTAN manuell and smsTAN.
 - **All German FinTS banks** — bundled institute database (~2.700 institutes)
   with name / city / BLZ / **BIC** search, or a pasted **IBAN** (read in the
   browser — only its BLZ is sent to the search); quick picks with the real bank
-  logos (`public/logos/`, sourced from Wikimedia Commons) and a monogram
+  logos (`public/logos/`, sourced from Wikimedia Commons and the banks' own sites) and a monogram
   fallback for banks without one. URLs come from hbci4java's actively
   maintained bank list, with dead hosts (fiducia.de / gad.de / Dresdner)
   rewritten to their live successors — refresh anytime with

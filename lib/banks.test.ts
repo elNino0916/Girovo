@@ -3,7 +3,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { POPULAR_BANKS, lookupBlz, searchBanks } from './banks.ts';
+import { COMPACT_LOGO, DARK_INVERT, ON_DARK } from './brands.ts';
+import { CONNECT_PROVIDERS } from './fints-connect.ts';
 
 const blzs = (q: string) => searchBanks(q).map((b) => b.blz);
 
@@ -73,6 +76,8 @@ test('lookupBlz answers for a listed BLZ and nothing else', () => {
   assert.equal(lookupBlz(undefined), null);
 });
 
+const GERMAN_GROUPS = ['sparkasse', 'vrbank', 'hypovereinsbank', 'apobank'];
+
 test('FinTS/Connect: its banks are found by name, town and country, and marked', () => {
   const names = (q: string) => searchBanks(q).filter((b) => b.connect).map((b) => b.name);
   const [paypal] = searchBanks('PayPal');
@@ -85,8 +90,23 @@ test('FinTS/Connect: its banks are found by name, town and country, and marked',
   assert.ok(names('Raiffeisen Linz').includes('Raiffeisenbanken'));
   // No Austrian bank wears a German group's mark.
   for (const q of ['Volksbanken Österreich', 'Raiffeisenbanken', 'UniCredit Bank Austria', 'Ärzte Wien']) {
-    assert.ok(searchBanks(q).filter((b) => b.country === 'AT').every((b) => b.brand === 'generic'), q);
+    assert.ok(searchBanks(q).filter((b) => b.country === 'AT').every((b) => !GERMAN_GROUPS.includes(b.brand)), q);
   }
+});
+
+test('quick picks: eight or more for each country, Austria through FinTS/Connect', () => {
+  const at = POPULAR_BANKS.filter((b) => b.country === 'AT');
+  assert.equal(at.length, 8);
+  assert.ok(at.every((b) => b.connect && b.blz === '92020000' && b.fullName));
+  assert.ok(POPULAR_BANKS.filter((b) => b.country === 'DE' && !b.connect).length >= 8);
+  assert.equal(new Set(POPULAR_BANKS.map((b) => b.key)).size, POPULAR_BANKS.length);
+});
+
+test('every brand named for a bank has its logo file, and the theme lists name real files', () => {
+  const files = new Set(fs.readdirSync('public/logos').map((f) => f.replace(/\.\w+$/, '')));
+  for (const p of CONNECT_PROVIDERS) if (p.brand) assert.ok(files.has(p.brand), p.name);
+  for (const b of POPULAR_BANKS) assert.ok(files.has(b.brand), b.key);
+  for (const b of [...DARK_INVERT, ...ON_DARK, ...COMPACT_LOGO]) assert.ok(files.has(b), b);
 });
 
 test('FinTS/Connect comes after equally good matches Girovo reaches directly', () => {

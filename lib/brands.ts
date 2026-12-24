@@ -31,6 +31,12 @@ export const BRANDS: Record<string, BrandMark> = {
   oldenburgische: { bg: '#0f2d5a', mark: 'OLB' },
   degussa: { bg: '#1c3f94', mark: 'D' },
   santander: { bg: '#ec0000', mark: 'S' },
+  bbbank: { bg: '#0066b3', mark: 'BB' },
+  '1822direkt': { bg: '#0a2f6b', mark: '1822' },
+  bwbank: { bg: '#10304f', mark: 'BW' },
+  umweltbank: { bg: '#2b8a6b', mark: 'U' },
+  oberbank: { bg: '#cc0000', mark: 'O' },
+  btv: { bg: '#e3001b', mark: 'BTV' },
   generic: { bg: '#4c5f57', mark: '€' },
 };
 
@@ -40,16 +46,21 @@ export const BRANDS: Record<string, BrandMark> = {
 // Deutsche Bank's deep blue square sits at well under 3:1 on the navy-black
 // surfaces and all but vanishes, so it is flipped too.
 export const DARK_INVERT = new Set([
-  'vrbank', 'ing', 'gls', 'apobank', 'psd', 'norisbank',
+  'vrbank', 'ing', 'gls', 'apobank', 'norisbank',
   'commerzbank', 'hypovereinsbank', 'degussa', 'targobank', 'deutschebank',
+  'bbbank', '1822direkt', 'bwbank', 'umweltbank', 'ethikbank',
+  // Through FinTS/Connect (lib/fints-connect.ts).
+  'paypal', 'bmwbank', 'finom', 'fnz', 'kontist', 'n26', 'qonto', 'revolut', 'solaris', 'tomorrow',
+  'anadi', 'bankwinter', 'spaengler', 'bawag', 'bksbank', 'generali', 'hyponoe', 'burgenland',
+  'marchfelder', 'oberbank', 'schelhammer', 'bankaustria', 'volksbankat',
 ]);
 
 // Logo files drawn for a dark ground: comdirect's yellow wordmark all but
-// disappears on white. In light mode they are set in one dark colour, the way
+// disappears on white, C24's and Erste Bank's are white. In light mode they are set in one dark colour, the way
 // a brand prints its single-colour logo (globals.css) — not on a plate of the
 // masthead's navy, which is the app's own identity. On the dark theme they
 // show as drawn.
-export const ON_DARK = new Set(['comdirect']);
+export const ON_DARK = new Set(['comdirect', 'c24', 'erstebank']);
 
 /**
  * Brands whose logo file is a compact mark (public/logos, about as tall as it
@@ -57,7 +68,7 @@ export const ON_DARK = new Set(['comdirect']);
  * file is a wordmark, unreadable that small; there the brand's chip stands in
  * (BankChip in components/BankLogo.tsx).
  */
-export const COMPACT_LOGO = new Set(['sparkasse', 'deutschebank', 'consorsbank', 'triodos']);
+export const COMPACT_LOGO = new Set(['sparkasse', 'deutschebank', 'consorsbank', 'triodos', 'psd']);
 
 /**
  * Brands whose logo file is a wordmark but whose own compact mark sits beside

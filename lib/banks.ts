@@ -10,13 +10,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseBankQuery } from './bank-query.ts';
-import { CONNECT_PROVIDERS, COUNTRY_WORDS, FINTS_CONNECT, type Country } from './fints-connect.ts';
+import { CONNECT_PROVIDERS, COUNTRY_WORDS, FINTS_CONNECT, type ConnectBrand, type Country } from './fints-connect.ts';
 
 export type Brand =
   | 'sparkasse' | 'sparda' | 'psd' | 'vrbank' | 'deutschebank' | 'postbank'
   | 'commerzbank' | 'comdirect' | 'ing' | 'dkb' | 'hypovereinsbank' | 'santander'
   | 'targobank' | 'norisbank' | 'consorsbank' | 'apobank' | 'gls' | 'triodos'
-  | 'ethikbank' | 'oldenburgische' | 'degussa' | 'generic';
+  | 'ethikbank' | 'oldenburgische' | 'degussa' | 'bbbank' | '1822direkt' | 'bwbank' | 'umweltbank'
+  | ConnectBrand | 'generic';
 
 /** One row of banks-data.json, plus the detected brand. */
 export type Institute = {
@@ -41,6 +42,9 @@ export type PopularBank = {
   key: string;
   name: string;
   brand: Brand;
+  country: Country;
+  /** Reached through FinTS/Connect, which costs money (lib/fints-connect.ts). */
+  connect?: true;
   /** Nationwide banks resolve to one BLZ … */
   blz?: string;
   url?: string;
@@ -81,6 +85,12 @@ const BRAND_RULES: [Brand, RegExp][] = [
   ['ethikbank', /ethikbank/i],
   ['oldenburgische', /oldenburgische landesbank|\bolb\b/i],
   ['degussa', /degussa/i],
+  ['bbbank', /^bbbank/i],
+  ['1822direkt', /^1822direkt/i],
+  ['bwbank', /\bbw-bank\b/i],
+  ['umweltbank', /^umweltbank/i],
+  ['oberbank', /^oberbank/i],
+  ['btv', /^btv\b/i],
 ];
 
 function brandOf(name: string): Brand {
@@ -211,7 +221,7 @@ export const bankCount = institutes.length;
 // Sparkasse/VR entries have no fixed BLZ — the user finds their local institute
 // via the search — so the quick picks are the big nationwide banks.
 // ---------------------------------------------------------------------------
-const PRESETS: PopularBank[] = [
+const PRESETS: Omit<PopularBank, 'country' | 'connect'>[] = [
   { key: 'sparkasse', name: 'Sparkasse', brand: 'sparkasse', search: 'Sparkasse' },
   { key: 'vrbank', name: 'Volksbank / VR-Bank', brand: 'vrbank', search: 'Volksbank' },
   { key: 'ing', name: 'ING', brand: 'ing', blz: '50010517' },
@@ -231,13 +241,35 @@ const PRESETS: PopularBank[] = [
   { key: 'gls', name: 'GLS Bank', brand: 'gls', blz: '43060967' },
 ];
 
-export const POPULAR_BANKS: PopularBank[] = PRESETS
-  .map((p) => {
+/** Austria's picks: all through FinTS/Connect, by their name there. */
+const AUSTRIAN_PRESETS: { key: string; name: string; provider: string }[] = [
+  { key: 'erstebank', name: 'Erste Bank', provider: 'Erste Bank und Sparkassen' },
+  { key: 'raiffeisenat', name: 'Raiffeisen', provider: 'Raiffeisenbanken' },
+  { key: 'bankaustria', name: 'Bank Austria', provider: 'UniCredit Bank Austria' },
+  { key: 'bawag', name: 'BAWAG', provider: 'BAWAG' },
+  { key: 'volksbankat', name: 'Volksbank', provider: 'Volksbanken' },
+  { key: 'oberbank', name: 'Oberbank', provider: 'Oberbank' },
+  { key: 'easybank', name: 'easybank', provider: 'easybank' },
+  { key: 'bank99', name: 'bank99', provider: 'bank99' },
+];
+
+const germanPicks = PRESETS
+  .map((p): PopularBank | null => {
     if (p.blz) {
       const inst = byBlz.get(p.blz);
       if (!inst) return null; // BLZ not in the current dataset — drop the preset
-      return { ...p, url: inst.url, bic: inst.bic, fullName: inst.name };
+      return { ...p, country: 'DE', url: inst.url, bic: inst.bic, fullName: inst.name };
     }
-    return p;
+    return { ...p, country: 'DE' };
   })
   .filter((p): p is PopularBank => !!p);
+
+const austrianPicks = AUSTRIAN_PRESETS.flatMap(({ key, name, provider }): PopularBank[] => {
+  const p = CONNECT_PROVIDERS.find((c) => c.name === provider);
+  return p
+    ? [{ key, name, brand: p.brand ?? 'generic', country: p.country, connect: true, blz: FINTS_CONNECT.blz, url: FINTS_CONNECT.url, bic: '', fullName: p.name }]
+    : [];
+});
+
+/** Both countries' picks; the login shows one country at a time. */
+export const POPULAR_BANKS: PopularBank[] = [...germanPicks, ...austrianPicks];

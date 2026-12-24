@@ -18,6 +18,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { get } from '@/lib/client-api';
 import type { PopularBank } from '@/lib/banks';
+import type { Country } from '@/lib/fints-connect';
 import { bankSearchTerm, parseBankQuery, type BankQuery } from '@/lib/bank-query';
 import { intlLocale, type Messages } from '@/lib/i18n';
 import { rich, useT } from '@/lib/i18n/react';
@@ -25,7 +26,7 @@ import { IS_ANDROID } from '@/lib/platform';
 import { BankLogo } from '../BankLogo';
 import type { BankSearchHit, ChosenBank } from '../FintsProvider';
 import { CloseIcon, SearchIcon } from '../icons';
-import { Alert, Button, IconButton, Input, Skeleton, Spinner, Tag, cx } from '../ui';
+import { Alert, Button, IconButton, Input, Segmented, Skeleton, Spinner, Tag, cx } from '../ui';
 import { startDemo } from '../demo/demo-mode';
 import { PrivacyNote } from './AuthShell';
 import { LoginHelp } from './LoginHelp';
@@ -174,7 +175,7 @@ export function BankPicker({
   const pickPopular = (b: PopularBank) => {
     // Only presets whose BLZ is in the list arrive with one (lib/banks.ts).
     if (b.blz) {
-      onPick({ blz: b.blz, name: b.fullName || b.name, brand: b.brand, bic: b.bic });
+      onPick({ blz: b.blz, name: b.fullName || b.name, brand: b.brand, bic: b.bic, country: b.country });
       return;
     }
     // A regional group (Sparkasse, VR, …) has no single BLZ — hand over to the
@@ -264,6 +265,16 @@ export function BankPicker({
     const t = setTimeout(() => setQuickPicksGone(true), 5000);
     return () => clearTimeout(t);
   }, [banks.length]);
+
+  // Which country's banks the quick picks show. Austria first only where the
+  // device itself is set to it; read after mount, the server cannot know.
+  const [country, setCountry] = useState<Country>('DE');
+  useEffect(() => {
+    if (/-AT$/i.test(navigator.language)) setCountry('AT');
+  }, []);
+  const picks = banks.filter((b) => b.country === country).slice(0, QUICK_PICKS);
+  const picksNoteId = `${inputId}-picks-note`;
+  const paid = picks.some((b) => b.connect);
 
   return (
     <>
@@ -407,10 +418,20 @@ export function BankPicker({
       {!quickPicksGone && (
         <section aria-labelledby={`${inputId}-popular`} className="mt-7">
           {/* Not "Häufig gewählt": the app counts nothing, so it cannot know. */}
-          <h2 id={`${inputId}-popular`} className="text-[13px] leading-snug font-semibold text-ink-2">
-            {tr.quickPicks}
-          </h2>
-          <QuickPicks banks={banks} logoFiles={logoFiles} onPick={pickPopular} />
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <h2 id={`${inputId}-popular`} className="text-[13px] leading-snug font-semibold text-ink-2">
+              {tr.quickPicks}
+            </h2>
+            <Segmented<Country>
+              aria-label={tr.country}
+              size="sm"
+              value={country}
+              onChange={setCountry}
+              options={(['DE', 'AT'] as const).map((c) => ({ value: c, label: tr.countries[c] }))}
+            />
+          </div>
+          <QuickPicks banks={picks} logoFiles={logoFiles} onPick={pickPopular} noteId={paid ? picksNoteId : undefined} />
+          {paid && <p id={picksNoteId} className="mt-3 text-[13px] leading-snug text-ink-3">{tr.needsConnect}</p>}
         </section>
       )}
 
@@ -432,11 +453,14 @@ export function BankPicker({
 }
 
 function QuickPicks({
-  banks, logoFiles, onPick,
+  banks, logoFiles, onPick, noteId,
 }: {
+  /** One country's, at most QUICK_PICKS of them. */
   banks: PopularBank[];
   logoFiles: Record<string, string>;
   onPick: (b: PopularBank) => void;
+  /** The line under the tiles that says they cost money. */
+  noteId?: string;
 }) {
   const tr = useT().auth.bankPicker;
   // The picks as logo tiles on the login's sheet, four by two — a white
@@ -468,7 +492,7 @@ function QuickPicks({
 
   return (
     <ul className={grid}>
-      {banks.slice(0, QUICK_PICKS).map((b) => {
+      {banks.map((b) => {
         const label = TILE_LABEL[b.key] ?? b.name;
         // A group (Sparkasse, VR, …) has no one BLZ: its pick starts a
         // search instead of choosing — the glyph and the name say so.
@@ -479,6 +503,7 @@ function QuickPicks({
               type="button"
               onClick={() => onPick(b)}
               aria-label={searches ? tr.searchFor(label) : label}
+              aria-describedby={noteId}
               className={cx(
                 tile,
                 'w-full transition-colors duration-150 hover:bg-inset active:bg-[color-mix(in_srgb,var(--inset)_70%,var(--line))]',
