@@ -4022,7 +4022,8 @@
   "name": "Sparda-Bank West",
   "location": "Wuppertal",
   "bic": "GENODED1SPW",
-  "url": "https://fints.bankingonline.de/fints/FinTs30PinTanHttpGate"
+  "url": "https://fints2.atruvia.de/cgi-bin/hbciservlet",
+  "urlAlt": "https://fints.bankingonline.de/fints/FinTs30PinTanHttpGate"
  },
  {
   "blz": "33070024",
@@ -4338,7 +4339,8 @@
   "name": "Sparda-Bank West",
   "location": "Düsseldorf",
   "bic": "GENODED1SPE",
-  "url": "https://fints.bankingonline.de/fints/FinTs30PinTanHttpGate"
+  "url": "https://fints2.atruvia.de/cgi-bin/hbciservlet",
+  "urlAlt": "https://fints.bankingonline.de/fints/FinTs30PinTanHttpGate"
  },
  {
   "blz": "36070024",
@@ -5102,7 +5104,8 @@
   "name": "Sparda-Bank Münster",
   "location": "Münster, Westf",
   "bic": "GENODEF1S08",
-  "url": "https://fints.bankingonline.de/fints/FinTs30PinTanHttpGate"
+  "url": "https://fints2.atruvia.de/cgi-bin/hbciservlet",
+  "urlAlt": "https://fints.bankingonline.de/fints/FinTs30PinTanHttpGate"
  },
  {
   "blz": "40061238",
