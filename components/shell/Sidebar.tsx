@@ -89,31 +89,38 @@ export function Sidebar({ open, actions }: { open: boolean; actions: ShellAction
           )}
           {open ? (
             // Open: M3E's navigation drawer items, their pill the sidebar's width.
-            <M3eNavMenu className="block">
+            // shrink-0: M3E's menu scrolls by itself, so a short window would squeeze it and cut off its last places.
+            <M3eNavMenu className="block shrink-0">
               <MenuPlace icon={<HomeIcon size={24} filled={tab === 'overview'} />} label={t.common.nav.overview} current={tab === 'overview'} onClick={go('overview')} />
               <MenuPlace icon={<TransferIcon size={24} filled={tab === 'contracts'} />} label={t.shell.bottomBar.contracts} current={tab === 'contracts'} onClick={go('contracts')} badge={dueCount > 0 ? t.shell.frame.dueBadge(dueCount) : undefined} />
               <MenuPlace icon={<ChartIcon size={24} filled={tab === 'analysis'} />} label={t.common.nav.analysis} current={tab === 'analysis'} onClick={go('analysis')} />
             </M3eNavMenu>
           ) : (
             // Folded: M3E's rail items, icon over label.
-            <div className="flex flex-col gap-3">
+            <div className="flex shrink-0 flex-col gap-3">
               <Place icon={<HomeIcon size={24} filled={tab === 'overview'} />} label={t.common.nav.overview} current={tab === 'overview'} onClick={go('overview')} />
               <Place icon={<TransferIcon size={24} filled={tab === 'contracts'} />} label={t.shell.bottomBar.contracts} current={tab === 'contracts'} onClick={go('contracts')} />
               <Place icon={<ChartIcon size={24} filled={tab === 'analysis'} />} label={t.common.nav.analysis} current={tab === 'analysis'} onClick={go('analysis')} />
             </div>
           )}
-          {open && <PlaceMonth />}
-          {open && <AccountLayers onArrange={() => setArranging(true)} />}
-          {open && <Conversations />}
+          {open && (
+            // The one part that scrolls: the places above and Einstellungen below stay whole in a short window.
+            // Under 160px of it, the whole sidebar scrolls instead.
+            <div className="min-h-40 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin]">
+              <PlaceMonth />
+              <AccountLayers onArrange={() => setArranging(true)} />
+              <Conversations />
+            </div>
+          )}
         </>
       )}
       {settings ? null : open ? (
         // On Einstellungen the sidebar's head says where you are and leads back: no Einstellungen at its foot.
-        <M3eNavMenu className="mt-auto block pt-3">
+        <M3eNavMenu className="mt-auto block shrink-0 pt-3">
           <MenuPlace icon={<GearIcon size={24} />} label={t.common.nav.settings} current={false} onClick={() => openSettings()} />
         </M3eNavMenu>
       ) : (
-        <div className="mt-auto flex flex-col pt-3">
+        <div className="mt-auto flex shrink-0 flex-col pt-3">
           <Place icon={<GearIcon size={24} />} label={t.common.nav.settings} onClick={() => openSettings()} />
         </div>
       )}
