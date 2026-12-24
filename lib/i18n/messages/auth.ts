@@ -89,7 +89,7 @@ export const de = {
     count: (n: ReactNode): ReactNode[] => [n, ' Bankleitzahlen zur Auswahl'],
     /** The one-click picks under the search. */
     quickPicks: 'Schnellauswahl',
-    /** Names the two-way switch beside it: Deutschland, Österreich. */
+    /** Names the two flags beside it: Deutschland, Österreich. */
     country: 'Land',
     /** A pick that starts a search: a group of banks with no single BLZ. */
     searchFor: (bank: string) => `${bank} suchen`,

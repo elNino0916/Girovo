@@ -425,9 +425,18 @@ export function BankPicker({
             <Segmented<Country>
               aria-label={tr.country}
               size="sm"
+              className="[--m3e-button-extra-small-leading-space:10px] [--m3e-button-extra-small-trailing-space:10px]"
               value={country}
               onChange={setCountry}
-              options={(['DE', 'AT'] as const).map((c) => ({ value: c, label: tr.countries[c] }))}
+              options={(['DE', 'AT'] as const).map((c) => ({
+                value: c,
+                label: (
+                  <span title={tr.countries[c]} className="flex items-center">
+                    <CountryFlag country={c} />
+                    <span className="sr-only">{tr.countries[c]}</span>
+                  </span>
+                ),
+              }))}
             />
           </div>
           <QuickPicks banks={picks} logoFiles={logoFiles} onPick={pickPopular} noteId={paid ? picksNoteId : undefined} />
@@ -449,6 +458,21 @@ export function BankPicker({
 
       <PrivacyNote />
     </>
+  );
+}
+
+/** The three stripes of each flag, top to bottom. */
+const FLAG: Record<Country, readonly [string, string, string]> = {
+  DE: ['#000', '#d00', '#ffce00'],
+  AT: ['#c8102e', '#fff', '#c8102e'],
+};
+
+/** Drawn, not an emoji: Windows has no flag emoji. The hairline holds its edge on any ground. */
+function CountryFlag({ country }: { country: Country }) {
+  return (
+    <svg viewBox="0 0 21 15" width={21} height={15} aria-hidden focusable="false" className="block rounded-[3px] shadow-[0_0_0_1px_rgb(255_255_255/0.55)]">
+      {FLAG[country].map((fill, i) => <rect key={i} y={i * 5} width={21} height={5} fill={fill} />)}
+    </svg>
   );
 }
 
