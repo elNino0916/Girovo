@@ -35,6 +35,7 @@ import {
   InternationalAccountGroup,
   CustomerOrderInteraction,
   registerSegmentDefinition,
+  splitBySeparator,
 } from './fints-internals.js';
 import { bankAccountOf } from './account-key.ts';
 import type { ClientResponseWithResult, TransferResult } from './fints-types';
@@ -464,6 +465,12 @@ export class SepaOrderInteraction extends CustomerOrderInteraction {
   }
 }
 
+/** The Auftragsidentifikation an Echtzeitüberweisung was given although its answer was an error; nothing otherwise. */
+export function instantOrderIdOf(resp: ClientResponseWithResult, segId: string): { instantOrderId?: string } {
+  const id = segId === INSTANT_SEG ? resp.transferResult?.orderId : null;
+  return id ? { instantOrderId: id } : {};
+}
+
 export class SepaTransferInteraction extends SepaOrderInteraction {
   instant: boolean;
 
@@ -485,12 +492,19 @@ export class SepaTransferInteraction extends SepaOrderInteraction {
     this.instant = instant;
   }
 
-  handleResponse(response: Message, clientResponse: ClientResponseWithResult): void {
-    // HICCS carries no payload; HIIPZ (instant) optionally reports
-    // orderId + status. Both arrive as "unknown" segments — parse manually.
+  /**
+   * HICCS carries no payload; HIIPZ (instant) optionally reports orderId +
+   * status. Both arrive as "unknown" segments — parse manually. Read here,
+   * where every answer passes: an order the bank answers with an error may
+   * still have been given its Auftragsidentifikation, under which the bank
+   * can be asked what became of it (lib/fints-instant-status.ts).
+   */
+  handleClientResponse(response: Message): ClientResponseWithResult {
+    const clientResponse = super.handleClientResponse(response);
     const seg = response.findAllUnknownSegments(this.responseSegId)[0];
     if (seg && typeof seg.rawData === 'string') {
-      const [orderId, cancellationCode, orderStatus] = seg.rawData.split('+');
+      const [orderId, cancellationCode, orderStatus] = splitBySeparator(seg.rawData, '+')
+        .map((v) => v.replace(/\?(.)/g, '$1').trim());
       const result: TransferResult = {
         orderId: orderId || null,
         cancellationCode: cancellationCode || null,
@@ -498,5 +512,6 @@ export class SepaTransferInteraction extends SepaOrderInteraction {
       };
       clientResponse.transferResult = result;
     }
+    return clientResponse;
   }
 }

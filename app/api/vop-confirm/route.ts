@@ -13,6 +13,7 @@ import { bankAnswerCodes, bankAnswerText, logResp, tanPayload } from '@/lib/seri
 import { getSession } from '@/lib/session';
 import { noteTanMediumAnswer } from '@/lib/tan-media';
 import { orderInteraction } from '@/lib/fints-orders';
+import { instantOrderIdOf } from '@/lib/fints-sepa';
 import { ORDER_UNANSWERED_STATUS, OrderUnanswered, startOrder } from '@/lib/fints-order';
 import type { TransferResponse } from '@/lib/fints-types';
 
@@ -79,6 +80,7 @@ export const POST = wrap(async (req: Request) => {
       outcome: isDefiniteRefusal(bankAnswerCodes(resp)) ? 'refused' : 'unclear',
       accountNumber: hold.accountNumber,
       bankAnswers: bankAnswerText(resp),
+      ...instantOrderIdOf(resp, hold.segId),
     } satisfies TransferResponse);
   }
   return json({

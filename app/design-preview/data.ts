@@ -186,9 +186,10 @@ export const MOCK_ACCOUNTS: SerializedAccount[] = [
     holder: HOLDER, product: 'GiroKomfort', limit: 2000,
     canStatements: true, canBalance: true, canTransfer: true, canInstant: true, canPending: true,
     dated: { create: true, list: true, remove: true, change: true, rules: { minDays: 1, maxDays: 360, fromBank: true } },
-    standing: { create: true, list: true, remove: true, change: true, rules: STANDING_RULES },
+    standing: { create: true, list: true, remove: true, change: true, rules: STANDING_RULES, pause: { minDays: 1, maxDays: 365, by: 'date' } },
     // The bank's own Kontoauszüge as PDF (HKEKA).
     canBankStatements: true,
+    returns: { return: true, fee: null }, canInstantStatus: true, canMailbox: true,
   },
   {
     // Daueraufträge only, and none at the bank yet.
@@ -219,7 +220,7 @@ export const MOCK_USD: SerializedAccount = {
 export const MOCK_DEPOT: SerializedAccount = {
   accountNumber: ACCT.depot, iban: null, bic: BIC, currency: 'EUR', accountType: 'SecuritiesAccount',
   holder: HOLDER, product: 'VR-Depot', limit: null,
-  canStatements: false, canBalance: false, canTransfer: false, canInstant: false, canPending: false, canPortfolio: true,
+  canStatements: false, canBalance: false, canTransfer: false, canInstant: false, canPending: false, canPortfolio: true, canDepotMoves: true,
 };
 
 /**
@@ -965,19 +966,20 @@ function mockBankOrders(today: string, acct: string): Record<BankOrderKind, Seri
     standing: [
       {
         ref: ref(), kind: 'standing', orderId: 'DA-0001', name: PARTY.landlord.name, iban: PARTY.landlord.iban,
-        bic: PARTY.landlord.bic, amount: 850, currency: 'EUR', purpose: 'Miete Wohnung 3. OG links',
+        bic: PARTY.landlord.bic, amount: 850, currency: 'EUR', purpose: 'Miete Wohnung 3. OG links', pausable: true,
         schedule: { kind: 'standing', first: firstOf(26, 1), unit: 'M', interval: 1, day: 1, last: null },
         more: 0, deletable: true, changeable: true,
       },
       {
         ref: ref(), kind: 'standing', orderId: 'DA-0002', name: HOLDER, iban: TG_IBAN, bic: BIC, amount: 150,
-        currency: 'EUR', purpose: 'Sparrate Notgroschen',
+        currency: 'EUR', purpose: 'Sparrate Notgroschen', pausable: true,
         schedule: { kind: 'standing', first: firstOf(9, 15), unit: 'M', interval: 1, day: 15, last: null },
         more: 0, deletable: true, changeable: true,
       },
       {
         ref: ref(), kind: 'standing', orderId: 'DA-0003', name: PARTY.club.name, iban: PARTY.club.iban,
-        bic: PARTY.club.bic, amount: 45, currency: 'EUR', purpose: 'Mitgliedsbeitrag Nino Becker',
+        bic: PARTY.club.bic, amount: 45, currency: 'EUR', purpose: 'Mitgliedsbeitrag Nino Becker', pausable: false,
+        paused: { from: addDaysKey(today, -5), to: addDaysKey(today, 120), count: null, amount: null },
         schedule: { kind: 'standing', first: firstOf(14, 1), unit: 'M', interval: 3, day: 1, last: isoDate(new Date(y + 1, 11, 31)) },
         more: 0, deletable: true, changeable: true,
       },

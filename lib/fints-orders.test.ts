@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Message, decode, encode, type FinTSConfig, type Segment } from 'lib-fints';
 import {
-  BankOrderDeleteInteraction, BankOrderListInteraction, DatedChangeInteraction, DatedTransferInteraction, MAX_LIST_ROUNDS,
-  StandingChangeInteraction, StandingOrderInteraction, orderInteraction, orderSegId, dayKeyOf, digitList, datedRules, holdBankOrders, orderCaps, readListEntry, readPain001,
-  standingRules,
+  BankOrderDeleteInteraction, BankOrderListInteraction, BankOrderPauseInteraction, DatedChangeInteraction, DatedTransferInteraction, MAX_LIST_ROUNDS,
+  StandingChangeInteraction, StandingOrderInteraction, orderInteraction, orderSegId, dayKeyOf, digitList, datedRules, holdBankOrders, orderCaps, pauseOf, pauseRules, readListEntry, readPain001,
+  standingRules, stillPaused,
 } from './fints-orders.ts';
 import { buildPain001 } from './fints-sepa.ts';
 import { DEFAULT_DATED_RULES, DEFAULT_STANDING_RULES, ULTIMO } from './order-schedule.ts';
@@ -306,7 +306,7 @@ test('HICDB: the payment from its pain, the schedule from the Dauerauftragdetail
     kind: 'standing', orderId: 'DA-0001', name: 'Hausverwaltung Kraemer GmbH', iban: 'DE52512108001245126199', bic: null,
     amount: 850, currency: 'EUR', purpose: 'Miete Wohnung 3. OG',
     schedule: { kind: 'standing', first: '2024-08-01', unit: 'M', interval: 1, day: 1, last: null },
-    more: 0, deletable: true, changeable: true,
+    more: 0, deletable: true, changeable: true, paused: null, pausable: true,
   });
   assert.equal(entry.raw.sepaDescriptor, DESCRIPTOR);
 });
@@ -428,4 +428,52 @@ test('holdBankOrders: fresh handles, the last read of the same account and kind 
   assert.ok(!('raw' in second.orders[0]));
   const notRemovable = quietly(() => holdBankOrders(session, '1234567890', 'standing', read(), false));
   assert.equal(notRemovable.orders[0].deletable, false);
+});
+
+// ---------------------------------------------------------------------------
+// Pausing a Dauerauftrag
+
+test('HICDUS as the Sparkassen and DKB send it: one pause, by its end day', () => {
+  const p = paramsOf("HICDUS:92:1:4+3+1+1+1:0:9999:1:N:N'") as never;
+  assert.deepEqual(pauseRules(p), { minDays: 0, maxDays: 9999, by: 'date' });
+  assert.deepEqual(pauseRules(paramsOf("HICDUS:92:1:4+3+1+1+1:2:90:2:N:N'") as never), { minDays: 2, maxDays: 90, by: 'count' });
+  assert.equal(pauseRules(paramsOf("HICDUS:92:1:4+3+1+1+0:0:9999:1:N:N'") as never), null);
+  assert.deepEqual(pauseRules(undefined), { minDays: 1, maxDays: 365, by: 'date' });
+  // Needs the segment, the account's grant and the list.
+  const ids = ['HKCDE', 'HKCDB', 'HKCDU'];
+  assert.ok(orderCaps(fakeConfig({ bpd: ids }), '1234567890').standing?.pause);
+  assert.equal(orderCaps(fakeConfig({ bpd: ids, upd: ['HKCDE', 'HKCDB'] }), '1234567890').standing?.pause, null);
+  assert.equal(orderCaps(fakeConfig({ bpd: ['HKCDE', 'HKCDU'] }), '1234567890').standing?.pause, null);
+});
+
+test('HKCDU: the order as the list delivered it, then from when until when', () => {
+  const config = fakeConfig({ bpd: ['HKCDB', 'HKCDU'] });
+  const painText = pain({ date: '1999-01-01' });
+  const order = held('standing', hicdb(`${bin(painText)}+DA-0001+20240801:M:1:1:20271231++J+J+J`));
+  const head = `HKCDU:3:1+${OWN_IBAN}:${BIC}+${WIRE_DESCRIPTOR}+${bin(painText)}++DA-0001+20240801:M:1:1:20271231`;
+  const send = (wish: { from: string; to?: string; count?: number }) =>
+    wire(new BankOrderPauseInteraction('1234567890', order, wish, BIC).createSegments(config)[0]);
+  assert.equal(send({ from: '2026-11-01', to: '2027-01-31' }), `${head}+N:20261101:20270131'`);
+  assert.equal(send({ from: '2026-11-01', count: 2 }), `${head}+N:20261101::2'`);
+  const locked = held('standing', hicdb(`${bin(painText)}+DA-1+20240801:M:1:1++J+N+J`));
+  assert.throws(() => new BankOrderPauseInteraction('1234567890', locked, { from: '2026-11-01', to: '2027-01-31' }).createSegments(config));
+});
+
+test('a pause in the list: read, and no second one while it is ahead or running', () => {
+  const order = held('standing', hicdb(`${bin(pain())}+DA-1+20240801:M:1:1+N:20261101:20270131+J+J+J`));
+  assert.deepEqual(order.order.paused, { from: '2026-11-01', to: '2027-01-31', count: null, amount: null });
+  assert.equal(stillPaused(order.order, '2026-10-14'), true);
+  assert.equal(stillPaused(order.order, '2027-01-31'), true);
+  assert.equal(stillPaused(order.order, '2027-02-01'), false);
+  assert.equal(stillPaused({ schedule: null }, '2026-10-14'), false);
+  assert.equal(pauseOf({}), null);
+  assert.deepEqual(pauseOf({ annual: 'J', from: '20260701', to: '20260801', amount: '0,' }), { from: '2026-07-01', to: '2026-08-01', count: null, amount: null, annual: true });
+  assert.deepEqual(pauseOf({ from: '20261101', count: 3, amount: '10,50' }), { from: '2026-11-01', to: null, count: 3, amount: 10.5 });
+  const session = { bankOrders: new Map<string, HeldBankOrder>() };
+  const read = (e: HeldBankOrder) => ({ orders: [e], complete: true, unreadable: 0 });
+  const forever = held('standing', hicdb(`${bin(pain())}+DA-1+20240801:M:1:1+N:20261101:29991231+J+J+J`));
+  assert.equal(quietly(() => holdBankOrders(session, '1234567890', 'standing', read(forever), true, true, true)).orders[0].pausable, false);
+  const free = held('standing', hicdb(`${bin(pain())}+DA-1+20240801:M:1:1++J+J+J`));
+  assert.equal(quietly(() => holdBankOrders(session, '1234567890', 'standing', read(free), true, true, true)).orders[0].pausable, true);
+  assert.equal(quietly(() => holdBankOrders(session, '1234567890', 'standing', read(free), true, true)).orders[0].pausable, false);
 });

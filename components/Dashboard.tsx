@@ -33,6 +33,7 @@ import { Portfolio } from './Portfolio';
 import { Analysis } from './Analysis';
 import { Contracts } from './Contracts';
 import { OrdersPage } from './BankOrders';
+import { DepotMoves } from './DepotMoves';
 import { Settings } from './settings/Settings';
 import { TransferSheet } from './TransferSheet';
 import { AddBankSheet } from './AddBank';
@@ -361,6 +362,7 @@ function Overview() {
       <Slot name="transactions">
         {depot ? <Portfolio /> : <Transactions />}
       </Slot>
+      {depot && activeAccount.canDepotMoves && <Slot><DepotMoves /></Slot>}
     </div>
   );
 }

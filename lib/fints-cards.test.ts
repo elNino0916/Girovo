@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cardAmount, cardDay, cardStatements, readCardBooking } from './fints-cards.ts';
+import { decode, encode, type FinTSConfig, type Segment } from 'lib-fints';
+import {
+  CardBalanceInteraction, cardAmount, cardDay, cardSegment, cardStatements, readCardBalance, readCardBooking, readCardEntry,
+} from './fints-cards.ts';
 
 // Bookings as DIKKU carries them: one data group each, its fields split by
 // ':' and escaped the FinTS way (hbci4java KreditkartenUmsatz).
@@ -104,4 +107,55 @@ test('no DIKKU at all: no statement, and nothing that reads as a balance', () =>
   assert.equal(statements[0].transactions.length, 1);
   // Without a balance there is none to show (lib/serialize.ts balanceFromStatements needs its date).
   assert.equal(statements[0].closingBalance, undefined);
+});
+
+// ---------------------------------------------------------------------------
+// The catalogue's own card messages: HKKKU / HIKKU, HKKKS / HIKKS
+
+const entry = (f: Record<number, string>) => Array.from({ length: 25 }, (_, i) => f[i] ?? '').join(':');
+
+test('a HIKKU booking: its own order of fields, a payment abroad, a shop named only in the text', () => {
+  const b = readCardEntry(entry({
+    0: '4930123412341234', 1: '20261001', 2: '20261002', 4: '20261003', 5: '12,99', 6: 'USD', 7: 'D', 8: '1,0923', 9: '11,89', 10: 'EUR', 11: 'D',
+    12: 'Online', 20: 'US', 21: 'AMAZON?:US', 24: 'RF-9',
+  }))!;
+  assert.deepEqual(
+    [b.bookingDate, b.valueDate, b.amount, b.shop, b.location, b.reference],
+    [new Date(2026, 9, 2), new Date(2026, 9, 3), -11.89, 'AMAZON:US', 'Online US', 'RF-9'],
+  );
+  assert.deepEqual(b.original, { amount: -12.99, currency: 'USD', rate: 1.0923 });
+  const plain = readCardEntry(entry({ 1: '20261001', 9: '5,00', 10: 'EUR', 11: 'C', 12: 'REWE', 13: 'BERLIN' }))!;
+  assert.deepEqual([plain.amount, plain.shop, plain.location, plain.original], [5, 'REWE', 'BERLIN', null]);
+  assert.deepEqual(plain.valueDate, new Date(2026, 9, 1));
+  assert.equal(readCardEntry(entry({ 1: '20261001' })), null);
+});
+
+const cardConfig = (ids: string[], params?: unknown) => {
+  const account = { accountNumber: '4930123412341234', bank: { country: 280, bankId: '12030000' }, currency: 'EUR', allowedTransactions: ids.map((transId) => ({ transId })) };
+  return {
+    config: {
+      getBankAccount: () => account, isTransactionSupported: (id: string) => ids.includes(id),
+      isAccountTransactionSupported: (_a: unknown, id: string) => ids.includes(id), getTransactionParameters: () => params,
+    } as unknown as FinTSConfig,
+    account: account as never,
+  };
+};
+
+test('a card with both messages is asked with the one tried before; with neither, not at all', () => {
+  const pick = (...ids: string[]) => { const { config, account } = cardConfig(ids); return cardSegment(config, account); };
+  assert.equal(pick('HKKKU', 'DKKKU'), 'DKKKU');
+  assert.equal(pick('HKKKU'), 'HKKKU');
+  assert.equal(pick('HKSAL'), null);
+});
+
+test('HKKKS and its answer: what is owed is negative, the limit and what is left beside it', () => {
+  const { config } = cardConfig(['HKKKS'], { accountRequired: 'N' });
+  const seg = new CardBalanceInteraction('4930123412341234').createSegments(config)[0];
+  assert.equal(encode({ ...seg, header: { ...seg.header, segNr: 3 } } as Segment), "HKKKS:3:1++4930123412341234'");
+  const answer = decode("HIKKS:5:1:3+4930123412341234++D:153,64:EUR:20261008+1846,36:EUR:C+20,:EUR+2000,:EUR+20261031'");
+  assert.deepEqual(readCardBalance(answer as never), {
+    date: new Date(2026, 9, 8), currency: 'EUR', balance: -153.64, availableAmount: 1846.36, creditLimit: 2000,
+  });
+  assert.equal(readCardBalance(undefined), null);
+  assert.equal(readCardBalance(decode("HIKKS:5:1:3+4930123412341234'") as never), null);
 });

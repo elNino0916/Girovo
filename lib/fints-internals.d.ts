@@ -18,9 +18,11 @@ export { CustomerOrderInteraction } from '../node_modules/lib-fints/dist/types/i
 export { StatementInteractionCAMT } from '../node_modules/lib-fints/dist/types/interactions/statementInteractionCAMT.js';
 export { StatementInteractionMT940 } from '../node_modules/lib-fints/dist/types/interactions/statementInteractionMT940.js';
 export { CreditCardStatementInteraction } from '../node_modules/lib-fints/dist/types/interactions/creditcardStatementInteraction.js';
+export { CreditCardStatementInteractionHKKKU } from '../node_modules/lib-fints/dist/types/interactions/creditcardStatementInteractionHKKKU.js';
 export { CamtParser } from '../node_modules/lib-fints/dist/types/camtParser.js';
 export { TanMediaInteraction } from '../node_modules/lib-fints/dist/types/interactions/tanMediaInteraction.js';
 export { internationalAccount } from '../node_modules/lib-fints/dist/types/accountDescriptor.js';
+export { encode as encodeSegment } from '../node_modules/lib-fints/dist/types/segment.js';
 export { splitBySeparator } from '../node_modules/lib-fints/dist/types/parser.js';
 
 // lib-fints' entry point re-exports neither tanMethod.js nor codes.js, so the

@@ -26,7 +26,7 @@ import { getSession } from '@/lib/session';
 import { noteTanMediumAnswer } from '@/lib/tan-media';
 import { lookupBlz } from '@/lib/banks';
 import {
-  INSTANT_SEG, TRANSFER_SEG,
+  INSTANT_SEG, TRANSFER_SEG, instantOrderIdOf,
   parseAmount, sepaSanitize, validateBic, validateIban,
 } from '@/lib/fints-sepa';
 import { orderCaps, orderInteraction, orderSegId } from '@/lib/fints-orders';
@@ -214,6 +214,7 @@ export const POST = wrap(async (req: Request) => {
     // an unclear order is never offered for sending again.
     return json({
       outcome: isDefiniteRefusal(codes) ? 'refused' : 'unclear', accountNumber, bankAnswers: bankAnswerText(resp),
+      ...instantOrderIdOf(resp, segId),
     } satisfies TransferResponse);
   }
   // Executed without SCA (3076 — an exemption, or a bagatelle the bank waved

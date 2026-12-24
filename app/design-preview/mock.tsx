@@ -54,6 +54,8 @@
 // harness can never change the preferences of the real app on the same origin.
 
 import { withNoticed, type ContractNotice, type ContractReminder } from '@/lib/contract-watch';
+import { useBankExtras, type ExtrasDeps } from '@/components/provider/bank-extras';
+import { mockExtra } from './extras';
 import { sanitizeGoals, type SavingsGoal } from '@/lib/savings-goal';
 import { withRequests } from '@/lib/split-requests';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -108,7 +110,7 @@ import type {
   BankOrderKind, Merchant, SerializedAccount, SerializedBalance, SerializedBankOrder, SerializedPortfolio, SerializedTanMethod,
   SerializedTransaction, SerializedVop,
 } from '@/lib/fints-types';
-import { scheduleSentence } from '@/lib/order-schedule';
+import { scheduleSentence, type OrderPause } from '@/lib/order-schedule';
 import {
   ACCT, MOCK_DEPOT, MOCK_USD, MOCK_PAYEES, MOCK_TAN_KIND, getMockData, mockPdf, mockPortfolio,
   type MockData, type MockStatement, type MockTanKind,
@@ -327,6 +329,12 @@ const WAIT_SUBJECT: Record<WaitKind, string> = {
   bankOrders: 'den Abruf deiner Aufträge',
   orderDelete: 'das Löschen des Auftrags',
   orderChange: 'die Änderung des Auftrags',
+  orderPause: 'die Pause des Dauerauftrags',
+  debitReturn: 'die Rückgabe der Lastschrift',
+  directDebits: 'das Laden deiner Lastschriften',
+  instantStatus: 'die Abfrage des Überweisungsstatus',
+  depotMoves: 'das Laden deiner Depotumsätze',
+  mailbox: 'das Laden deines Postfachs',
   portfolio: 'die Depotabfrage',
   bankStatements: 'den Abruf der Kontoauszüge',
 };
@@ -1708,6 +1716,55 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     }));
   }, [toast, later, setBusy, startWait, closeWait]);
 
+  // ---- the provider's own hook over the simulated bank (./extras) -----------
+  const txByAccountRef = useRef<Record<string, SerializedTransaction[]>>({});
+  const extrasBank = useMemo((): Pick<ExtrasDeps, 'send' | 'startApproval'> => {
+    // One call at a time (busy), so one approval at a time.
+    let approval: Extract<ReturnType<typeof mockExtra>, { approve: unknown }> | null = null;
+    return {
+      send: <T,>(path: string, payload: Record<string, unknown>) => new Promise<T>((resolve, reject) => {
+        later(LOAD_MS, () => {
+          if (optsRef.current.fail) { reject(Error(MOCK_ERROR)); return; }
+          const reply = mockExtra(path, payload, data.today, txByAccountRef.current[String(payload.accountNumber)] ?? []);
+          approval = 'approve' in reply ? reply : null;
+          resolve(('approve' in reply ? { needsTan: true } : reply.answer) as T);
+        });
+      }),
+      startApproval: (_method, _gate, cbs, o) => {
+        const asked = approval;
+        if (!asked) return;
+        startWait(o?.kind ?? 'transfer', {
+          challenge: asked.challenge,
+          order: o?.order ?? null,
+          onDone: () => cbs.onDone?.(asked.approve),
+          retry: cbs.retry ?? null,
+          onDialogEnded: cbs.onDialogEnded ? () => cbs.onDialogEnded?.(asked.approve) : null,
+          onAnswer: cbs.onAnswer ?? null,
+          onCancelled: cbs.onCancelled ?? null,
+        });
+      },
+    };
+  }, [data, later, startWait]);
+  const markPaused = useCallback((acct: string, ref: string, pause: OrderPause) => {
+    setBankOrders((c) => {
+      const info = c[acct]?.standing;
+      if (!info) return c;
+      return { ...c, [acct]: { ...c[acct], standing: { ...info, orders: info.orders.map((o) => (o.ref === ref ? { ...o, paused: pause } : o)) } } };
+    });
+  }, []);
+  // The preview has no sessions to keep apart.
+  const extrasSession = useRef<string | null>('preview');
+  const { resetExtras, ...extras } = useBankExtras({
+    ...extrasBank, busyRef, sessionRef: extrasSession, setBusy, isCurrent: () => true,
+    sessionFor: () => 'preview', loggedOutText: () => () => '', closeWait, methodFor: () => selectedMethodRef.current, toast, markPaused,
+  });
+  void resetExtras;
+  const checkInstantStatus = useCallback((account: SerializedAccount, orderId: string) => {
+    extras.askInstantStatus(account, orderId, (answer) => {
+      if (answer === 'arrived') setActivity((list) => list.map((e) => (e.instantOrderId === orderId ? { ...e, outcome: 'executed' } : e)));
+    });
+  }, [extras.askInstantStatus]);
+
   // ---- session clock ------------------------------------------------------
   const idleMsRef = useRef(DEFAULT_IDLE_MINUTES * 60_000);
   const deadlineRef = useRef<number | null>(null);
@@ -2451,7 +2508,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
   const closeLogoutConfirm = useCallback(() => setLogoutConfirmOpen(false), []);
 
   // ---- transfer -----------------------------------------------------------
-  const logTransfer = useCallback((outcome: ActivityEntry['outcome'], message?: string) => {
+  const logTransfer = useCallback((outcome: ActivityEntry['outcome'], message?: string, instantOrderId?: string) => {
     const p = lastTransferRef.current;
     if (!p) return;
     const text = message ? bankAnswerLines(repairBankText(message)).join('\n') : '';
@@ -2467,6 +2524,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
       instant: p.instant,
       ...(p.schedule ? { schedule: p.schedule } : {}),
       ...(text ? { message: text } : {}),
+      ...(instantOrderId ? { instantOrderId } : {}),
     };
     setActivity((list) => [entry, ...list].slice(0, MAX_ACTIVITY));
     // As the provider: what may have moved money goes into the vault's log —
@@ -2492,8 +2550,8 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
 
   const withActivity = useCallback((h: TransferHandlers): TransferHandlers => ({
     ...h,
-    onExecuted: (answers) => { logTransfer('executed', answers); h.onExecuted(answers); },
-    onUnknown: (answers) => { logTransfer('unknown', answers); h.onUnknown(answers); },
+    onExecuted: (answers, id) => { logTransfer('executed', answers, id); h.onExecuted(answers, id); },
+    onUnknown: (answers, id) => { logTransfer('unknown', answers, id); h.onUnknown(answers, id); },
     onRefused: (answers) => { logTransfer('failed', answers); h.onRefused(answers); },
     onError: (message) => { logTransfer('failed', message); h.onError(message); },
   }), [logTransfer]);
@@ -2503,6 +2561,8 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     h.onTanStarted();
     const amount = parseAmount(p.amount) ?? 0;
     const ibanTail = normIban(p.iban).slice(-4);
+    // The simulated bank names every Echtzeitüberweisung, the unclear ones too.
+    const instantId = p.instant ? `mock-instant-${Date.now()}` : undefined;
     const what = p.schedule?.kind === 'standing' ? 'Dauerauftrag'
       : p.schedule?.kind === 'dated' ? 'Terminüberweisung'
         : p.instant ? 'Echtzeitüberweisung' : 'Überweisung';
@@ -2516,7 +2576,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
         setBusy(false);
         closeWait();
         if (status === 'refused') h.onRefused(answers);
-        else h.onUnknown(answers);
+        else h.onUnknown(answers, instantId);
       },
       onDone: () => {
         setBusy(false);
@@ -2524,10 +2584,10 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
           ? '0010 Auftrag entgegengenommen.\n0020 Auftrag zur Ausführung vorgemerkt.'
           : p.instant
             ? '0010 Nachricht entgegengenommen.\n0020 Echtzeitüberweisung ausgeführt.'
-            : '0010 Nachricht entgegengenommen.\n0020 Auftrag ausgeführt.');
+            : '0010 Nachricht entgegengenommen.\n0020 Auftrag ausgeführt.', instantId);
       },
       retry: null,
-      onDialogEnded: () => { setBusy(false); closeWait(); h.onUnknown(); },
+      onDialogEnded: () => { setBusy(false); closeWait(); h.onUnknown(undefined, instantId); },
       onCancelled: () => h.onUnknown(),
       outcome: /unklar/i.test(p.recipientName) ? 'ended' : /abgelehnt/i.test(p.recipientName) ? 'refused' : undefined,
     });
@@ -2637,6 +2697,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     for (const [acct, entry] of Object.entries(txCache)) out[acct] = entry.txs;
     return out;
   }, [txCache]);
+  txByAccountRef.current = txByAccount;
 
   const ownIbans = useMemo(
     () => [...new Set(accounts.map((a) => normIban(a.iban)).filter(Boolean))],
@@ -3053,6 +3114,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     busy, loadingAccount, pendingLoading, deviceRemembered, wait, toasts, printJob,
     pendingErrors,
     bankOrders, bankOrdersLoading, bankOrderErrors, orderDeletions,
+    ...extras, checkInstantStatus,
     range, statementInfo, txByAccount, askLists: { txByAccount, statementInfo }, ownIbans, balanceAt,
     messages, messagesAsked: true, unreadCount, activity,
     vault, vaultStatus,

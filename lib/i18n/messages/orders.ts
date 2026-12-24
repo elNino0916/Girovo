@@ -5,11 +5,14 @@
 // of /api/transfer, /api/bank-orders and /api/bank-orders/delete.
 
 import type { ReactNode } from 'react';
+import type { PauseProblem } from '../../order-schedule.ts';
 
 /** The two kinds of order the bank keeps for later. */
 type Kind = 'standing' | 'dated';
 /** What an approval for one of them is for (components/TanWaitOverlay.tsx). */
-type OrderWait = 'standingOrder' | 'datedTransfer' | 'bankOrders' | 'orderDelete' | 'orderChange';
+type OrderWait = 'standingOrder' | 'datedTransfer' | 'orderDelete' | 'orderChange' | 'orderPause' | 'debitReturn';
+/** The approvals that only read something from the bank. */
+type ReadWait = 'bankOrders' | 'directDebits' | 'instantStatus' | 'depotMoves' | 'mailbox';
 
 /** "1." … "30." — or the end of the month, said in words. */
 const deMonthDay = (day: number) => (day === 99 ? 'Monatsletzter'
@@ -161,7 +164,13 @@ export const de = {
       bankOrders: 'Freigabe für deine Aufträge',
       orderDelete: 'Löschen freigeben',
       orderChange: 'Änderung freigeben',
-    } as Record<OrderWait, string>,
+      orderPause: 'Pause freigeben',
+      debitReturn: 'Rückgabe freigeben',
+      directDebits: 'Freigabe für deine Lastschriften',
+      instantStatus: 'Freigabe für den Status',
+      depotMoves: 'Freigabe für deine Depotumsätze',
+      mailbox: 'Freigabe für dein Postfach',
+    } as Record<OrderWait | ReadWait, string>,
     /** As the object of "bestätige …". */
     subject: {
       standingOrder: 'den Dauerauftrag',
@@ -169,7 +178,13 @@ export const de = {
       bankOrders: 'das Laden deiner Aufträge',
       orderDelete: 'das Löschen des Auftrags',
       orderChange: 'die Änderung des Auftrags',
-    } as Record<OrderWait, string>,
+      orderPause: 'die Pause des Dauerauftrags',
+      debitReturn: 'die Rückgabe der Lastschrift',
+      directDebits: 'das Laden deiner Lastschriften',
+      instantStatus: 'die Abfrage des Überweisungsstatus',
+      depotMoves: 'das Laden deiner Depotumsätze',
+      mailbox: 'das Laden deines Postfachs',
+    } as Record<OrderWait | ReadWait, string>,
     /** `account`: the user's own name for it first. */
     listOf: (kind: Kind, account: string) =>
       `das Laden der ${kind === 'standing' ? 'Daueraufträge' : 'Terminüberweisungen'} von ${account}`,
@@ -179,14 +194,26 @@ export const de = {
       bankOrders: 'Aufträge werden geladen …',
       orderDelete: 'Das Löschen ist freigegeben.',
       orderChange: 'Die Änderung ist freigegeben.',
-    } as Record<OrderWait, string>,
+      orderPause: 'Die Pause ist freigegeben.',
+      debitReturn: 'Die Rückgabe ist freigegeben.',
+      directDebits: 'Lastschriften werden geladen …',
+      instantStatus: 'Status wird geladen …',
+      depotMoves: 'Umsätze werden geladen …',
+      mailbox: 'Postfach wird geladen …',
+    } as Record<OrderWait | ReadWait, string>,
     refused: {
       standingOrder: { title: 'Dauerauftrag nicht eingerichtet', text: 'Deine Bank hat den Auftrag abgelehnt:' },
       datedTransfer: { title: 'Terminüberweisung nicht angelegt', text: 'Deine Bank hat den Auftrag abgelehnt:' },
       bankOrders: { title: 'Aufträge nicht geladen', text: 'Deine Bank hat abgelehnt:' },
       orderDelete: { title: 'Auftrag nicht gelöscht', text: 'Deine Bank hat das Löschen abgelehnt:' },
       orderChange: { title: 'Auftrag nicht geändert', text: 'Deine Bank hat die Änderung abgelehnt:' },
-    } as Record<OrderWait, { title: string; text: string }>,
+      orderPause: { title: 'Dauerauftrag nicht pausiert', text: 'Deine Bank hat die Pause abgelehnt:' },
+      debitReturn: { title: 'Lastschrift nicht zurückgegeben', text: 'Deine Bank hat die Rückgabe abgelehnt:' },
+      directDebits: { title: 'Lastschriften nicht geladen', text: 'Deine Bank hat abgelehnt:' },
+      instantStatus: { title: 'Status nicht geladen', text: 'Deine Bank hat abgelehnt:' },
+      depotMoves: { title: 'Umsätze nicht geladen', text: 'Deine Bank hat abgelehnt:' },
+      mailbox: { title: 'Postfach nicht geladen', text: 'Deine Bank hat abgelehnt:' },
+    } as Record<OrderWait | ReadWait, { title: string; text: string }>,
     /** "Freigabe abbrechen?" while one of these is waited for: what stays open. */
     abort: {
       standingOrder: 'Der Dauerauftrag ist vielleicht schon angelegt. Brichst du ab, bleibt das unklar. '
@@ -197,7 +224,11 @@ export const de = {
         + 'Aktualisiere die Liste, bevor du ihn noch einmal löschst.',
       orderChange: 'Der Auftrag ist vielleicht schon geändert. Brichst du ab, bleibt das unklar. '
         + 'Aktualisiere die Liste, bevor du ihn noch einmal änderst.',
-    } as Record<Exclude<OrderWait, 'bankOrders'>, string>,
+      orderPause: 'Der Dauerauftrag ist vielleicht schon pausiert. Brichst du ab, bleibt das unklar. '
+        + 'Aktualisiere die Liste, bevor du ihn noch einmal pausierst.',
+      debitReturn: 'Die Lastschrift ist vielleicht schon zurückgegeben. Brichst du ab, bleibt das unklar. '
+        + 'Aktualisiere die Liste, bevor du sie noch einmal zurückgibst.',
+    } as Record<OrderWait, string>,
   },
 
   /** The bank's Bestand, under Verträge & Abos (components/BankOrders.tsx). */
@@ -209,6 +240,8 @@ export const de = {
       ? (n === 1 ? '1 Dauerauftrag' : `${n} Daueraufträge`)
       : (n === 1 ? '1 Terminüberweisung' : `${n} Terminüberweisungen`)),
     notRead: 'Bei deiner Bank, noch nicht geladen',
+    /** Zahlungen's row where the page also lists the direct debits. */
+    withDebits: 'Aufträge und Lastschriften',
   },
 
   list: {
@@ -278,6 +311,46 @@ export const de = {
     changed: 'Geändert',
   },
 
+  /** Pausing a Dauerauftrag (components/transfer/PauseOrder.tsx). */
+  pause: {
+    button: 'Pausieren …',
+    buttonLabel: (name: string) => `Dauerauftrag an ${name} pausieren …`,
+    title: 'Dauerauftrag pausieren',
+    intro: 'In dieser Zeit überweist deine Bank nichts. Danach läuft er normal weiter.',
+    from: 'Pause ab',
+    to: 'Pause bis',
+    count: 'Wie viele Zahlungen auslassen?',
+    skips: (n: number) => (n === 1 ? 'Eine Zahlung fällt aus:' : `${n} Zahlungen fallen aus:`),
+    /** After the dates listed: how many are not. */
+    andMore: (n: number) => `und ${n} weitere`,
+    final: 'Beenden kannst du die Pause hier nicht vorzeitig.',
+    approval: 'Danach bittet dich deine Bank um die Freigabe.',
+    send: 'Dauerauftrag pausieren',
+    problem: {
+      dateMissing: 'Bitte wähle das Datum.',
+      tooEarly: 'So früh nimmt deine Bank keine Pause an.',
+      tooLate: 'So weit im Voraus nimmt deine Bank keine Pause an.',
+      endMissing: 'Bitte wähle das Ende der Pause.',
+      endBeforeStart: 'Das Ende kann nicht vor dem Anfang liegen.',
+      nothingSkipped: 'In dieser Zeit wäre keine Zahlung fällig.',
+    } as Record<PauseProblem, string>,
+    /** On its row. Dates formatted. */
+    now: (to: string) => `Pausiert bis ${to}`,
+    nowOpen: 'Pausiert',
+    ahead: (from: string, to: string) => `Pausiert vom ${from} bis ${to}`,
+    aheadOpen: (from: string) => `Pausiert ab ${from}`,
+    /** Day and month only. */
+    yearly: (from: string, to: string) => `Jedes Jahr pausiert vom ${from} bis ${to}`,
+    aheadCount: (from: string, n: number) => (n === 1 ? `Eine Zahlung ab ${from} fällt aus` : `${n} Zahlungen ab ${from} fallen aus`),
+    /** The bank transfers another amount meanwhile. */
+    amount: (money: ReactNode): ReactNode[] => ['Bis dahin überweist sie ', money, '.'],
+    doneText: '„Aktualisieren“ zeigt den neuen Stand.',
+    doneToast: (name: string) => `Dauerauftrag an ${name} pausiert.`,
+    refused: 'Deine Bank hat die Pause abgelehnt:',
+    refusedPlain: 'Deine Bank hat die Pause abgelehnt.',
+    unclear: 'Ob deine Bank den Dauerauftrag pausiert hat, ist unklar. Pausiere ihn nicht noch einmal, bevor du „Aktualisieren“ gewählt hast.',
+  },
+
   /** Deleting one (components/BankOrders.tsx). */
   remove: {
     title: { standing: 'Dauerauftrag löschen?', dated: 'Terminüberweisung löschen?' } as Record<Kind, string>,
@@ -342,6 +415,7 @@ export const de = {
     cannotChange: (kind: Kind) => `${kind === 'standing' ? 'Diesen Dauerauftrag' : 'Diese Terminüberweisung'} kannst du hier nicht ändern.`,
     /** A change may keep the payee only: another payee is another order. */
     changePayee: 'Der Empfänger lässt sich nicht ändern. Lege dafür einen neuen Auftrag an.',
+    cannotPause: 'Diesen Dauerauftrag kannst du hier nicht pausieren.',
   },
 };
 
@@ -458,6 +532,12 @@ export const en: typeof de = {
       bankOrders: 'Approve loading your orders',
       orderDelete: 'Approve deletion',
       orderChange: 'Approve change',
+      orderPause: 'Approve pause',
+      debitReturn: 'Approve return',
+      directDebits: 'Approve loading your direct debits',
+      instantStatus: 'Approve the status check',
+      depotMoves: 'Approve loading your securities transactions',
+      mailbox: 'Approve loading your mailbox',
     },
     subject: {
       standingOrder: 'the standing order',
@@ -465,6 +545,12 @@ export const en: typeof de = {
       bankOrders: 'the request for your orders',
       orderDelete: 'the deletion of the order',
       orderChange: 'the change of the order',
+      orderPause: 'the pause of the standing order',
+      debitReturn: 'the return of the direct debit',
+      directDebits: 'the request for your direct debits',
+      instantStatus: 'the request for the transfer’s status',
+      depotMoves: 'the request for your securities transactions',
+      mailbox: 'the request for your mailbox',
     },
     listOf: (kind, account) =>
       `the request for the ${kind === 'standing' ? 'standing orders' : 'scheduled transfers'} of ${account}`,
@@ -474,6 +560,12 @@ export const en: typeof de = {
       bankOrders: 'Loading the orders…',
       orderDelete: 'The deletion is approved.',
       orderChange: 'The change is approved.',
+      orderPause: 'The pause is approved.',
+      debitReturn: 'The return is approved.',
+      directDebits: 'Loading direct debits…',
+      instantStatus: 'Loading the status…',
+      depotMoves: 'Loading transactions…',
+      mailbox: 'Loading mailbox…',
     },
     refused: {
       standingOrder: { title: 'Standing order not set up', text: 'Your bank declined the order:' },
@@ -481,6 +573,12 @@ export const en: typeof de = {
       bankOrders: { title: 'Orders not loaded', text: 'Your bank declined:' },
       orderDelete: { title: 'Order not deleted', text: 'Your bank declined the deletion:' },
       orderChange: { title: 'Order not changed', text: 'Your bank declined the change:' },
+      orderPause: { title: 'Standing order not paused', text: 'Your bank declined the pause:' },
+      debitReturn: { title: 'Direct debit not returned', text: 'Your bank declined the return:' },
+      directDebits: { title: 'Direct debits not loaded', text: 'Your bank declined:' },
+      instantStatus: { title: 'Status not loaded', text: 'Your bank declined:' },
+      depotMoves: { title: 'Transactions not loaded', text: 'Your bank declined:' },
+      mailbox: { title: 'Mailbox not loaded', text: 'Your bank declined:' },
     },
     abort: {
       standingOrder: 'The standing order may already be set up. If you cancel, that stays unclear. '
@@ -491,6 +589,10 @@ export const en: typeof de = {
         + 'Refresh the list before you delete it again.',
       orderChange: 'The order may already be changed. If you cancel, that stays unclear. '
         + 'Refresh the list before you change it again.',
+      orderPause: 'The standing order may already be paused. If you cancel, that stays unclear. '
+        + 'Refresh the list before you pause it again.',
+      debitReturn: 'The direct debit may already be returned. If you cancel, that stays unclear. '
+        + 'Refresh the list before you return it again.',
     },
   },
 
@@ -500,6 +602,7 @@ export const en: typeof de = {
       ? (n === 1 ? '1 standing order' : `${n} standing orders`)
       : (n === 1 ? '1 scheduled transfer' : `${n} scheduled transfers`)),
     notRead: 'At your bank, not loaded yet',
+    withDebits: 'Orders and direct debits',
   },
 
   list: {
@@ -557,6 +660,41 @@ export const en: typeof de = {
     changed: 'Changed',
   },
 
+  pause: {
+    button: 'Pause…',
+    buttonLabel: (name) => `Pause standing order to ${name}…`,
+    title: 'Pause standing order',
+    intro: 'Your bank transfers nothing during this time. After that it runs as usual.',
+    from: 'Pause from',
+    to: 'Pause until',
+    count: 'How many payments to skip?',
+    skips: (n) => (n === 1 ? 'One payment is skipped:' : `${n} payments are skipped:`),
+    andMore: (n) => `and ${n} more`,
+    final: 'You cannot end the pause early here.',
+    approval: 'Your bank will then ask for your approval.',
+    send: 'Pause standing order',
+    problem: {
+      dateMissing: 'Please choose the date.',
+      tooEarly: 'Your bank does not accept a pause that early.',
+      tooLate: 'Your bank does not accept a pause that far ahead.',
+      endMissing: 'Please choose the end of the pause.',
+      endBeforeStart: 'The end cannot be before the start.',
+      nothingSkipped: 'No payment would be due during this time.',
+    },
+    now: (to) => `Paused until ${to}`,
+    nowOpen: 'Paused',
+    ahead: (from, to) => `Paused from ${from} to ${to}`,
+    aheadOpen: (from) => `Paused from ${from}`,
+    yearly: (from, to) => `Paused every year from ${from} to ${to}`,
+    aheadCount: (from, n) => (n === 1 ? `One payment from ${from} is skipped` : `${n} payments from ${from} are skipped`),
+    amount: (money) => ['Until then it transfers ', money, '.'],
+    doneText: '“Refresh” shows the latest version.',
+    doneToast: (name) => `Standing order to ${name} paused.`,
+    refused: 'Your bank declined the pause:',
+    refusedPlain: 'Your bank declined the pause.',
+    unclear: 'It is unclear whether your bank paused the standing order. Do not pause it again until you have chosen “Refresh”.',
+  },
+
   remove: {
     title: { standing: 'Delete standing order?', dated: 'Delete scheduled transfer?' },
     body: {
@@ -604,5 +742,6 @@ export const en: typeof de = {
     listFailed: 'Your bank did not deliver the list.',
     cannotChange: (kind) => `You cannot change this ${kind === 'standing' ? 'standing order' : 'scheduled transfer'} here.`,
     changePayee: 'The payee cannot be changed. Set up a new order for that.',
+    cannotPause: 'You cannot pause this standing order here.',
   },
 };

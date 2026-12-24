@@ -17,7 +17,7 @@
 import type { FinTSConfig, Message, Segment, Statement, StatementResponse } from 'lib-fints';
 import { bankAccountOf } from './account-key.ts';
 import { StatementInteractionCAMT, StatementInteractionMT940 } from './fints-internals.js';
-import { CardStatementInteraction, CARD_STATEMENT_SEG } from './fints-cards.ts';
+import { CardStatementInteraction, CardStatementInteractionHK, CARD_STATEMENT_SEG, cardSegment } from './fints-cards.ts';
 import type { ClientResponseWithResult, FinTSClientEx, SerializedTransaction, StatementBlock } from './fints-types';
 import { dayKey, isoDate } from './format.ts';
 import { msgs } from './i18n/index.ts';
@@ -108,35 +108,39 @@ export class NotedStatementInteractionMT940 extends StatementInteractionMT940 {
 
 /**
  * Whether the account's Umsätze come as camt (HKCAZ) or MT940 (HKKAZ) —
- * lib-fints' own choice — or, for a Sparkasse's credit card that has
- * neither, over DKKKU (lib/fints-cards.ts).
+ * lib-fints' own choice — or, for a credit card that has neither, over
+ * DKKKU or HKKKU (lib/fints-cards.ts).
  */
 export function statementFormat(config: FinTSConfig, accountNumber: string): Format | 'card' | null {
   const account = bankAccountOf(config, accountNumber);
   // getAccountStatements prefers camt whenever the account has it.
   if (config.isAccountTransactionSupported(account, 'HKCAZ')) return 'camt';
   if (config.isAccountTransactionSupported(account, 'HKKAZ')) return 'mt940';
-  if (config.isAccountTransactionSupported(account, CARD_STATEMENT_SEG)) return 'card';
+  if (cardSegment(config, account)) return 'card';
   return null;
 }
 
 /**
  * A card's answer runs up to today whatever end was asked (DKKKU takes
- * none): cut to `to` (yyyy-mm-dd), as every other account's answer ends
- * there. A cut answer has no balance block: its closing balance is today's,
+ * none), and from some banks back past the first (HKKKU without a period): cut
+ * to the days asked (yyyy-mm-dd), as every other account's answer keeps to them. A cut answer has no balance block: its closing balance is today's,
  * which no earlier day can be checked against.
  */
 export function cutToAsked(
   format: ReturnType<typeof statementFormat>,
-  to: string,
+  { from, to }: { from: string; to: string },
   transactions: SerializedTransaction[],
   blocks: StatementBlock[],
   today = isoDate(new Date()),
 ): { transactions: SerializedTransaction[]; blocks: StatementBlock[] } {
-  if (format !== 'card' || !to || to >= today) return { transactions, blocks };
+  if (format !== 'card') return { transactions, blocks };
+  const past = !!to && to < today;
   return {
-    transactions: transactions.filter((t) => (dayKey(t.entryDate) || dayKey(t.valueDate)) <= to),
-    blocks: [],
+    transactions: transactions.filter((t) => {
+      const day = dayKey(t.entryDate) || dayKey(t.valueDate);
+      return !day || (day >= from && (!past || day <= to));
+    }),
+    blocks: past ? [] : blocks,
   };
 }
 
@@ -154,9 +158,11 @@ export async function fetchStatements(
   if (!format) throw new Error(msgs().transactions.api.noStatements);
   // The account itself, not its number: a number the bank uses twice names neither (lib/account-key.ts).
   const account = bankAccountOf(client.config, accountNumber);
-  // A card's bookings from `from` up to today: DKKKU takes no end.
+  // A card's bookings from `from` up to today: DKKKU takes no end, and HKKKU a period only from some banks.
   if (format === 'card') {
-    return (await client.startCustomerOrderInteraction(new CardStatementInteraction(account, from))) as StatementsResponse;
+    return (await client.startCustomerOrderInteraction(cardSegment(client.config, account) === CARD_STATEMENT_SEG
+      ? new CardStatementInteraction(account, from)
+      : new CardStatementInteractionHK(account, from))) as StatementsResponse;
   }
   const interaction = format === 'camt'
     ? new NotedStatementInteractionCAMT(account, from, to)

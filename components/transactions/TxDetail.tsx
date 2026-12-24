@@ -14,6 +14,7 @@ import { AMOUNT_MASK } from '@/lib/mask';
 import { splitAllowed } from '@/lib/plus';
 import { reservedAmount } from '@/lib/purpose-party';
 import { BankText } from '../BankText';
+import { useReturnBooking } from '../DirectDebits';
 import { useFints } from '../FintsProvider';
 import { BrandPlate } from '../shell/BrandMark';
 import {
@@ -172,6 +173,9 @@ export function TxDetail({
     // From the booking's own account, when it is not the active one.
     setTimeout(() => openTransfer(account ? { ...seed, accountNumber: account.accountNumber } : seed), 0);
   };
+
+  // A Lastschrift the bank may still take back.
+  const goBack = useReturnBooking(tx, pending ? null : activeAccount, onClose);
 
   // The header on the left edge, then three tabs, so the facts, the user's
   // own note and receipts, and the category each open without a long scroll
@@ -335,7 +339,9 @@ export function TxDetail({
               {tr.insights.contracts.manual.fromBooking}
             </Button>
           )}
+          {goBack.button}
         </div>
+        {goBack.note}
         {contracting && <AddContractDialog tx={tx} onClose={() => setContracting(false)} />}
 
       <DetailTabs

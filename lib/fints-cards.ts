@@ -18,14 +18,35 @@
 //   4 original amount  5 its currency  6 its C/D      7 exchange rate
 //   8 amount        9 currency       10 C/D           11 purpose (the shop)
 //   12 location     13–19 details    20 finalized     …
+//
+// HKKKU v1 → HIKKU is its successor in the FinTS catalogue (DK G112), the only
+// one some banks offer (Postbank): the same frame, its bookings in an order of
+// their own (readCardEntry). DKKKU goes first where an account has both, being
+// the one tried on real accounts.
+//
+// HKKKS v1 → HIKKS (same source, C.12.2; the layout as hbci4java's catalogue
+// has it) is a card's balance on its own, asked where the account has no HKSAL.
+//
 // Dates come as yyyymmdd and, from some institutes, as yyyy-mm-dd; amounts as
 // "12,34" with C/D beside them, and from some with a sign as well.
 
-import type { Balance, Message, Segment, Statement, StatementResponse, Transaction } from 'lib-fints';
-import { CreditCardStatementInteraction, splitBySeparator } from './fints-internals.js';
+import type {
+  AccountBalanceResponse, BankAccount, Balance, FinTSConfig, Message, Segment, Statement, StatementResponse, Transaction,
+} from 'lib-fints';
+import {
+  AlphaNumeric, CreditCardStatementInteraction, CreditCardStatementInteractionHKKKU, CustomerOrderInteraction, DataGroup,
+  InternationalAccountGroup, Numeric, SegmentDefinition, internationalAccount, registerSegmentDefinition, splitBySeparator,
+} from './fints-internals.js';
+import { bankAccountOf } from './account-key.ts';
 import { msgs } from './i18n/index.ts';
 
 export const CARD_STATEMENT_SEG = 'DKKKU';
+export const CARD_STATEMENT_SEG_HK = 'HKKKU';
+
+/** What a card account's Umsätze are asked with; null when it has neither. */
+export function cardSegment(config: FinTSConfig, account: BankAccount): string | null {
+  return [CARD_STATEMENT_SEG, CARD_STATEMENT_SEG_HK].find((id) => config.isAccountTransactionSupported(account, id)) ?? null;
+}
 
 /** A DIKKU segment as lib-fints decodes it: the bookings stay raw data groups. */
 type DikkuSegment = Segment & {
@@ -103,6 +124,36 @@ export function readCardBooking(raw: string): CardBooking | null {
   };
 }
 
+/**
+ * One booking of HIKKU, read. Its fields: 1 receipt, 2 booking and 4 value
+ * day; 5–8 original amount, currency, C/D and rate; 9–11 the booked amount;
+ * 12–19 text; 20 country; 21 shop; 24 reference.
+ */
+export function readCardEntry(raw: string): CardBooking | null {
+  const f = splitBySeparator(raw, ':').map(unescape);
+  const bookingDate = cardDay(f[2]) ?? cardDay(f[1]);
+  const amount = cardAmount(f[9], f[11]);
+  if (!bookingDate || amount === null) return null;
+  const currency = (f[10] || 'EUR').toUpperCase();
+  const originalAmount = cardAmount(f[5], f[7]);
+  const originalCurrency = (f[6] ?? '').toUpperCase();
+  const rate = cardAmount(f[8], undefined);
+  const text = f.slice(12, 20).filter(Boolean);
+  return {
+    bookingDate,
+    valueDate: cardDay(f[4]) ?? bookingDate,
+    amount,
+    currency,
+    // A bank that leaves the shop's own field empty names it in the first line.
+    shop: f[21] || (text.shift() ?? ''),
+    location: [...text, f[20]].filter(Boolean).join(' '),
+    reference: f[24] ?? '',
+    original: originalAmount !== null && /^[A-Z]{3}$/.test(originalCurrency) && originalCurrency !== currency
+      ? { amount: originalAmount, currency: originalCurrency, rate: rate && rate > 0 ? Math.abs(rate) : null }
+      : null,
+  };
+}
+
 /** A card booking as lib-fints' statement readers give one: the shop as the counterparty. */
 function asTransaction(b: CardBooking): Transaction {
   const said = msgs().transactions.api;
@@ -141,12 +192,12 @@ function balanceOf(seg: DikkuSegment | undefined, fallbackCurrency: string): Bal
  * (0 on the closing day, lib/serialize.ts statementBlocks), never a figure
  * the Kontoverlauf could check against.
  */
-export function cardStatements(segments: readonly DikkuSegment[]): { statements: Statement[]; unread: number } {
+export function cardStatements(segments: readonly DikkuSegment[], read: (raw: string) => CardBooking | null = readCardBooking): { statements: Statement[]; unread: number } {
   const raws = segments.flatMap((s) => (Array.isArray(s.transactions) ? s.transactions : []));
   const bookings: CardBooking[] = [];
   let unread = 0;
   for (const raw of raws) {
-    const b = typeof raw === 'string' ? readCardBooking(raw) : null;
+    const b = typeof raw === 'string' ? read(raw) : null;
     if (b) bookings.push(b);
     else unread++;
   }
@@ -181,5 +232,126 @@ export class CardStatementInteraction extends CreditCardStatementInteraction {
       console.warn('[stmt-card] DIKKU not readable:', (err as Error)?.message || err);
       clientResponse.statements = [];
     }
+  }
+}
+
+type HikkuSegment = Segment & { cardNumber?: string; balance?: DikkuSegment['balance']; entries?: string[] };
+
+/** The same over HKKKU: lib-fints' request, its answer read here. */
+export class CardStatementInteractionHK extends CreditCardStatementInteractionHKKKU {
+  handleResponse(response: Message, answer: Parameters<CreditCardStatementInteractionHKKKU['handleResponse']>[1]): void {
+    const clientResponse = answer as unknown as StatementResponse;
+    const segments = response.findAllSegments<HikkuSegment>('HIKKU');
+    try {
+      const { statements, unread } = cardStatements(
+        segments.map((s) => ({ header: s.header, accountNumber: s.cardNumber, balance: s.balance, transactions: s.entries })), readCardEntry,
+      );
+      clientResponse.statements = statements;
+      console.log(`[stmt-card] segs=${segments.length} tx=${statements[0]?.transactions.length ?? 0}${unread ? ` unread=${unread}` : ''}`);
+    } catch (err) {
+      console.warn('[stmt-card] HIKKU not readable:', (err as Error)?.message || err);
+      clientResponse.statements = [];
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The balance on its own
+// ---------------------------------------------------------------------------
+
+class HKKKS extends SegmentDefinition {
+  static Id = 'HKKKS';
+  constructor() { super(HKKKS.Id); }
+  version = 1;
+  elements = [
+    new InternationalAccountGroup('account', 0, 1),
+    new AlphaNumeric('cardNumber', 1, 1, 30),
+    new AlphaNumeric('subAccountId', 0, 1, 30),
+  ];
+}
+
+class HIKKS extends SegmentDefinition {
+  static Id = 'HIKKS';
+  constructor() { super(HIKKS.Id); }
+  version = 1;
+  elements = [
+    new AlphaNumeric('cardNumber', 0, 1, 30),
+    new AlphaNumeric('subAccountId', 0, 1, 30),
+    new DataGroup('balance', [
+      new AlphaNumeric('creditDebit', 0, 1, 1), new AlphaNumeric('value', 0, 1, 16), new AlphaNumeric('currency', 0, 1, 3),
+      new AlphaNumeric('date', 0, 1, 8), new AlphaNumeric('time', 0, 1, 6),
+    ], 0, 1),
+    new DataGroup('available', [
+      new AlphaNumeric('value', 0, 1, 16), new AlphaNumeric('currency', 0, 1, 3), new AlphaNumeric('creditDebit', 0, 1, 1),
+    ], 0, 1),
+    // Authorised, not booked yet.
+    new DataGroup('authorised', [new AlphaNumeric('value', 0, 1, 16), new AlphaNumeric('currency', 0, 1, 3)], 0, 1),
+    new DataGroup('limit', [new AlphaNumeric('value', 0, 1, 16), new AlphaNumeric('currency', 0, 1, 3)], 0, 1),
+    new AlphaNumeric('nextStatementDate', 0, 1, 8),
+  ];
+}
+
+class HIKKSS extends SegmentDefinition {
+  static Id = 'HIKKSS';
+  constructor() { super(HIKKSS.Id); }
+  version = 1;
+  elements = [
+    new Numeric('maxTrans', 0, 1, 3),
+    new Numeric('minSigs', 0, 1, 1),
+    new Numeric('secClass', 0, 1, 1),
+    new DataGroup('params', [new AlphaNumeric('accountRequired', 0, 1, 1)], 0, 1),
+  ];
+}
+
+for (const def of [new HKKKS(), new HIKKS(), new HIKKSS()]) registerSegmentDefinition(def);
+
+export const CARD_BALANCE_SEG = HKKKS.Id;
+
+type HikksSegment = Segment & {
+  balance?: { creditDebit?: string; value?: string; currency?: string; date?: string };
+  available?: { value?: string; currency?: string; creditDebit?: string };
+  limit?: { value?: string; currency?: string };
+};
+
+/** HIKKS as lib-fints' balance answer; null when it states no balance. */
+export function readCardBalance(seg: HikksSegment | undefined, today = new Date()): NonNullable<AccountBalanceResponse['balance']> | null {
+  const b = seg?.balance;
+  const balance = cardAmount(b?.value, b?.creditDebit);
+  if (balance === null) return null;
+  return {
+    date: cardDay(b?.date) ?? today,
+    currency: b?.currency || 'EUR',
+    balance,
+    availableAmount: cardAmount(seg?.available?.value, seg?.available?.creditDebit) ?? undefined,
+    creditLimit: cardAmount(seg?.limit?.value, undefined) ?? undefined,
+  };
+}
+
+/** HKKKS: a card's balance, answered as HKSAL's is. */
+export class CardBalanceInteraction extends CustomerOrderInteraction {
+  readonly accountNumber: string;
+
+  constructor(accountNumber: string) {
+    super(HKKKS.Id, HIKKS.Id);
+    this.accountNumber = accountNumber;
+  }
+
+  createSegments(config: FinTSConfig): Segment[] {
+    const account = bankAccountOf(config, this.accountNumber);
+    if (!config.isAccountTransactionSupported(account, HKKKS.Id)) {
+      throw Error(`Account ${this.accountNumber} does not support business transaction '${HKKKS.Id}'`);
+    }
+    const required = config.getTransactionParameters<{ accountRequired?: string }>(HKKKS.Id)?.accountRequired?.trim().toUpperCase();
+    return [{
+      header: { segId: HKKKS.Id, segNr: 0, version: 1 },
+      // Left out where the bank does not ask for it, as the catalogue has it.
+      account: required === 'N' ? undefined : internationalAccount(config, account),
+      cardNumber: account.accountNumber,
+      subAccountId: account.subAccountId,
+    } as unknown as Segment];
+  }
+
+  handleResponse(response: Message, clientResponse: AccountBalanceResponse): void {
+    clientResponse.balance = readCardBalance(response.findSegment<HikksSegment>(HIKKS.Id)) ?? undefined;
   }
 }

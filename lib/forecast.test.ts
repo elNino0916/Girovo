@@ -375,3 +375,13 @@ test('an order due today is only answered by its own run, and each run answers o
   assert.deepEqual(handMade.map((s) => s.lastDate), ['2026-11-10']);
   assert.equal(on([pocket], [], handMade).end, 950);
 });
+
+test('a paused order: not expected while it pauses, and with the pause\'s amount where it has one', () => {
+  const run = (paused: SerializedBankOrder['paused']) => forecast({
+    today: '2026-10-19', balance: 1000, currency: 'EUR', series: [], orders: [order({ paused })], pending: [], usual: null,
+  }).events.map((e) => e.amount);
+  assert.deepEqual(run(null), [-850]);
+  assert.deepEqual(run({ from: '2026-10-30', to: '2026-11-30', count: null, amount: null }), []);
+  assert.deepEqual(run({ from: '2026-10-30', to: '2026-11-30', count: null, amount: 100 }), [-100]);
+  assert.deepEqual(run({ from: '2026-11-30', to: '2026-12-30', count: null, amount: 100 }), [-850]);
+});

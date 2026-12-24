@@ -13,6 +13,7 @@
 //   HKCDL v1/2         SEPA-Dauerauftrag löschen                 (HICDLS)
 //   HKCSA v1           terminierte SEPA-Überweisung ändern       (HICSAS)
 //   HKCDN v1/2         SEPA-Dauerauftrag ändern                  (HICDNS)
+//   HKCDU v1 → HICDU   SEPA-Dauerauftrag aussetzen               (HICDUS)
 //
 // A change names the order by its Auftragsidentifikation and sends a new
 // pain.001 for it — the same payee, a new amount, purpose or date — and, for
@@ -69,6 +70,10 @@
 //     for HKCDN the Dauerauftragdetails after it. Their answers (HICSA,
 //     HICDN) are not decoded: the first element, where there is one, is read
 //     as the order's (possibly new) Auftragsidentifikation.
+//   - HKCDU is the specification's (Rel. 2022, C.10.2.3), its parameters
+//     checked against two Sparkassen's and DKB's. A pause is sent once, for
+//     the days asked ("jährlich" N), without a differing amount: no bank
+//     sampled allows either. It cannot be taken back over FinTS there.
 
 import type { FinTSConfig, Message, Segment } from 'lib-fints';
 import { randomBytes } from 'node:crypto';
@@ -83,16 +88,17 @@ import {
   registerSegmentDefinition,
 } from './fints-internals.js';
 import type {
-  BankOrderKind, BankOrdersAnswer, BankOrdersRead, ClientResponseWithResult, OrderCaps, ReadBankOrder, SerializedBankOrder,
-  TransferResult,
+  BankOrderKind, BankOrdersAnswer, BankOrdersRead, ClientResponseWithResult, OrderCaps, OrderPause, PauseRules, ReadBankOrder,
+  SerializedBankOrder, TransferResult,
 } from './fints-types';
 import type { Session } from './session';
 import { bankAccountOf } from './account-key.ts';
-import { repairBankText } from './format.ts';
+import { isoDate, repairBankText } from './format.ts';
 import { pickSepaDescriptor, SepaOrderInteraction, SepaTransferInteraction, type TransferOrder, type VopMode } from './fints-sepa.ts';
 import {
   DEFAULT_DATED_RULES, DEFAULT_STANDING_RULES, ULTIMO, isDayKey,
-  type DatedRules, type OrderSchedule, type StandingRules, type Unit,
+  type DatedRules, type OrderSchedule, type PauseWish, type StandingRules, type Unit,
+  pauseOver,
 } from './order-schedule.ts';
 import { at, child, children, parseXml, textAt, type XmlNode } from './xml-tree.ts';
 
@@ -315,15 +321,7 @@ class HICDB extends SegmentDefinition {
     new Binary('sepaMessage', 0, 1),
     new AlphaNumeric('orderId', 0, 1, 99),
     details(0, false),
-    // Aussetzung (DEG version 3): jährlich, von, bis, Anzahl, abweichender Betrag (Wert:Währung).
-    new DataGroup('suspension', [
-      flag('annual'),
-      new AlphaNumeric('from', 0, 1, 8),
-      new AlphaNumeric('to', 0, 1, 8),
-      new Numeric('count', 0, 1, 2),
-      new AlphaNumeric('amount', 0, 1, 15),
-      new AlphaNumeric('currency', 0, 1, 3),
-    ], 0, 1),
+    suspension(0),
     flag('canChange'),
     flag('canSuspend'),
     flag('canDelete'),
@@ -391,7 +389,53 @@ class HKCDN extends SegmentDefinition {
   ];
 }
 
+/** Aussetzung (DEG version 3): jährlich, von, bis, Anzahl, abweichender Betrag (Wert:Währung). */
+const suspension = (minCount: number) => new DataGroup('suspension', [
+  flag('annual'),
+  new AlphaNumeric('from', 0, 1, 8),
+  new AlphaNumeric('to', 0, 1, 8),
+  new Numeric('count', 0, 1, 2),
+  new AlphaNumeric('amount', 0, 1, 15),
+  new AlphaNumeric('currency', 0, 1, 3),
+], minCount, 1);
+
+/** HKCDU: a Dauerauftrag paused — the order as the Bestand delivered it, and from when until when. */
+class HKCDU extends SegmentDefinition {
+  static Id = 'HKCDU';
+  constructor() { super(HKCDU.Id); }
+  version = 1;
+  elements = [
+    new InternationalAccountGroup('account', 1, 1),
+    new AlphaNumeric('sepaDescriptor', 1, 1, 256),
+    new Binary('sepaMessage', 1, 1),
+    // Ausführungsdatum: when the pause is entered. Never sent — at once.
+    new AlphaNumeric('date', 0, 1, 8),
+    new AlphaNumeric('orderId', 0, 1, 99),
+    details(1, false),
+    suspension(1),
+  ];
+}
+
+class HICDUS extends SegmentDefinition {
+  static Id = 'HICDUS';
+  constructor() { super(HICDUS.Id); }
+  version = 1;
+  elements = [
+    ...paramHeader(),
+    new DataGroup('params', [
+      new Numeric('maxPauses', 0, 1, 1),
+      new Numeric('minDays', 0, 1, 4),
+      new Numeric('maxDays', 0, 1, 4),
+      // How the end is named: 1 by its day, 2 by the number of executions, 3 either.
+      new AlphaNumeric('endBy', 0, 1, 1),
+      flag('annualAllowed'),
+      flag('amountAllowed'),
+    ], 0, 1),
+  ];
+}
+
 for (const def of [
+  new HKCDU(), new HICDUS(),
   new HKCSE(), new HICSE(), new HICSES(), new HKCSB(), new HICSB(), new HICSBS(), new HKCSL(), new HICSLS(), new HKCSA(),
   new HKCDE(), new HICDE(), new HICDES(), new HKCDB(), new HICDB(), new HICDBS(), new HKCDL(), new HICDLS(), new HKCDN(),
 ]) registerSegmentDefinition(def);
@@ -467,6 +511,15 @@ export function standingRules(params: StandingParams | undefined | null): Standi
   };
 }
 
+type PauseParams = { maxPauses?: number; minDays?: number; maxDays?: number; endBy?: string };
+
+/** What the bank allows for a pause (HICDUS); null when it plans none (0 of them). */
+export function pauseRules(params: PauseParams | undefined | null): PauseRules | null {
+  if (params?.maxPauses === 0) return null;
+  const maxDays = leadDays(params?.maxDays, 0);
+  return { minDays: leadDays(params?.minDays, 1), maxDays: maxDays > 0 ? maxDays : 365, by: params?.endBy?.trim() === '2' ? 'count' : 'date' };
+}
+
 /**
  * What an account can do with each kind, and the bank's rules for it. A
  * capability needs both: the BPD declares the segment, and the account's UPD
@@ -475,7 +528,7 @@ export function standingRules(params: StandingParams | undefined | null): Standi
  */
 export function orderCaps(config: FinTSConfig, accountNumber: string): {
   dated: (OrderCaps & { rules: DatedRules }) | null;
-  standing: (OrderCaps & { rules: StandingRules }) | null;
+  standing: (OrderCaps & { rules: StandingRules; pause: PauseRules | null }) | null;
 } {
   let account;
   try {
@@ -498,7 +551,11 @@ export function orderCaps(config: FinTSConfig, accountNumber: string): {
   const standing = caps('standing');
   return {
     dated: dated && { ...dated, rules: datedRules(config.getTransactionParameters<DatedParams>(HKCSE.Id)) },
-    standing: standing && { ...standing, rules: standingRules(config.getTransactionParameters<StandingParams>(HKCDE.Id)) },
+    standing: standing && {
+      ...standing,
+      rules: standingRules(config.getTransactionParameters<StandingParams>(HKCDE.Id)),
+      pause: standing.list && can(HKCDU.Id) ? pauseRules(config.getTransactionParameters<PauseParams>(HKCDU.Id)) : null,
+    },
   };
 }
 
@@ -804,7 +861,22 @@ type ListSegment = Segment & {
   details?: DetailsFields;
   canDelete?: string;
   canChange?: string;
+  canSuspend?: string;
+  suspension?: SuspensionFields;
 };
+
+type SuspensionFields = { annual?: string; from?: string; to?: string; count?: number; amount?: string; currency?: string };
+
+/** The Aussetzung the bank keeps on an order; null without one. */
+export function pauseOf(s: SuspensionFields | undefined): OrderPause | null {
+  const from = dayKeyOf(s?.from);
+  const to = dayKeyOf(s?.to);
+  const count = Number.isInteger(s?.count) && s!.count! > 0 ? s!.count! : null;
+  if (!from && !to && !count) return null;
+  // An amount of nothing is a pause like any other.
+  const amount = (/^\d+(,\d*)?$/.test(s?.amount?.trim() ?? '') && Number(s!.amount!.trim().replace(',', '.'))) || null;
+  return { from, to, count, amount, ...(s?.annual?.trim() === 'J' ? { annual: true } : {}) };
+}
 
 /** A Dauerauftrag's schedule from its Dauerauftragdetails; null when they do not add up to one. */
 export function scheduleOfDetails(d: DetailsFields | undefined): OrderSchedule | null {
@@ -857,6 +929,11 @@ export function readListEntry(kind: BankOrderKind, seg: ListSegment): ReadBankOr
       more: read.payments.length - 1,
       deletable,
       changeable,
+      ...(kind === 'standing' ? {
+        paused: pauseOf(seg.suspension),
+        // A pause sends the order back like a deletion, and is checked against its rhythm.
+        pausable: seg.canSuspend?.trim().toUpperCase() !== 'N' && !!descriptor && !!seg.details && !!schedule,
+      } : {}),
     },
     raw: { sepaDescriptor: descriptor ?? '', sepaMessage: pain, fields },
   };
@@ -1000,15 +1077,77 @@ export class BankOrderDeleteInteraction extends CustomerOrderInteraction {
 }
 
 // ---------------------------------------------------------------------------
+// Pausing one
+// ---------------------------------------------------------------------------
+
+/**
+ * HKCDU for a Dauerauftrag of the last Bestand read: the order sent back as
+ * the Bestand delivered it, with the days it does not run. HICDU, the answer,
+ * only repeats the Auftragsidentifikation; the list is read afresh after it.
+ */
+export class BankOrderPauseInteraction extends CustomerOrderInteraction {
+  readonly accountNumber: string;
+  readonly entry: ReadBankOrder;
+  readonly wish: PauseWish;
+  readonly debtorBic: string | undefined;
+
+  constructor(accountNumber: string, entry: ReadBankOrder, wish: PauseWish, debtorBic?: string) {
+    super(HKCDU.Id, 'HICDU');
+    this.accountNumber = accountNumber;
+    this.entry = entry;
+    this.wish = wish;
+    this.debtorBic = debtorBic;
+  }
+
+  createSegments(config: FinTSConfig): Segment[] {
+    const own = bankAccountOf(config, this.accountNumber);
+    if (!config.isAccountTransactionSupported(own, this.segId)) {
+      throw Error(`Account ${this.accountNumber} does not support business transaction '${this.segId}'`);
+    }
+    if (!this.entry.order.pausable) throw Error(`${this.segId}: this order cannot be paused`);
+    const fields = this.entry.raw.fields as { account?: Record<string, unknown>; orderId?: string; details?: DetailsFields };
+    return [{
+      header: { segId: this.segId, segNr: 0, version: 1 },
+      account: fields.account?.iban ? fields.account : { ...own, bic: this.debtorBic || undefined },
+      sepaDescriptor: this.entry.raw.sepaDescriptor,
+      sepaMessage: this.entry.raw.sepaMessage,
+      orderId: fields.orderId?.trim() || undefined,
+      details: fields.details,
+      suspension: {
+        annual: 'N',
+        from: finTsDate(this.wish.from),
+        to: this.wish.to ? finTsDate(this.wish.to) : undefined,
+        count: this.wish.to ? undefined : this.wish.count ?? undefined,
+      },
+    } as unknown as Segment];
+  }
+
+  handleResponse(): void {
+    // The return codes say whether it is paused.
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Handles for the browser
 // ---------------------------------------------------------------------------
 
 /** A fresh handle for one entry of one read: never reused, never derived from the order. */
 export const newOrderRef = () => randomBytes(12).toString('hex');
 
+/** Whether an order's pause is still ahead or running; one without an end is. */
+export const stillPaused = (o: { paused?: OrderPause | null; schedule: OrderSchedule | null }, today = isoDate(new Date())) =>
+  !!o.paused && !pauseOver(o.paused, o.schedule, today);
+
 /** An entry as the browser sees it: everything but the raw data, under a handle. */
-export function serializeBankOrder(entry: ReadBankOrder, ref: string, canRemove: boolean, canChange = false): SerializedBankOrder {
-  return { ...entry.order, ref, deletable: canRemove && entry.order.deletable, changeable: canChange && entry.order.changeable };
+export function serializeBankOrder(entry: ReadBankOrder, ref: string, canRemove: boolean, canChange = false, canPause = false): SerializedBankOrder {
+  return {
+    ...entry.order,
+    ref,
+    deletable: canRemove && entry.order.deletable,
+    changeable: canChange && entry.order.changeable,
+    // One pause at a time: the banks sampled plan no second one beside it (HICDUS).
+    ...(entry.order.kind === 'standing' ? { pausable: canPause && !!entry.order.pausable && !stillPaused(entry.order) } : {}),
+  };
 }
 
 /**
@@ -1023,6 +1162,7 @@ export function holdBankOrders(
   read: BankOrdersRead,
   canRemove: boolean,
   canChange = false,
+  canPause = false,
 ): BankOrdersAnswer {
   for (const [ref, held] of s.bankOrders) {
     if (held.accountNumber === accountNumber && held.kind === kind) s.bankOrders.delete(ref);
@@ -1030,7 +1170,7 @@ export function holdBankOrders(
   const orders = read.orders.map((entry) => {
     const ref = newOrderRef();
     s.bankOrders.set(ref, { ...entry, accountNumber, kind });
-    return serializeBankOrder(entry, ref, canRemove, canChange);
+    return serializeBankOrder(entry, ref, canRemove, canChange, canPause);
   });
   console.log(`[orders] ${ORDER_SEGS[kind].list} orders=${orders.length} unreadable=${read.unreadable} complete=${read.complete}`);
   return { orderKind: kind, orders, complete: read.complete, unreadable: read.unreadable };

@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withLocale } from './i18n/server.ts';
 import {
-  DEFAULT_STANDING_RULES, ULTIMO, dayOf, earliestDate, executions, fallsOnDay, latestDate, nextExecution, nextOnDay,
-  readSchedule, rhythmLine, scheduleProblems, scheduleSentence,
+  DEFAULT_STANDING_RULES, ULTIMO, dayOf, earliestDate, executions, fallsOnDay, latestDate, nextExecution, nextOnDay, nextUnpaused,
+  pauseAsSent, pauseEarliest, pauseOver, pauseProblems, skippedBy, readSchedule, rhythmLine, scheduleProblems, scheduleSentence,
   type StandingRules, type StandingSchedule,
 } from './order-schedule.ts';
 
@@ -150,4 +150,71 @@ test('the schedule in plain words, English', () => {
     assert.equal(rhythmLine(monthly('2026-11-30', ULTIMO)), 'monthly on the last day of the month');
     assert.equal(rhythmLine(monthly('2026-11-13', 13)), 'monthly on the 13th');
   });
+});
+
+test('a pause: which executions it leaves out', () => {
+  const s = monthly('2024-08-01', 1);
+  assert.deepEqual(skippedBy(s, { from: '2026-10-15', to: '2026-12-31' }), ['2026-11-01', '2026-12-01']);
+  assert.deepEqual(skippedBy(s, { from: '2026-11-01', to: '2026-11-01' }), ['2026-11-01']);
+  assert.deepEqual(skippedBy(s, { from: '2026-11-02', count: 2 }), ['2026-12-01', '2027-01-01']);
+  assert.deepEqual(skippedBy(s, { from: '2026-11-02', to: '2026-11-30' }), []);
+  // The order's own end counts.
+  assert.deepEqual(skippedBy({ ...s, last: '2026-11-30' }, { from: '2026-10-15', to: '2027-12-31' }), ['2026-11-01']);
+  const weekly: StandingSchedule = { kind: 'standing', first: '2020-01-06', unit: 'W', interval: 2, day: 1, last: null };
+  assert.deepEqual(skippedBy(weekly, { from: '2026-10-06', to: '2026-10-31' }), ['2026-10-19']);
+  assert.deepEqual(skippedBy(s, { from: '2026-10-15' }), []);
+});
+
+test('a pause: the next execution is the one after it', () => {
+  const s = monthly('2024-08-01', 1);
+  const none = { from: null, to: null, count: null, amount: null };
+  const next = (p: object | null, day = TODAY) => nextUnpaused(s, p && { ...none, ...p }, day);
+  assert.equal(next(null), '2026-11-01');
+  assert.equal(next({ from: '2026-10-15', to: '2026-12-31' }), '2027-01-01');
+  assert.equal(next({ from: '2026-11-15', to: '2026-12-31' }), '2026-11-01');
+  assert.equal(next({ to: '2026-11-01' }), '2026-12-01');
+  assert.equal(next({ from: '2026-10-15', count: 2 }), '2027-01-01');
+  // Without an end the bank does not say when it goes on.
+  assert.equal(next({ from: '2026-10-15' }), null);
+  // Another amount meanwhile: it still runs. A pause that is over changes nothing.
+  assert.equal(next({ from: '2026-10-15', to: '2026-12-31', amount: 50 }), '2026-11-01');
+  assert.equal(next({ from: '2026-08-15', to: '2026-09-30' }), '2026-11-01');
+  // Every year the same days, over New Year too.
+  assert.equal(next({ from: '2024-11-01', to: '2024-12-01', annual: true }), '2027-01-01');
+  assert.equal(next({ from: '2024-11-01', to: '2025-02-01', annual: true }, '2027-01-02'), '2027-03-01');
+  assert.equal(next({ from: '2024-07-01', to: '2024-08-01', annual: true }), '2026-11-01');
+  assert.equal(next({ from: '2026-10-15', to: '2999-12-31' }), null);
+});
+
+test('a pause: when it is behind', () => {
+  const s = monthly('2024-08-01', 1);
+  const over = (p: object) => pauseOver({ from: null, to: null, count: null, amount: null, ...p }, s, TODAY);
+  assert.equal(over({ from: '2026-08-01', to: '2026-09-01' }), true);
+  assert.equal(over({ from: '2026-08-01', to: '2026-11-01' }), false);
+  assert.equal(over({ from: '2026-08-01', count: 2 }), true);
+  assert.equal(over({ from: '2026-08-01', count: 4 }), false);
+  assert.equal(over({ from: '2025-08-01', to: '2025-09-01', annual: true }), false);
+  assert.equal(over({ from: '2025-08-01' }), false);
+});
+
+test('a pause: the bank is told the first and the last execution it leaves out', () => {
+  const s = monthly('2024-08-01', 1);
+  assert.deepEqual(pauseAsSent(s, { from: '2026-10-07', to: '2027-01-15' }), { from: '2026-11-01', to: '2027-01-01' });
+  assert.deepEqual(pauseAsSent(s, { from: '2026-10-07', count: 2 }), { from: '2026-11-01', count: 2 });
+  // That first day is what the bank's furthest day counts for.
+  assert.deepEqual(pauseProblems(s, { from: '2026-10-07', to: '2026-11-01' }, { minDays: 1, maxDays: 10, by: 'date' }, TODAY), { from: 'tooLate' });
+});
+
+test('a pause: what is wrong with it', () => {
+  const s = monthly('2024-08-01', 1);
+  const by = (over = {}) => ({ minDays: 1, maxDays: 100, by: 'date' as const, ...over });
+  assert.equal(pauseEarliest(by(), TODAY), '2026-10-07');
+  assert.deepEqual(pauseProblems(s, { from: '2026-10-07', to: '2026-11-30' }, by(), TODAY), {});
+  assert.deepEqual(pauseProblems(s, { from: '', to: '' }, by(), TODAY), { from: 'dateMissing', end: 'endMissing' });
+  assert.deepEqual(pauseProblems(s, { from: TODAY, to: '2026-11-30' }, by(), TODAY), { from: 'tooEarly' });
+  assert.deepEqual(pauseProblems(s, { from: '2027-06-01', to: '2027-07-30' }, by(), TODAY), { from: 'tooLate' });
+  assert.deepEqual(pauseProblems(s, { from: '2026-10-20', to: '2026-10-10' }, by(), TODAY), { end: 'endBeforeStart' });
+  assert.deepEqual(pauseProblems(s, { from: '2026-10-07', to: '2026-10-31' }, by(), TODAY), { end: 'nothingSkipped' });
+  assert.deepEqual(pauseProblems(s, { from: '2026-10-07', count: 0 }, by({ by: 'count' }), TODAY), { end: 'endMissing' });
+  assert.deepEqual(pauseProblems(s, { from: '2026-10-07', count: 2 }, by({ by: 'count' }), TODAY), {});
 });

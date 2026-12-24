@@ -38,6 +38,7 @@ export const POST = wrap(async (req: Request) => {
   }
   if (!resp.success) return fail(bankAnswerText(resp) || msgs().orders.route.listFailed);
   return json({
-    needsTan: false, accountNumber, ...holdBankOrders(s, accountNumber, kind, resp.bankOrders ?? interaction.read, caps.remove, caps.change),
+    needsTan: false, accountNumber,
+    ...holdBankOrders(s, accountNumber, kind, resp.bankOrders ?? interaction.read, caps.remove, caps.change, 'pause' in caps && !!caps.pause),
   } satisfies BankOrdersResponse);
 });

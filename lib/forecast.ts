@@ -18,7 +18,7 @@ import { bookingDay } from './analytics.ts';
 import { bookingKind, foldText } from './categorize.ts';
 import { parsePurpose } from './sepa-purpose.ts';
 import { addDaysKey, compactIban, dayKey, dayNumber } from './format.ts';
-import { nextExecution } from './order-schedule.ts';
+import { nextUnpaused, pauseCovers } from './order-schedule.ts';
 
 export type ForecastEvent = {
   date: string;
@@ -123,8 +123,14 @@ function orderDates(o: SerializedBankOrder, from: string, to: string): string[] 
   if (s.kind === 'dated') return s.date >= from && s.date <= to ? [s.date] : [];
   // Every turn in these days: a weekly Dauerauftrag runs four or five times a month.
   const out: string[] = [];
-  for (let day = nextExecution(s, from), i = 0; day && day <= to && i < 40; day = nextExecution(s, addDaysKey(day, 1)), i++) out.push(day);
+  for (let day = nextUnpaused(s, o.paused, from), i = 0; day && day <= to && i < 40; day = nextUnpaused(s, o.paused, addDaysKey(day, 1)), i++) out.push(day);
   return out;
+}
+
+/** What an order pays on a day: the bank may keep another amount for a while (its pause's). */
+function orderAmount(o: SerializedBankOrder, day: string): number {
+  const other = o.paused?.amount;
+  return other != null && o.schedule?.kind === 'standing' && pauseCovers(o.schedule, o.paused!, day) ? other : o.amount;
 }
 
 /** An expected payment and what it was worked out from. */
@@ -156,7 +162,7 @@ function announced(tx: SerializedTransaction, expected: readonly Expected[], tod
   const order = paid < 0 && iban
     ? expected.find((x) => {
         const o = x.order;
-        if (!o || cents(o.amount) !== -paid || compactIban(o.iban) !== iban) return false;
+        if (!o || cents(orderAmount(o, x.event.date)) !== -paid || compactIban(o.iban) !== iban) return false;
         return due(x, o.schedule?.kind === 'standing' && o.schedule.unit === 'W' && o.schedule.interval === 1);
       })
     : undefined;
@@ -307,7 +313,7 @@ export function forecast(opts: {
     const iban = compactIban(o.iban);
     if (!iban) return false;
     const tx = bookedToday.find((t) =>
-      !answered.has(t) && cents(t.amount) === -cents(o.amount) && compactIban(t.remoteIban) === iban && isRun(o, t));
+      !answered.has(t) && cents(t.amount) === -cents(orderAmount(o, today)) && compactIban(t.remoteIban) === iban && isRun(o, t));
     if (tx) {
       answered.add(tx);
       // The series this booking is the newest of has said its one run with it.
@@ -327,7 +333,7 @@ export function forecast(opts: {
   for (const { o, dates } of due) {
     for (const date of dates) {
       if (date === today && ranToday(o)) continue;
-      expected.push({ event: { date, amount: -o.amount, kind: 'order', name: o.name, approximate: false }, order: o });
+      expected.push({ event: { date, amount: -orderAmount(o, date), kind: 'order', name: o.name, approximate: false }, order: o });
     }
   }
 

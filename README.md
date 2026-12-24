@@ -232,12 +232,16 @@ optisch (flicker code), chipTAN QR, photoTAN, chipTAN manuell and smsTAN.
   Umsätze: name, ISIN/WKN, quantity, the bank's last price, value and the
   change since purchase where the bank reports a purchase price; the bank's
   total as the account's figure.
+  Where the bank offers it (HKWDU), its transactions of up to a year stand
+  below: purchases, sales and deliveries with quantity, day and amount.
 - **Kreditkartenumsätze der Sparkassen** (DKKKU, 6.0) — a credit card that
   offers neither HKCAZ nor HKKAZ, as Sparkassen' cards do, gets its Umsätze
   over DKKKU instead: the shop as the counterparty, its town and — for a
   payment abroad — what it cost there and at which rate, the card's balance
   as its figure. DKKKU is not in the FinTS catalogue; its fields follow
   hbci4java (`lib/fints-cards.ts`). Not yet tried against a real Sparkasse.
+  HKKKU, its successor in the catalogue, and the card's balance on its own
+  (HKKKS) are used where a bank offers them.
 - **Vorgemerkte Umsätze** (pending / not-yet-booked entries) — shows incoming
   SEPA-Lastschriften and card payments *before* they book. Loaded on demand
   via `HKVMK` where the bank offers it; banks that send them with the Umsätze
@@ -264,6 +268,20 @@ optisch (flicker code), chipTAN QR, photoTAN, chipTAN manuell and smsTAN.
   rhythm change (a Dauerauftrag from its next run the bank's lead time allows),
   never the payee, through the same Namensabgleich, approval and "Status
   unklar" as placing one.
+- **Pausing a Dauerauftrag** (HKCDU) — *Pausieren …* beside Ändern and Löschen,
+  until a day or for a number of payments, as the bank allows. The dialog lists
+  the payments that fall away. The bank keeps one pause per order, and it
+  cannot be ended early from here.
+- **Lastschriften zurückgeben** (HKDSB, HKDSW) — the direct debits the bank
+  still takes back, on the Aufträge page, and *Lastschrift zurückgeben …* on
+  the booking itself. The dialog names payee, day, mandate, reason and the
+  bank's fee. A booking that cannot be tied to one entry of the bank's list
+  leads to the list.
+- **Status of an Echtzeitüberweisung** (HKIPS) — asked of the bank from the
+  transfer sheet or the Mitteilungen, also to clear up "Status unklar".
+- **Postfach** (HKPOF, HKKAA) — the bank's messages and documents in the
+  Mitteilungen. Opening one marks it as collected at the bank. Files are only
+  saved, and their text is shown as plain text.
 - **Geld anfordern** — a GiroCode (EPC QR) for your own IBAN, optionally with
   amount and purpose, that any German banking app can scan; save as PNG or copy
   the account details.
@@ -750,6 +768,11 @@ traffic and therefore being blocked by your bank's infrastructure.
 | `lib/session.ts` | Product registration (`config.json` / `FINTS_PRODUCT_ID`) and the in-memory session store. Pinned to `globalThis` so hot reload doesn't drop logged-in users; 30-minute idle sweep. |
 | `lib/fints-sepa.ts` | Adds the transfer segments **HKCCS**/**HKIPZ** (lib-fints is read-only out of the box): segment definitions, pain.001 XML builder (001.001.03 / 001.003.03 / 001.001.09), SEPA character-set sanitizing, IBAN/BIC/amount validation. The descriptor is picked per segment — HKIPZ has its own format list in **HIIPZS**, HKCCS falls back to the bank-wide one in **HISPAS**. |
 | `lib/fints-orders.ts` | Adds the orders a bank keeps for later: **HKCSE**/**HKCSB**/**HKCSL** (terminierte SEPA-Überweisung) and **HKCDE**/**HKCDB**/**HKCDL** (SEPA-Dauerauftrag) with their answers and parameter segments, the bank's rules for dates, rhythms and days, the Bestand read (Aufsetzpunkt followed) with each order's pain.001 decoded (`lib/xml-tree.ts`), and the deletion that sends the bank's own order data back. The sources for each layout are listed at the top of the file; `lib/order-schedule.ts` checks a schedule and says it in words. |
+| `lib/fints-returns.ts`, `lib/direct-debits.ts` | Adds **HKDSB**/**HKDSW** (returnable direct debits and returning one), and finds the bank's entry for a booking: never by amount and day alone, and none when two fit. |
+| `lib/fints-instant-status.ts` | Adds **HKIPS**, the status of an Echtzeitüberweisung by the id the bank gave it. |
+| `lib/fints-depot-moves.ts`, `lib/mt536.ts` | Adds **HKWDU** (a Depot's transactions) and reads the **MT536** in its answer. |
+| `lib/fints-mailbox.ts` | Adds **HKPOF** (the Postfach's list) and **HKKAA** (one message with its documents). |
+| `lib/fints-paged.ts`, `lib/order-action.ts` | What these share: a list the bank sends in parts, and an order that answers with return codes only (pausing, deleting, returning), which stays "unklar" when its answer is lost. |
 | `lib/fints-vop.ts` | Adds **HKVPP**/**HKVPA** (Namensabgleich — Verification of Payee): segment definitions, a collector that merges a result delivered over several messages (Aufsetzpunkt, return code 3040) incl. a pain.002 fallback, the HIVPPS lookup that says which transactions the bank checks, and the return codes that steer the flow (3090/3091/3945/9076). |
 | `lib/fints-pending.ts` | Adds **HKVMK** (Vormerkposten / pending entries): segment definitions + a `PendingInteraction` that parses the returned **MT942** with lib-fints' MT940 parser (MT942 reuses the `:61:`/`:86:` entry format). |
 | `lib/fints-statements.ts`, `lib/noted.ts` | Umsätze with the Vormerkposten a bank sends beside them (**HIKAZ** MT942, **HICAZ** camt.052 `PDNG`), which lib-fints decodes but drops — the only way Sparkassen deliver them. Subclasses of lib-fints' statement interactions keep its request and its reading of the booked part, and parse the noted part on its own, so it can never cost the Umsätze. |
@@ -787,6 +810,7 @@ traffic and therefore being blocked by your bank's infrastructure.
 | `POST /api/cancel-pending` | Abandon the pending approval client-side |
 | `POST /api/balance` | Kontostand for one account |
 | `POST /api/portfolio` | A Depot's holdings (HKWPD) |
+| `POST /api/depot-moves` | A Depot's transactions (HKWDU) |
 | `POST /api/bank-statements` | The bank's own Kontoauszüge for one account (HKEKA), kept as they arrive |
 | `POST /api/docs` | Kept documents (`op`: list, get, addReceipt, link, remove) — statements and receipts, sealed with the PIN (`lib/doc-store.ts`) |
 | `POST /api/transactions` | Umsätze (optional date range), with the Vorgemerkte the bank sent beside them |
@@ -795,6 +819,12 @@ traffic and therefore being blocked by your bank's infrastructure.
 | `POST /api/vop-confirm` | Send the parked transfer anyway, confirming the Namensabgleich result (HKVPA) |
 | `POST /api/bank-orders` | The bank's Daueraufträge or Terminüberweisungen for one account (HKCDB/HKCSB; `kind`) |
 | `POST /api/bank-orders/delete` | Delete one of them (HKCDL/HKCSL), named by the handle the last read gave it |
+| `POST /api/bank-orders/pause` | Pause a Dauerauftrag (HKCDU), named the same way |
+| `POST /api/direct-debits` | The direct debits the bank still takes back (HKDSB) |
+| `POST /api/direct-debits/return` | Return one of them (HKDSW), named by the handle the last read gave it |
+| `POST /api/instant-status` | What became of an Echtzeitüberweisung (HKIPS) |
+| `POST /api/mailbox` | The bank's Postfach (HKPOF) |
+| `POST /api/mailbox/read` | One message with its documents (HKKAA) |
 | `POST /api/merchants` | Resolve counterparty names to company logos (Brandfetch) |
 | `GET  /api/merchant-logo?id=` | Proxy a resolved logo; only ids this process minted |
 | `POST /api/device-status` | Whether a remembered device exists for (BLZ, user) — a POST so the login name never lands in a URL |
@@ -979,6 +1009,12 @@ vergessen"** to wipe the saved profile, and profiles auto-expire after 60 days.
   version keeps its stored BPD, which lacks the parameters for them; until the bank sends a
   new BPD the app offers a narrower, safe choice (monthly, quarterly,
   half-yearly, yearly on the 1st–28th, up to a year ahead) and says so.
+- Returning a direct debit, pausing a Dauerauftrag, the status of an
+  Echtzeitüberweisung, a Depot's transactions and the Postfach are built from
+  the specification and have **not yet been tried against a real bank**. Each
+  shows only where the bank offers it: by the parameters seen so far,
+  Sparkassen and DKB have all but the Postfach, Volksbanken all but the pause,
+  and Postbank, ING and Consorsbank none.
 - If the bank closes the dialog during a transfer approval, the app shows
   **„Status unklar“** and asks you to check the Umsätze before retrying —
   never blindly resend a transfer.

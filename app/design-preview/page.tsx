@@ -529,6 +529,15 @@ const VIEWS: Record<string, ViewDef> = {
       await c.until((f) => f.ordersOpen, 2000);
     },
   },
+  'orders-debits': {
+    label: 'Lastschriften zurückgeben', group: 'Dashboard', options: { tab: 'contracts', ordersLoaded: true },
+    async script(c) {
+      await openBankOrders(c);
+      await c.click(/^Lastschriften laden/, { within: 'page' });
+      await c.sleep(1500);
+      document.getElementById('direct-debits')?.scrollIntoView({ block: 'start' });
+    },
+  },
   // Girovo Next, issue #22: the desktop frame's sidebar under the user's own groups ("Eigene",
   // lib/account-groups.ts): Alltag open with both Girokonten and a dollar account (its sum
   // names it), Rücklagen folded, the credit card in no group, so in Weitere Konten.
@@ -1450,6 +1459,21 @@ const VIEWS: Record<string, ViewDef> = {
     // "Unklar" in the payee name: the bank ends the dialog before the approval lands.
     options: transferWith({ name: 'Unklar GmbH', iban: MOCK_PAYEES.max.iban }, { tanMs: 900 }),
     script: completeOrder,
+  },
+  'transfer-unknown-instant': {
+    label: 'Status unklar, Echtzeit: die Bank fragen',
+    group: 'Überweisung',
+    options: transferWith({ name: 'Unklar GmbH', iban: MOCK_PAYEES.max.iban }, { tanMs: 900 }),
+    async script(c) {
+      // A choice of a group is a radio: findButton leaves it out.
+      const instant = await c.poll(
+        () => [...document.querySelectorAll<HTMLElement>('[role="dialog"] m3e-button[role="radio"]')].find((s) => /Echtzeit/.test(s.textContent ?? '')) ?? null, 3000,
+      );
+      instant?.click();
+      await c.sleep(200);
+      await completeOrder(c);
+      await c.click(/^Status bei der Bank/, { within: 'dialog' });
+    },
   },
   'transfer-unknown-checked': {
     label: 'Status unklar (nachgesehen)',

@@ -13,7 +13,11 @@ import { withPartyFromPurpose } from './purpose-party';
 import { balanceFromUpdExtension } from './upd-extension';
 import { INSTANT_SEG, TRANSFER_SEG } from './fints-sepa';
 import { PENDING_SEG } from './fints-pending';
-import { CARD_STATEMENT_SEG } from './fints-cards';
+import { CARD_BALANCE_SEG, CARD_STATEMENT_SEG, CARD_STATEMENT_SEG_HK } from './fints-cards';
+import { DEPOT_MOVES_SEG } from './fints-depot-moves';
+import { canAskInstant } from './fints-instant-status';
+import { hasMailbox } from './fints-mailbox';
+import { returnCaps } from './fints-returns';
 // Registers HKEKP before any login decodes a BPD, like the order segments below.
 import { PDF_STATEMENT_SEG } from './fints-statement-pdf';
 // Also registers the order segments and their parameters, before any login
@@ -79,9 +83,9 @@ export function accountsFor(s: Session): SerializedAccount[] {
     // HIUPD nests the figure one level down (limit.limitAmount.value); the
     // Express version read limit.value, which never existed and always sent null.
     limit: a.limit?.limitAmount?.value ?? null,
-    // A Sparkasse's credit card has its Umsätze over DKKKU instead (lib/fints-cards.ts).
-    canStatements: acctSupports(a, 'HKKAZ') || acctSupports(a, 'HKCAZ') || acctSupports(a, CARD_STATEMENT_SEG),
-    canBalance: acctSupports(a, 'HKSAL'),
+    // A credit card may have requests of its own instead (lib/fints-cards.ts).
+    canStatements: ['HKKAZ', 'HKCAZ', CARD_STATEMENT_SEG, CARD_STATEMENT_SEG_HK].some((id) => acctSupports(a, id)),
+    canBalance: acctSupports(a, 'HKSAL') || acctSupports(a, CARD_BALANCE_SEG),
     listedBalance: balanceFromUpdExtension((a as { extension?: string }).extension, a.currency || 'EUR'),
     canTransfer: bankSupports(TRANSFER_SEG) && acctSupports(a, TRANSFER_SEG) && !!a.iban,
     canInstant: bankSupports(INSTANT_SEG) && acctSupports(a, INSTANT_SEG) && !!a.iban,
@@ -96,7 +100,20 @@ export function accountsFor(s: Session): SerializedAccount[] {
     canPortfolio: acctSupports(a, 'HKWPD'),
     // Over HKEKA, or as a PDF over HKEKP where that is all the account offers (lib/bank-statements.ts).
     canBankStatements: acctSupports(a, 'HKEKA') || acctSupports(a, PDF_STATEMENT_SEG),
+    canDepotMoves: bankSupports(DEPOT_MOVES_SEG) && acctSupports(a, DEPOT_MOVES_SEG),
+    canInstantStatus: canAskInstant(cfg, accountKeyOf(a, accts)),
+    canMailbox: hasMailbox(cfg),
+    returns: returnsOf(cfg, accountKeyOf(a, accts)),
   }));
+}
+
+function returnsOf(cfg: Session['client']['config'], accountNumber: string): SerializedAccount['returns'] {
+  try {
+    return returnCaps(cfg, accountNumber);
+  } catch (err) {
+    console.warn('[accounts] return capabilities unreadable:', (err as Error)?.message || err);
+    return null;
+  }
 }
 
 function ordersOf(cfg: Session['client']['config'], accountNumber: string): Pick<SerializedAccount, 'dated' | 'standing'> {

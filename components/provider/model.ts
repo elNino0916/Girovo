@@ -231,23 +231,30 @@ type WaitPhase = 'waiting' | 'confirmed' | 'error' | 'ended' | 'refused';
  * placing a Dauerauftrag or a terminierte Überweisung, reading the bank's
  * list of them, deleting one. Their words are in lib/i18n/messages/orders.ts.
  */
-export type OrderWaitKind = 'standingOrder' | 'datedTransfer' | 'bankOrders' | 'orderDelete' | 'orderChange';
+export type OrderWaitKind = 'standingOrder' | 'datedTransfer' | 'orderDelete' | 'orderChange' | 'orderPause' | 'debitReturn' | OrderReadKind;
+/** The reads among them (components/provider/bank-extras.ts, loadBankOrders): asked again without harm. */
+type OrderReadKind = 'bankOrders' | 'directDebits' | 'instantStatus' | 'depotMoves' | 'mailbox';
 
 /** What an approval is for — the overlay asks before abandoning an order. */
 export type WaitKind = 'login' | 'statements' | 'pending' | 'balance' | 'portfolio' | 'bankStatements' | 'transfer' | OrderWaitKind;
 
-const ORDER_WAIT_KINDS: readonly string[] = ['standingOrder', 'datedTransfer', 'bankOrders', 'orderDelete', 'orderChange'];
+const ORDER_READ_KINDS: readonly string[] = ['bankOrders', 'directDebits', 'instantStatus', 'depotMoves', 'mailbox'] satisfies OrderReadKind[];
+const ORDER_WAIT_KINDS: readonly string[] = [
+  'standingOrder', 'datedTransfer', 'orderDelete', 'orderChange', 'orderPause', 'debitReturn', ...ORDER_READ_KINDS,
+];
+/** An approval among OrderWaitKind that only reads: leaving it risks nothing. */
+export const isOrderRead = (k: OrderWaitKind): k is OrderReadKind => ORDER_READ_KINDS.includes(k);
 export const isOrderWaitKind = (k: WaitKind | null | undefined): k is OrderWaitKind => !!k && ORDER_WAIT_KINDS.includes(k);
 
 /** An approval for an order that may move money: a transfer, a terminierte Überweisung, a Dauerauftrag. */
 export const placesOrder = (k: WaitKind | null | undefined) => k === 'transfer' || k === 'standingOrder' || k === 'datedTransfer';
 
 /**
- * An approval for an order of any kind — one that may move money, or delete
- * an order: never offered again behind the user's back, and leaving it is
+ * An approval for an order of any kind — one that may move money, or change
+ * what the bank holds: never offered again behind the user's back, and leaving it is
  * asked first, because the bank holds it either way.
  */
-export const isOrderWait = (k: WaitKind | null | undefined) => placesOrder(k) || k === 'orderDelete' || k === 'orderChange';
+export const isOrderWait = (k: WaitKind | null | undefined) => placesOrder(k) || (isOrderWaitKind(k) && !isOrderRead(k));
 
 /** What an approval asks the user to confirm, as the object of "bestätige …", in `m`'s language. */
 export const waitSubject = (m: Messages, kind: WaitKind): string =>
@@ -404,7 +411,7 @@ export type WaitCallbacks = {
    * The bank answered the approval with an error ('refused' or 'unclear', see
    * TanPollResponse). Without a handler the overlay shows it.
    */
-  onAnswer?: ((status: 'refused' | 'unclear', bankAnswers: string) => void) | null;
+  onAnswer?: ((status: 'refused' | 'unclear', bankAnswers: string, instantOrderId?: string) => void) | null;
 };
 
 /**
@@ -445,7 +452,8 @@ export type OrderDeletion = {
 };
 
 export type TransferHandlers = {
-  onExecuted: (bankAnswers?: string) => void;
+  /** `instantOrderId`: an Echtzeitüberweisung the bank can be asked about (HKIPS). */
+  onExecuted: (bankAnswers?: string, instantOrderId?: string) => void;
   /**
    * The order reached the bank but its fate is unknown: the dialog ended
    * before the approval was confirmed, the approval was abandoned, the
@@ -453,7 +461,7 @@ export type TransferHandlers = {
    * does not refuse the order. Never to be presented as a failure — the
    * money may have moved. `bankAnswers`: the bank's words, when it said any.
    */
-  onUnknown: (bankAnswers?: string) => void;
+  onUnknown: (bankAnswers?: string, instantOrderId?: string) => void;
   /**
    * The bank refused the order — before the approval or after it — and said
    * nothing else (lib/bank-answer.ts). Nothing was executed; the order may be

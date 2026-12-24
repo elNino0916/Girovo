@@ -11,7 +11,7 @@ import { rich, useT } from '@/lib/i18n/react';
 import { IS_ANDROID } from '@/lib/platform';
 import { BankLogo } from './BankLogo';
 import { scheduleSentence } from '@/lib/order-schedule';
-import { isOrderWait, isOrderWaitKind, useFints, type WaitKind, type WaitOrder, type WaitState } from './FintsProvider';
+import { isOrderRead, isOrderWait, isOrderWaitKind, useFints, type WaitKind, type WaitOrder, type WaitState } from './FintsProvider';
 import {
   AlertTriangleIcon, BoltIcon, CardIcon, CheckCircleIcon, ClockIcon, CloseIcon, ExternalIcon, InfoIcon, KeyboardIcon, PhoneIcon,
 } from './icons';
@@ -83,7 +83,7 @@ function waitWords(t: Messages, kind: WaitKind): {
       title: w.title[kind],
       afterConfirm: w.afterConfirm[kind],
       refused: w.refused[kind],
-      abort: kind === 'bankOrders' ? undefined : w.abort[kind],
+      abort: isOrderRead(kind) ? undefined : w.abort[kind],
     };
   }
   const tw = t.auth.tanWait;
@@ -332,7 +332,7 @@ function TanWait() {
                 with the approval prompt. */}
             {wait.vop && <VopBadge vop={wait.vop} />}
 
-            {wait.order && live && <OrderToCompare order={wait.order} method={methodName} typed={!!entry} />}
+            {wait.order && live && <OrderToCompare order={wait.order} back={wait.kind === 'debitReturn'} method={methodName} typed={!!entry} />}
 
             {challenge && live && (
               <figure className="mt-4 text-left">
@@ -428,7 +428,13 @@ function TanWait() {
  * is shown whatever "Beträge ausblenden" says: it is what is being checked,
  * as on the review step.
  */
-function OrderToCompare({ order, method, typed }: { order: WaitOrder; method: string | null; typed: boolean }) {
+function OrderToCompare({ order, back, method, typed }: {
+  order: WaitOrder;
+  /** A returned Lastschrift: the money comes back from them. */
+  back: boolean;
+  method: string | null;
+  typed: boolean;
+}) {
   const t = useT();
   const tw = t.auth.tanWait;
   const schedule = order.schedule ?? null;
@@ -439,8 +445,10 @@ function OrderToCompare({ order, method, typed }: { order: WaitOrder; method: st
         {order.instant && <Tag tone="info" size="sm" icon={<BoltIcon size={12} />}>{t.common.booking.instant}</Tag>}
         {schedule && <Tag size="sm">{t.orders.kind[schedule.kind]}</Tag>}
       </p>
-      <p className="mt-0.5 text-[15px] leading-snug font-semibold break-words text-ink">{tw.to(order.name)}</p>
-      <p className="iban mt-0.5 overflow-x-auto text-[14px] text-ink-2 [scrollbar-width:none]">{fmtIban(order.iban)}</p>
+      <p className="mt-0.5 text-[15px] leading-snug font-semibold break-words text-ink">
+        {back ? t.returns.dialog.from(order.name || t.returns.unnamed) : tw.to(order.name)}
+      </p>
+      {order.iban && <p className="iban mt-0.5 overflow-x-auto text-[14px] text-ink-2 [scrollbar-width:none]">{fmtIban(order.iban)}</p>}
       {/* When it runs, as the review step said it: the banking app shows the date or the rhythm too. */}
       {schedule && <p className="tnum mx-auto mt-1 max-w-[40ch] text-[13.5px] leading-snug text-ink-2">{scheduleSentence(schedule)}</p>}
       <p className="mx-auto mt-2 max-w-[36ch] text-[13.5px] leading-snug text-ink-3">

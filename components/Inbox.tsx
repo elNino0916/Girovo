@@ -5,9 +5,10 @@
 // the bank's words are the content, the app's own news is housekeeping and
 // comes last, so it is always clear who is speaking.
 //
-// Bank messages arrive with the login synchronisation (HIRMG/HIRMS texts) —
-// there is no mailbox behind them and nothing is fetched here. Their text is
-// the bank's and therefore untrusted: plain text only, line breaks kept.
+// Bank messages arrive with the login synchronisation (HIRMG/HIRMS texts);
+// nothing is fetched for them. A bank's Postfach is a part of its own, read on
+// request (components/Mailbox.tsx). Their text is the bank's and therefore
+// untrusted: plain text only, line breaks kept.
 //
 // Opening the drawer marks everything read (the masthead's dot goes out), but
 // the drawer remembers what was new when it opened, so the messages that
@@ -22,7 +23,9 @@ import { rich, useT } from '@/lib/i18n/react';
 import { answerBeyondOutcome } from '@/lib/session-log';
 import { useShowBankOrders } from './BankOrders';
 import { useFints } from './FintsProvider';
+import { Mailboxes } from './Mailbox';
 import { Money } from './Money';
+import { InstantStatus } from './transfer/InstantStatus';
 import { AlertTriangleIcon, BellIcon, CheckIcon, ChevronIcon, CopyIcon, FileIcon, HelpIcon, TransferIcon, TrendUpIcon } from './icons';
 import { Alert, Button, CountBadge, Dot, Drawer, EmptyState, Tag, cx } from './ui';
 import { useContractNotices } from './insights/contract-notices';
@@ -93,6 +96,8 @@ function InboxBody() {
           </EmptyState>
         )}
       </section>
+
+      <Mailboxes />
 
       <section aria-labelledby="inbox-activity">
         <SectionHead id="inbox-activity" title={t.shell.inbox.activity} count={activity.length} />
@@ -316,7 +321,7 @@ const OUTCOME = {
 } as const;
 
 function ActivityItem({ entry: e }: { entry: ActivityEntry }) {
-  const { accounts, accountLabel, setInboxOpen } = useFints();
+  const { accounts, accountLabel, setInboxOpen, instantAnswers } = useFints();
   const t = useT();
   const showOnAccount = useShowOnAccount();
   const showBankOrders = useShowBankOrders();
@@ -370,6 +375,10 @@ function ActivityItem({ entry: e }: { entry: ActivityEntry }) {
           <Alert tone="warn" className="mt-2.5">
             {e.schedule ? t.orders.activity.unclear(t.common.nav.contracts) : t.shell.inbox.unclear}
           </Alert>
+        )}
+        {/* The bank itself can say what became of an Echtzeitüberweisung. */}
+        {(e.outcome === 'unknown' || (e.instantOrderId && instantAnswers[e.instantOrderId])) && (
+          <InstantStatus account={account} orderId={e.instantOrderId} className="mt-2" buttonClassName="-ml-3" />
         )}
         {/* Not booked before its day: an order for later is looked for in the bank's list. */}
         {e.outcome === 'unknown' && e.schedule && (

@@ -3,7 +3,9 @@
 import { bankAccountOf } from '@/lib/account-key';
 import { body, fail, json, sessionExpired, wrap } from '@/lib/api';
 import { bankAnswerText, serializeBalance, tanPayload } from '@/lib/serialize';
+import { CARD_BALANCE_SEG, CardBalanceInteraction } from '@/lib/fints-cards';
 import { getSession, notePinAnswer } from '@/lib/session';
+import type { AccountBalanceResponse } from 'lib-fints';
 import type { BalanceResponse } from '@/lib/fints-types';
 import { msgs } from '@/lib/i18n';
 
@@ -18,10 +20,16 @@ export const POST = wrap(async (req: Request) => {
   if (!s) return sessionExpired();
   if (!accountNumber) return fail(msgs().transactions.api.noAccount);
 
-  const resp = await s.client.getAccountBalance(bankAccountOf(s.client.config, accountNumber));
+  const account = bankAccountOf(s.client.config, accountNumber);
+  // A credit card without HKSAL may have a balance request of its own (lib/fints-cards.ts).
+  const card = !s.client.config.isAccountTransactionSupported(account, 'HKSAL')
+    && s.client.config.isAccountTransactionSupported(account, CARD_BALANCE_SEG);
+  const resp = card
+    ? (await s.client.startCustomerOrderInteraction(new CardBalanceInteraction(accountNumber))) as AccountBalanceResponse
+    : await s.client.getAccountBalance(account);
   if (resp.requiresTan) {
     s.pinAccepted = true;
-    s.pending = { type: 'balance', tanReference: resp.tanReference, accountNumber };
+    s.pending = { type: 'balance', tanReference: resp.tanReference, accountNumber, ...(card ? { segId: CARD_BALANCE_SEG } : {}) };
     return json({ ...tanPayload(resp, s), accountNumber } satisfies BalanceResponse);
   }
   if (!resp.success) {

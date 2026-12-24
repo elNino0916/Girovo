@@ -290,6 +290,23 @@ export const de = {
     nothingToRead: 'Deine Bank zeigt Girovo für dieses Konto keine Umsätze. Prüfe es im Online-Banking deiner Bank.',
     tryAgain: 'Versuche es gleich noch einmal oder prüfe es im Online-Banking deiner Bank.',
   },
+  /** What the bank says became of an Echtzeitüberweisung (components/transfer/InstantStatus.tsx, /api/instant-status). */
+  instantStatus: {
+    ask: 'Status bei der Bank abfragen',
+    again: 'Status erneut abfragen',
+    loading: 'Status wird abgefragt …',
+    outcome: {
+      arrived: { title: 'Angekommen', text: 'Das Geld ist beim Empfänger. Sende die Überweisung nicht noch einmal.' },
+      running: { title: 'Noch unterwegs', text: 'Sende die Überweisung nicht noch einmal. Frag den Status später erneut ab.' },
+      returned: { title: 'Kommt zurück', text: 'Das Geld geht zurück auf dein Konto.' },
+      failed: { title: 'Nicht ausgeführt', text: 'Es wurde kein Geld überwiesen.' },
+      unknown: { title: 'Weiterhin unklar', text: 'Deine Bank nennt keinen Status. Sende die Überweisung nicht noch einmal.' },
+    },
+    /** `time`: when the bank was asked. */
+    asOf: (time: string) => `Stand ${time}`,
+    unsupported: 'Den Status dieser Überweisung kannst du hier nicht abfragen.',
+    failed: 'Deine Bank hat keinen Status geliefert.',
+  },
   refused: {
     withReason: 'Deine Bank hat abgelehnt:',
     plain: 'Deine Bank hat abgelehnt.',
@@ -698,6 +715,21 @@ export const en: typeof de = {
     ],
     nothingToRead: 'Your bank does not show Girovo this account’s transactions. Check in your bank’s online banking.',
     tryAgain: 'Try again in a moment or check in your bank’s online banking.',
+  },
+  instantStatus: {
+    ask: 'Ask your bank for the status',
+    again: 'Ask for the status again',
+    loading: 'Asking for the status…',
+    outcome: {
+      arrived: { title: 'Arrived', text: 'The recipient has the money. Do not send the transfer again.' },
+      running: { title: 'Still on its way', text: 'Do not send the transfer again. Ask for the status again later.' },
+      returned: { title: 'Coming back', text: 'The money is going back to your account.' },
+      failed: { title: 'Not carried out', text: 'No money was transferred.' },
+      unknown: { title: 'Still unclear', text: 'Your bank gives no status. Do not send the transfer again.' },
+    },
+    asOf: (time) => `As of ${time}`,
+    unsupported: 'You cannot ask for this transfer’s status here.',
+    failed: 'Your bank did not deliver a status.',
   },
   refused: {
     withReason: 'Your bank declined:',

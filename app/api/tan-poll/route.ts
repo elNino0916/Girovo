@@ -15,10 +15,15 @@ import { noteTanMediumAnswer } from '@/lib/tan-media';
 import { cleanTan, isPlausibleTan } from '@/lib/tan-entry';
 import { msgs } from '@/lib/i18n';
 import { PENDING_SEG } from '@/lib/fints-pending';
-import { CARD_STATEMENT_SEG } from '@/lib/fints-cards';
+import { bankAccountOf } from '@/lib/account-key';
+import { cardSegment } from '@/lib/fints-cards';
 import { cutToAsked, statementFormat } from '@/lib/fints-statements';
 import { holdBankOrders, orderCaps } from '@/lib/fints-orders';
-import type { ClientResponseWithResult, TanPollResponse } from '@/lib/fints-types';
+import { holdDirectDebits, type ReadDirectDebit } from '@/lib/fints-returns';
+import { depotMovesAnswer } from '@/lib/fints-depot-moves';
+import { holdMails, type ReadMail } from '@/lib/fints-mailbox';
+import { instantOrderIdOf } from '@/lib/fints-sepa';
+import type { ClientResponseWithResult, PagedRead, TanPollResponse } from '@/lib/fints-types';
 import type { AccountBalanceResponse, ElectronicStatementResponse, PortfolioResponse, StatementResponse } from 'lib-fints';
 import { collectStatements, continueStatements, type StatementSeg } from '@/lib/bank-statements';
 import { DocError } from '@/lib/doc-store';
@@ -48,7 +53,9 @@ export const POST = wrap(async (req: Request) => {
         resp = await s.client.synchronizeWithTan(tanReference!, tan);
         break;
       case 'balance':
-        resp = await s.client.getAccountBalanceWithTan(tanReference!, tan);
+        resp = pending.segId
+          ? await s.client.continueCustomerInteractionWithTan([pending.segId], tanReference!, tan)
+          : await s.client.getAccountBalanceWithTan(tanReference!, tan);
         break;
       case 'portfolio':
         resp = await s.client.getPortfolioWithTan(tanReference!, tan);
@@ -58,10 +65,12 @@ export const POST = wrap(async (req: Request) => {
         resp = await continueStatements(s, pending.segId, tanReference!, tan);
         break;
       case 'statements':
-        // A Sparkasse card's Umsätze went out as DKKKU (lib/fints-cards.ts): its
-        // answer, not the dialog's last one, which after DKKKU is the end's.
+        // A card's Umsätze went out as DKKKU or HKKKU (lib/fints-cards.ts): its
+        // answer, not the dialog's last one, which after these is the end's.
         resp = statementFormat(s.client.config, pending.accountNumber) === 'card'
-          ? await s.client.continueCustomerInteractionWithTan([CARD_STATEMENT_SEG], tanReference!, tan)
+          ? await s.client.continueCustomerInteractionWithTan(
+            [cardSegment(s.client.config, bankAccountOf(s.client.config, pending.accountNumber))!], tanReference!, tan,
+          )
           : await s.client.getAccountStatementsWithTan(tanReference!, tan);
         break;
       case 'pending':
@@ -70,6 +79,13 @@ export const POST = wrap(async (req: Request) => {
       case 'transfer':
       case 'bankOrders':
       case 'orderDelete':
+      case 'orderPause':
+      case 'directDebits':
+      case 'debitReturn':
+      case 'instantStatus':
+      case 'depotMoves':
+      case 'mailbox':
+      case 'mail':
         resp = await s.client.continueCustomerInteractionWithTan([pending.segId], tanReference!, tan);
         break;
       default:
@@ -108,7 +124,10 @@ export const POST = wrap(async (req: Request) => {
     s.pending = null;
     const status = isDefiniteRefusal(bankAnswerCodes(resp)) ? 'refused' : 'unclear';
     console.log(`[tan-poll] bank answered with an error (type=${type}): ${status}`);
-    return json({ status, type, accountNumber, bankAnswers: bankAnswerText(resp) } satisfies TanPollResponse);
+    return json({
+      status, type, accountNumber, bankAnswers: bankAnswerText(resp),
+      ...(pending.type === 'transfer' ? instantOrderIdOf(resp, pending.segId) : {}),
+    } satisfies TanPollResponse);
   }
 
   // Approved — deliver the result for whatever was pending.
@@ -149,7 +168,7 @@ export const POST = wrap(async (req: Request) => {
     logStatementDates(accountNumber!, statements);
     // A card's answer reaches past the asked end: cut to it (as app/api/transactions).
     const { transactions, blocks } = cutToAsked(
-      statementFormat(s.client.config, pending.accountNumber), pending.asked.to,
+      statementFormat(s.client.config, pending.accountNumber), pending.asked,
       serializeTransactions(statements), statementBlocks(statements),
     );
     // As app/api/transactions: kept on this computer if the vault says so,
@@ -177,11 +196,42 @@ export const POST = wrap(async (req: Request) => {
     const read = resp.bankOrders ?? { orders: [], complete: false, unreadable: 0 };
     return json({
       status: 'done', kind: 'bankOrders', accountNumber,
-      ...holdBankOrders(s, pending.accountNumber, pending.kind, read, !!caps?.remove, !!caps?.change),
+      ...holdBankOrders(s, pending.accountNumber, pending.kind, read, !!caps?.remove, !!caps?.change, !!(caps && 'pause' in caps && caps.pause)),
     } satisfies TanPollResponse);
   }
   if (pending.type === 'orderDelete') {
     return json({ status: 'done', kind: 'orderDeleted', accountNumber, bankAnswers: bankAnswerText(resp) } satisfies TanPollResponse);
+  }
+  if (pending.type === 'orderPause') {
+    return json({ status: 'done', kind: 'orderPaused', accountNumber, bankAnswers: bankAnswerText(resp) } satisfies TanPollResponse);
+  }
+  if (pending.type === 'debitReturn') {
+    return json({ status: 'done', kind: 'debitReturned', accountNumber, bankAnswers: bankAnswerText(resp) } satisfies TanPollResponse);
+  }
+  // The lists the bank may send in parts: every round is in the read the answer carries (lib/fints-paged.ts).
+  const paged = <T,>() => (resp.paged ?? { items: [], complete: false, unreadable: 0 }) as PagedRead<T>;
+  if (pending.type === 'directDebits') {
+    return json({
+      status: 'done', kind: 'directDebits', accountNumber,
+      ...holdDirectDebits(s, pending.accountNumber, paged<ReadDirectDebit>()),
+    } satisfies TanPollResponse);
+  }
+  if (pending.type === 'depotMoves') {
+    return json({
+      status: 'done', kind: 'depotMoves', accountNumber, ...depotMovesAnswer(paged<string>(), pending.from),
+    } satisfies TanPollResponse);
+  }
+  if (pending.type === 'mailbox') {
+    return json({ status: 'done', kind: 'mailbox', accountNumber, ...holdMails(s, paged<ReadMail>()) } satisfies TanPollResponse);
+  }
+  if (pending.type === 'mail') {
+    return json({ status: 'done', kind: 'mail', accountNumber, documents: resp.mailDocuments ?? [] } satisfies TanPollResponse);
+  }
+  if (pending.type === 'instantStatus') {
+    return json({
+      status: 'done', kind: 'instantStatus', accountNumber,
+      outcome: resp.instantOutcome ?? 'unknown', bankAnswers: bankAnswerText(resp),
+    } satisfies TanPollResponse);
   }
   return json({
     status: 'done', kind: 'transfer', accountNumber,

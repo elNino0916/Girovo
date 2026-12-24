@@ -82,6 +82,22 @@ export type StandingRules = DatedRules & {
 };
 
 /**
+ * A Dauerauftrag's Aussetzung as the bank keeps it: the days between which it
+ * does not run (`to` null: no end named), or how many times it skips. `annual`:
+ * the same days every year. `amount`: it runs then, with this amount.
+ */
+export type OrderPause = { from: string | null; to: string | null; count: number | null; amount: number | null; annual?: boolean };
+
+/** What the bank allows for one (HICDUS). */
+export type PauseRules = {
+  /** Lead days before it can start: at the least 0, today itself. */
+  minDays: number;
+  maxDays: number;
+  /** How its end is named: by a day, or by the number of executions left out. */
+  by: 'date' | 'count';
+};
+
+/**
  * The app's fallback when the bank's rules are not at hand: placed at least
  * one day ahead and at most a year, monthly in the four rhythms every
  * bank offers, on a day every month has. Never weekly — not every bank runs
@@ -202,6 +218,45 @@ export function nextExecution(s: StandingSchedule, today: string): string | null
   return executions(s, steps).find((k) => k >= today) ?? null;
 }
 
+/** Whether an execution on `day` falls into the bank's pause: left out, or run with the pause's own amount. */
+export function pauseCovers(s: StandingSchedule, pause: OrderPause, day: string): boolean {
+  const { from, to, count, annual } = pause;
+  const within = (start: string | null, end: string | null) => {
+    if (start && day < start) return false;
+    if (end) return day <= end;
+    if (count) return !!start && skippedBy(s, { from: start, count }).includes(day);
+    return !!start;
+  };
+  if (!annual || !from) return within(from, to);
+  // The same days every year: this year's, and those begun the year before.
+  const years = Number(day.slice(0, 4)) - Number(from.slice(0, 4));
+  const later = (key: string, n: number) => `${Number(key.slice(0, 4)) + n}${key.slice(4)}`;
+  return [years, years - 1].some((n) => n >= 0 && within(later(from, n), to && later(to, n)));
+}
+
+/** Whether a pause is behind; one the bank named no end for never is, nor one of every year. */
+export function pauseOver(pause: OrderPause, s: OrderSchedule | null | undefined, today: string): boolean {
+  if (pause.annual) return false;
+  if (pause.to) return pause.to < today;
+  if (!pause.count || !pause.from || s?.kind !== 'standing') return false;
+  const skipped = skippedBy(s, { from: pause.from, count: pause.count });
+  return skipped.length > 0 && skipped[skipped.length - 1] < today;
+}
+
+/** As nextExecution, past what the bank's pause of the order leaves out; null too for a pause without a known end. */
+export function nextUnpaused(s: StandingSchedule, pause: OrderPause | null | undefined, today: string): string | null {
+  let next = nextExecution(s, today);
+  // Another amount in the meantime is still an execution.
+  if (!pause || pause.amount != null) return next;
+  const endless = !pause.annual && !pause.to && !pause.count;
+  for (let i = 0; next && pauseCovers(s, pause, next); i++) {
+    // Ten years of turns skipped is a pause nobody means to end ("31.12.2999").
+    if (endless || i > 520) return null;
+    next = nextExecution(s, addDaysKey(next, 1));
+  }
+  return next;
+}
+
 // ---------------------------------------------------------------------------
 // Checking a schedule against the rules
 // ---------------------------------------------------------------------------
@@ -248,6 +303,56 @@ export function scheduleProblems(
 /** Whether the bank should accept the schedule (scheduleProblems is empty). */
 export const scheduleOk = (s: OrderSchedule, rules: DatedRules | StandingRules, today: string) =>
   Object.keys(scheduleProblems(s, rules, today)).length === 0;
+
+/** What a pause asks for: from a day on, up to a day or for a number of executions. */
+export type PauseWish = { from: string; to?: string | null; count?: number | null };
+
+export type PauseProblem = 'dateMissing' | 'tooEarly' | 'tooLate' | 'endMissing' | 'endBeforeStart' | 'nothingSkipped';
+
+/** The first day a pause may start. */
+export const pauseEarliest = (rules: PauseRules, today: string) => addDaysKey(today, Math.max(0, rules.minDays));
+
+/** The executions a pause leaves out, at most `max` of them. */
+export function skippedBy(s: StandingSchedule, wish: PauseWish, max = 600): string[] {
+  if (!isDayKey(wish.from) || !isDayKey(s.first) || !(s.interval >= 1)) return [];
+  const end = isDayKey(wish.to) ? wish.to : null;
+  if (!end && !wish.count) return [];
+  const span = Math.max(0, dayNumber(wish.from) - dayNumber(s.first));
+  const before = Math.ceil(span / ((s.unit === 'W' ? 7 : 28) * s.interval)) + 1;
+  return executions(s, before + max)
+    .filter((k) => k >= wish.from && (!end || k <= end))
+    .slice(0, end ? max : Math.min(max, wish.count ?? 0));
+}
+
+/** What is wrong with a pause, field by field; empty when the bank should accept it. */
+export function pauseProblems(s: StandingSchedule, wish: PauseWish, rules: PauseRules, today: string): { from?: PauseProblem; end?: PauseProblem } {
+  const out: { from?: PauseProblem; end?: PauseProblem } = {};
+  if (!isDayKey(wish.from)) out.from = 'dateMissing';
+  else if (wish.from < pauseEarliest(rules, today)) out.from = 'tooEarly';
+  else if (wish.from > addDaysKey(today, rules.maxDays)) out.from = 'tooLate';
+  if (rules.by === 'count') {
+    if (!Number.isInteger(wish.count) || wish.count! < 1 || wish.count! > 99) out.end = 'endMissing';
+  } else if (!isDayKey(wish.to)) out.end = 'endMissing';
+  else if (isDayKey(wish.from) && wish.to < wish.from) out.end = 'endBeforeStart';
+  if (!out.from && !out.end) {
+    const [first] = skippedBy(s, wish, 1);
+    if (!first) out.end = 'nothingSkipped';
+    // The bank is told that execution (pauseAsSent), not the day picked before it.
+    else if (first > addDaysKey(today, rules.maxDays)) out.from = 'tooLate';
+  }
+  return out;
+}
+
+/**
+ * A pause as the bank wants it named: from the first execution left out to the
+ * last ("Aussetzen von/bis": days an execution would fall on), whatever days
+ * were picked around them. The wish itself when it leaves nothing out.
+ */
+export function pauseAsSent(s: StandingSchedule, wish: PauseWish): PauseWish {
+  const skipped = skippedBy(s, wish);
+  if (!skipped.length) return wish;
+  return wish.to ? { from: skipped[0], to: skipped[skipped.length - 1] } : { from: skipped[0], count: wish.count };
+}
 
 /**
  * A schedule as it came over the wire (the transfer route's body), or null

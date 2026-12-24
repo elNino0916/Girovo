@@ -60,6 +60,7 @@ import { FooterRow, PartBar, RefusedMark, StackRow, SuccessMark, SummaryList, Su
 import {
   BusyNote, CreditDate, FundsWarningText, REVIEW_WARNINGS_ID, ReviewStep, StepError,
 } from './transfer/Review';
+import { InstantStatus } from './transfer/InstantStatus';
 import { ScheduleFields, useScheduleForm } from './transfer/Schedule';
 import { ManageTemplates, SaveAsTemplate, TemplatesMenu } from './transfer/Templates';
 import { useMediaQuery } from './shell/useMediaQuery';
@@ -217,6 +218,7 @@ export function TransferSheet() {
     accounts, balances, transferPrefill, closeTransfer, submitTransfer, confirmVop, abandonVop,
     refreshAfterTransfer, loadPending, range, txByAccount, pendingCache, pendingInfo, statementInfo, activity,
     accountLabel, vault, touchTemplate, wait, busy, toast, banks, bankOf, bankOrders, loadBankOrders, keepReceipt,
+    instantAnswers,
   } = useFints();
   const showBankOrders = useShowBankOrders();
   const tr = useT();
@@ -295,6 +297,8 @@ export function TransferSheet() {
   const [error, setError] = useState<string | null>(null);
   /** The bank's answer on the done, unknown and refused steps (codes included; shown without). */
   const [bankAnswers, setBankAnswers] = useState<string>();
+  /** The bank's id of an Echtzeitüberweisung: its status can be asked for (transfer/InstantStatus.tsx). */
+  const [instantId, setInstantId] = useState<string>();
   const [vop, setVop] = useState<SerializedVop | null>(null);
   /** When the order went to the bank (epoch ms) — the time "Status unklar" names and searches from. */
   const [sentAt, setSentAt] = useState<number | null>(null);
@@ -509,6 +513,9 @@ export function TransferSheet() {
   }, [step, wait.open]);
 
   // ---- "Jetzt nachsehen" --------------------------------------------------
+  /** The bank has said what became of the Echtzeitüberweisung: the step says that in place of what it guessed. */
+  const instantOutcome = instantId ? instantAnswers[instantId]?.outcome : null;
+  const settled = instantOutcome === 'failed' || (instantOutcome === 'arrived' && step === 'unknown') ? instantOutcome : null;
   const checkAccount = draft ? accounts.find((a) => a.accountNumber === draft.accountNumber) ?? null : null;
   /** The current stage's load has started (busy, or an approval up) — so falling quiet means it is over. */
   const checkStarted = useRef(false);
@@ -817,19 +824,21 @@ export function TransferSheet() {
 
   const handlers: TransferHandlers = {
     onTanStarted: () => { setSubmitting(false); setStep('awaiting'); },
-    onExecuted: (answers?: string) => {
+    onExecuted: (answers?: string, orderId?: string) => {
       endRequest({ state: 'sent', text: bankAnswerLines(answers).join(' ') });
       setSubmitting(false);
       setBankAnswers(answers);
+      setInstantId(orderId);
       setStep('done');
       haptic('confirm');
       reviewMoment('transfer');
       fileInvoice();
     },
-    onUnknown: (answers?: string) => {
+    onUnknown: (answers?: string, orderId?: string) => {
       endRequest({ state: 'unclear', text: bankAnswerLines(answers).join(' ') });
       setSubmitting(false);
       setBankAnswers(answers);
+      setInstantId(orderId);
       setCheck(null);
       setStep('unknown');
       reviewMoment('trouble');
@@ -1086,7 +1095,7 @@ export function TransferSheet() {
       <Panel
         titleId="transfer-title"
         titleRef={titleRef}
-        title={stepTitle(tr, step, titleKindRef.current)}
+        title={settled && (step === 'done' || step === 'unknown') ? words.instantStatus.outcome[settled].title : stepTitle(tr, step, titleKindRef.current)}
         onClose={requestClose}
         closeDisabled={submitting}
         // The title names the step; over the form and its review the bar
@@ -1206,7 +1215,7 @@ export function TransferSheet() {
               </FooterRow>
             )
           ) : step === 'unknown' ? (
-            found ? (
+            found || settled ? (
               <FooterRow>
                 <Button variant="primary" className="flex-1" onClick={closeTransfer}>{tr.common.done}</Button>
               </FooterRow>
@@ -1514,7 +1523,7 @@ export function TransferSheet() {
 
         {step === 'done' && draft && (
           <div className="flex flex-col items-center pt-2 text-center">
-            <SuccessMark />
+            {settled === 'failed' ? <RefusedMark /> : <SuccessMark />}
             <p className="mt-5 text-[17px] leading-snug text-ink">
               <Money value={draft.cents / 100} className="text-[24px] font-bold text-headline" />
               <span className="mt-1 block break-words">{words.done.to(sepaSanitize(draft.name))}</span>
@@ -1522,7 +1531,7 @@ export function TransferSheet() {
             <p className="tnum mt-2 text-[14px] text-ink-2">
               {draft.schedule ? (
                 scheduleSentence(draft.schedule)
-              ) : draft.instant ? (
+              ) : settled ? null : draft.instant ? (
                 <>
                   <BoltIcon size={15} className="mr-1 inline-block align-[-2px]" />
                   {words.done.instant}
@@ -1532,6 +1541,7 @@ export function TransferSheet() {
               )}
             </p>
             {answerLines.length > 0 && <BankAnswer lines={answerLines} className="mt-5" />}
+            <InstantStatus account={checkAccount} orderId={instantId} untitled={!!settled} className="mt-3 flex w-full flex-col items-stretch" buttonClassName="self-center" />
             {invoiceKept && (
               <p className="mt-4 inline-flex max-w-[46ch] items-start gap-1.5 text-left text-[13.5px] leading-snug text-ink-2">
                 <PaperclipIcon size={15} className="mt-0.5 shrink-0" />
@@ -1563,20 +1573,20 @@ export function TransferSheet() {
 
         {step === 'unknown' && (
           <div className="flex flex-col items-center pt-2 text-center">
-            <UnsureMark />
-            <p className="mt-5 max-w-[48ch] text-[15px] leading-relaxed text-ink">
+            {settled === 'arrived' ? <SuccessMark /> : settled ? <RefusedMark /> : <UnsureMark />}
+            {!settled && <p className="mt-5 max-w-[48ch] text-[15px] leading-relaxed text-ink">
               {kind ? later.unknown.noConfirmation[kind] : words.unknown.noConfirmation}
-            </p>
+            </p>}
             {/* It names "Jetzt nachsehen": once the check is through, the result
                 below takes over and the button reads "Noch einmal nachsehen". */}
-            {!found && check?.stage !== 'done' && (
+            {!found && !settled && check?.stage !== 'done' && (
               <p className="mt-2 max-w-[48ch] text-[14px] leading-relaxed text-ink-2">
                 {kind ? later.unknown.beforeResend[kind](act.lookNow) : words.unknown.beforeResend(act.lookNow)}
               </p>
             )}
 
             <div aria-live="polite" className="w-full text-left">
-              {check?.stage === 'done' && draft && (kind && draft.schedule ? (
+              {!settled && check?.stage === 'done' && draft && (kind && draft.schedule ? (
                 <PlacedCheckResult
                   kind={kind}
                   placed={placed}
@@ -1594,6 +1604,7 @@ export function TransferSheet() {
                 />
               ))}
             </div>
+            <InstantStatus account={checkAccount} orderId={instantId} untitled={!!settled} className="mt-3 flex w-full flex-col items-stretch" buttonClassName="self-center" />
             {checking && (
               <p className="mt-4 flex items-center gap-2 text-[13.5px] text-ink-2" role="status">
                 <Spinner size={14} />

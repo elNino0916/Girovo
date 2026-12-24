@@ -101,6 +101,12 @@ export function splitMoney(v: number | null | undefined, cur = 'EUR') {
   return { euros: euros.trim(), cents, prefix: prefix.trim(), suffix };
 }
 
+/** "1. Juli" ("1 July") of a yyyy-mm-dd: what comes back every year. */
+export function fmtDayMonth(key: string): string {
+  const date = toLocalDate(key);
+  return date ? new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'long' }).format(date) : '';
+}
+
 const startOfDay = (d: Date) => {
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);

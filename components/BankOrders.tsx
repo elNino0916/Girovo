@@ -19,13 +19,17 @@
 // regardless, like the transfer review — it is what is being confirmed.
 
 import { useCallback, useId, useMemo, useState } from 'react';
-import { bankAnswerLines, formatBankAnswer, refusalReference } from '@/lib/bank-answer';
+import { bankAnswerLines } from '@/lib/bank-answer';
 import type { BankOrderKind, SerializedAccount, SerializedBankOrder } from '@/lib/fints-types';
 import { fmtDate, fmtIban, isoDate, toLocalDate } from '@/lib/format';
-import { rich, useT } from '@/lib/i18n/react';
-import { nextExecution, rhythmLine, scheduleSentence } from '@/lib/order-schedule';
+import { useT } from '@/lib/i18n/react';
+import { nextUnpaused, rhythmLine, scheduleSentence } from '@/lib/order-schedule';
+import { RefusedNote } from './BankAnswer';
 import { BankText } from './BankText';
+import { DirectDebits, listsDebits } from './DirectDebits';
+import type { ActionOutcome } from './provider/bank-extras';
 import { ChangeOrderDialog } from './transfer/ChangeOrder';
+import { PauseLine, PauseOrderDialog } from './transfer/PauseOrder';
 import { useFints, type BankOrdersInfo, type OrderDeletion } from './FintsProvider';
 import { CalendarIcon, ChevronIcon, RepeatIcon } from './icons';
 import { Money } from './Money';
@@ -55,11 +59,12 @@ export function useShowBankOrders() {
   }, [openOrders]);
 }
 
-/** "Aufträge": the bank's orders, a level below Zahlungen (its top bar names it and leads back). */
+/** "Aufträge": the bank's orders and the direct debits that can go back, a level below Zahlungen (its top bar names it and leads back). */
 export function OrdersPage() {
   return (
     <div className="min-w-0 space-y-4 sm:space-y-6">
       <BankOrders />
+      <DirectDebits />
     </div>
   );
 }
@@ -74,12 +79,14 @@ export function OrdersEntry() {
   const t = useT();
   const words = t.orders.page;
   const eligible = accounts.filter(listsOrders);
-  if (!eligible.length) return null;
+  const debits = accounts.some(listsDebits);
+  if (!eligible.length && !debits) return null;
+  const title = !debits ? t.orders.list.title : eligible.length ? words.withDebits : t.returns.title;
   const known = KINDS
     .filter((k) => eligible.some((a) => bankOrders[a.accountNumber]?.[k]))
     .map((k) => words.count(k, eligible.reduce((n, a) => n + (bankOrders[a.accountNumber]?.[k]?.orders.length ?? 0), 0)));
   return (
-    <section className="panel" aria-label={t.orders.list.title}>
+    <section className="panel" aria-label={title}>
       <button
         type="button"
         onClick={openOrders}
@@ -89,8 +96,8 @@ export function OrdersEntry() {
           <RepeatIcon size={20} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[16px] leading-[22px] font-medium text-ink">{t.orders.list.title}</span>
-          <span className="block truncate text-[14px] leading-5 text-ink-2">{known.length ? known.join(' · ') : words.notRead}</span>
+          <span className="block text-[16px] leading-[22px] font-medium text-ink">{title}</span>
+          <span className="block truncate text-[14px] leading-5 text-ink-2">{known.length ? known.join(' · ') : eligible.length ? words.notRead : t.returns.hint}</span>
         </span>
         <ChevronIcon dir="right" size={24} className="shrink-0 text-ink-2" />
       </button>
@@ -106,7 +113,7 @@ const clock = (t: ReturnType<typeof useT>, at: number) => {
 
 export function BankOrders() {
   const {
-    accounts, activeAccount, accountLabel, bankOrders, bankOrdersLoading, bankOrderErrors, orderDeletions,
+    accounts, activeAccount, accountLabel, bankOrders, bankOrdersLoading, bankOrderErrors, orderDeletions, orderPauses,
     loadBankOrders, busy,
   } = useFints();
   const t = useT();
@@ -116,6 +123,7 @@ export function BankOrders() {
   const [chosen, setChosen] = useState<string | null>(null);
   const [removing, setRemoving] = useState<SerializedBankOrder | null>(null);
   const [changing, setChanging] = useState<SerializedBankOrder | null>(null);
+  const [pausing, setPausing] = useState<SerializedBankOrder | null>(null);
 
   // The account on screen where it has a list, else the first that has one.
   const account = eligible.find((a) => a.accountNumber === chosen)
@@ -184,8 +192,10 @@ export function BankOrders() {
               error={bankOrderErrors[acct]?.[kind]?.message ?? null}
               loading={loadingKind === kind}
               deletions={orderDeletions}
+              pauses={orderPauses}
               onRemove={setRemoving}
               onChange={setChanging}
+              onPause={account.standing?.pause ? setPausing : null}
             />
           ))}
           <p className="px-4 py-2.5 text-[13px] leading-snug text-ink-3 sm:px-5">
@@ -208,12 +218,13 @@ export function BankOrders() {
         />
       )}
       {changing && <ChangeOrderDialog account={account} order={changing} onClose={() => setChanging(null)} />}
+      {pausing && <PauseOrderDialog account={account} order={pausing} onClose={() => setPausing(null)} />}
     </section>
   );
 }
 
 function KindGroup({
-  kind, account, info, error, loading, deletions, onRemove, onChange,
+  kind, account, info, error, loading, deletions, pauses, onRemove, onChange, onPause,
 }: {
   kind: BankOrderKind;
   account: SerializedAccount;
@@ -221,8 +232,10 @@ function KindGroup({
   error: string | null;
   loading: boolean;
   deletions: Record<string, OrderDeletion>;
+  pauses: Record<string, ActionOutcome>;
   onRemove: (o: SerializedBankOrder) => void;
   onChange: (o: SerializedBankOrder) => void;
+  onPause: ((o: SerializedBankOrder) => void) | null;
 }) {
   const { loadBankOrders, busy } = useFints();
   const t = useT();
@@ -266,7 +279,16 @@ function KindGroup({
           {info.orders.length > 0 && (
             <ul>
               {info.orders.map((o) => (
-                <OrderRow key={o.ref} order={o} glyph={<Glyph size={18} />} deletion={deletions[o.ref]} onRemove={onRemove} onChange={onChange} />
+                <OrderRow
+                  key={o.ref}
+                  order={o}
+                  glyph={<Glyph size={18} />}
+                  deletion={deletions[o.ref]}
+                  pause={pauses[o.ref]}
+                  onRemove={onRemove}
+                  onChange={onChange}
+                  onPause={onPause}
+                />
               ))}
             </ul>
           )}
@@ -290,22 +312,27 @@ function whenLine(t: ReturnType<typeof useT>, o: SerializedBankOrder): string {
   const s = o.schedule;
   if (!s) return words.noSchedule;
   if (s.kind === 'dated') return words.on(fmtDate(toLocalDate(s.date)));
-  const next = nextExecution(s, isoDate(new Date()));
+  const today = isoDate(new Date());
+  const next = nextUnpaused(s, o.paused, today);
+  // Paused without an end: not over, but the bank names no next date.
+  const over = !next && !nextUnpaused(s, null, today);
   return [
     rhythmLine(s),
-    next ? words.next(fmtDate(toLocalDate(next))) : words.ended,
+    next ? words.next(fmtDate(toLocalDate(next))) : over && words.ended,
     s.last ? words.until(fmtDate(toLocalDate(s.last))) : null,
   ].filter(Boolean).join(' · ');
 }
 
 function OrderRow({
-  order: o, glyph, deletion, onRemove, onChange,
+  order: o, glyph, deletion, pause, onRemove, onChange, onPause,
 }: {
   order: SerializedBankOrder;
   glyph: React.ReactNode;
   deletion: OrderDeletion | undefined;
+  pause: ActionOutcome | undefined;
   onRemove: (o: SerializedBankOrder) => void;
   onChange: (o: SerializedBankOrder) => void;
+  onPause: ((o: SerializedBankOrder) => void) | null;
 }) {
   const { busy } = useFints();
   const t = useT();
@@ -314,77 +341,91 @@ function OrderRow({
   // A deleted order stays in the list it was read in, struck through and
   // receded — the list is from before; "Aktualisieren" shows the bank's state.
   const gone = deleted && 'opacity-60';
+  // Sent once, however it ended, the order is not acted on again before the list is read anew.
+  const open = !deletion && !pause;
   return (
     <li className="flex items-start gap-3 border-b border-line px-4 py-3 last:border-b-0 sm:px-5">
       <span aria-hidden className={cx('mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-inset text-headline', gone)}>
         {glyph}
       </span>
       <div className="min-w-0 flex-1">
-        <p className={cx('truncate text-[15px] leading-snug font-semibold text-ink', deleted && 'line-through', gone)}>
-          {o.name || fmtIban(o.iban)}
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <p className={cx('min-w-0 truncate text-[15px] leading-snug font-semibold text-ink', deleted && 'line-through', gone)}>
+            {o.name || fmtIban(o.iban)}
+          </p>
+          <Money value={-o.amount} currency={o.currency} signed tone="credit" className={cx('shrink-0 text-[15px] font-semibold', gone)} />
+        </div>
         <p className={cx('tnum mt-0.5 text-[13px] leading-snug text-ink-3', gone)}>{whenLine(t, o)}</p>
         {o.purpose && (
           <p className={cx('mt-0.5 truncate text-[13px] leading-snug text-ink-3', gone)}><BankText text={o.purpose} /></p>
         )}
         {o.more > 0 && <p className="mt-0.5 text-[13px] text-ink-3">{words.more(o.more)}</p>}
 
+        {!deleted && <PauseLine order={o} />}
+
         {deleted && <Tag tone="positive" size="sm" className="mt-2">{words.deleted}</Tag>}
-        {deletion?.status === 'refused' && <RefusedNote answers={deletion.answers} />}
+        {deletion?.status === 'refused' && (
+          <RefusedNote answers={deletion.answers} title={t.orders.remove.refused} plain={t.orders.remove.refusedPlain} />
+        )}
         {deletion?.status === 'unclear' && (
           <>
             <Tag tone="emphasis" size="sm" className="mt-2">{t.common.statusUnclear}</Tag>
             <Alert tone="warn" className="mt-2">{words.deleteUnclear}</Alert>
           </>
         )}
-      </div>
-      {/* The amount and its one action share a column, so every amount lines up. */}
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        <Money value={-o.amount} currency={o.currency} signed tone="credit" className={cx('text-[15px] font-semibold', gone)} />
-        {o.changeable && !deletion && (
-          <Button
-            variant="tertiary"
-            size="xs"
-            className="-mr-3"
-            disabled={busy}
-            aria-haspopup="dialog"
-            aria-label={t.orders.change.buttonLabel(o.kind, o.name || fmtIban(o.iban))}
-            onClick={() => onChange(o)}
-          >
-            {t.orders.change.button}
-          </Button>
+        {pause?.status === 'done' && (
+          <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{t.orders.pause.doneText}</p>
         )}
-        {o.deletable && !deletion && (
-          <Button
-            variant="tertiary"
-            size="xs"
-            className="-mr-3"
-            disabled={busy}
-            aria-label={words.removeLabel(o.kind, o.name || fmtIban(o.iban))}
-            onClick={() => onRemove(o)}
-          >
-            {words.remove}
-          </Button>
+        {pause?.status === 'refused' && (
+          <RefusedNote answers={pause.answers} title={t.orders.pause.refused} plain={t.orders.pause.refusedPlain} />
+        )}
+        {pause?.status === 'unclear' && (
+          <>
+            <Tag tone="emphasis" size="sm" className="mt-2">{t.common.statusUnclear}</Tag>
+            <Alert tone="warn" className="mt-2">{t.orders.pause.unclear}</Alert>
+          </>
+        )}
+        {open && (o.changeable || o.deletable || (o.pausable && onPause)) && (
+          <div className="mt-1 -ml-3 flex flex-wrap">
+            {o.changeable && (
+              <Button
+                variant="tertiary"
+                size="xs"
+                disabled={busy}
+                aria-haspopup="dialog"
+                aria-label={t.orders.change.buttonLabel(o.kind, o.name || fmtIban(o.iban))}
+                onClick={() => onChange(o)}
+              >
+                {t.orders.change.button}
+              </Button>
+            )}
+            {o.pausable && onPause && (
+              <Button
+                variant="tertiary"
+                size="xs"
+                disabled={busy}
+                aria-haspopup="dialog"
+                aria-label={t.orders.pause.buttonLabel(o.name || fmtIban(o.iban))}
+                onClick={() => onPause(o)}
+              >
+                {t.orders.pause.button}
+              </Button>
+            )}
+            {o.deletable && (
+              <Button
+                variant="tertiary"
+                size="xs"
+                disabled={busy}
+                aria-label={words.removeLabel(o.kind, o.name || fmtIban(o.iban))}
+                onClick={() => onRemove(o)}
+              >
+                {words.remove}
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </li>
-  );
-}
-
-/** A refused deletion: the bank's reason, verbatim, and its code once, small. */
-function RefusedNote({ answers }: { answers?: string }) {
-  const t = useT();
-  const lines = formatBankAnswer(answers).lines;
-  const reference = refusalReference(answers);
-  return (
-    <Alert className="mt-2" title={lines.length ? t.orders.remove.refused : t.orders.remove.refusedPlain}>
-      {lines.length > 0 && <span className="block">{lines.join(' ')}</span>}
-      {reference && (
-        <span className="mt-1 block text-[12.5px] text-ink-3">
-          {rich(t.transfer.bankAnswer.reference(<span className="tnum">{reference}</span>))}
-        </span>
-      )}
-    </Alert>
   );
 }
 

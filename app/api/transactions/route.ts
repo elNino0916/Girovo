@@ -61,7 +61,7 @@ export const POST = wrap(async (req: Request) => {
   // Per-block opening/closing balances — what a Kontoverlauf is checked against.
   // A card's answer reaches past the asked end: cut to it.
   const { transactions, blocks } = cutToAsked(
-    statementFormat(s.client.config, accountNumber), asked.to,
+    statementFormat(s.client.config, accountNumber), asked,
     serializeTransactions(resp.statements), statementBlocks(resp.statements),
   );
   // Kept on this computer if the vault says so — once this answer is on its

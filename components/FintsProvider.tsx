@@ -77,6 +77,7 @@ import {
 import { getMerchantKey, isBusinessBooking } from '@/lib/merchant-match';
 import { asksForBrand } from '@/lib/nano-names';
 import { ORDER_UNANSWERED_STATUS } from '@/lib/fints-order';
+import type { OrderPause } from '@/lib/order-schedule';
 import { hasOverview, keepAbsentPlaces, liveValue, overviewFigures, sanitizeAccountOrder, type AccountGrouping } from '@/lib/account-overview';
 import { localKey } from '@/lib/account-key';
 import { keepBalances as foldKeptBalances, recordNetWorth, type KeptBalance, type NetWorthDay } from '@/lib/kept-balances';
@@ -110,7 +111,7 @@ import { PAGE_OF, type SettingsPage } from '@/lib/settings-pages';
 import type { ManualContract, ManualDay } from '@/lib/manual-contracts';
 import type {
   BalanceResponse, BankOrderKind, BankOrdersAnswer, BankOrdersResponse, BankStatementsAnswer, BankStatementsResponse,
-  ConnectResponse, DeleteOrderResponse,
+  ConnectResponse, OrderActionResponse,
   Merchant, MerchantsResponse, MetaResponse, PendingResponse, PortfolioResponse,
   SelectTanResponse, SerializedAccount, SerializedBalance, SerializedBankOrder, SerializedPortfolio, SerializedTanMethod,
   SerializedTransaction, TanPollResponse, TransactionsResponse,
@@ -129,6 +130,7 @@ import type { AlertsChange, AlertsView, Watch } from '@/lib/payment-alerts';
 import type { PopularBank } from '@/lib/banks';
 import { clearAsk } from './insights/ask-thread-store';
 import { runBeforeLogout } from './provider/before-logout';
+import { useBankExtras } from './provider/bank-extras';
 
 import {
   ACTIVITY_EVENTS, anchorOf, categoryNameTaken, closingBalanceOf, CONFIRMED_LINGER_MS, countsAsActivity,
@@ -148,7 +150,7 @@ import {
 
 // The context's vocabulary lives in ./provider/model; screens import it from here.
 export {
-  countsAsActivity, IDLE_MINUTE_CHOICES, IDLE_NEUTRAL_ATTR, isOrderWait, isOrderWaitKind, orderWaitKind, placesOrder,
+  countsAsActivity, IDLE_MINUTE_CHOICES, IDLE_NEUTRAL_ATTR, isOrderRead, isOrderWait, isOrderWaitKind, orderWaitKind, placesOrder,
   waitHoldsSession, waitSubject,
 } from './provider/model';
 export type {
@@ -908,7 +910,7 @@ function useFintsState() {
         stopTimers();
         tanSubmitRef.current = null;
         const handler = waitCbRef.current.onAnswer;
-        if (handler) { handler(r.status, r.bankAnswers); return; }
+        if (handler) { handler(r.status, r.bankAnswers, r.instantOrderId); return; }
         setWait((w) => ({
           ...w,
           phase: r.status === 'refused' ? 'refused' : 'error',
@@ -2505,7 +2507,7 @@ function useFintsState() {
       if (status === 'deleted') toast(msgs().orders.list.deletedToast(order.kind, order.name), 'success');
     };
     try {
-      const data = await post<DeleteOrderResponse>('/api/bank-orders/delete', {
+      const data = await post<OrderActionResponse>('/api/bank-orders/delete', {
         sessionId: route, accountNumber: account.accountNumber, ref: order.ref,
       });
       if (!isCurrent(sid)) return;
@@ -2540,6 +2542,19 @@ function useFintsState() {
       toast((err as Error).message, 'error');
     }
   }, [setBusy, isCurrent, sessionFor, loggedOutText, startApproval, methodFor, closeWait, toast]);
+
+  // The direct debits that can go back, a Dauerauftrag's pause, an
+  // Echtzeitüberweisung's status, a Depot's bookings, the Postfach.
+  const markPaused = useCallback((acct: string, ref: string, pause: OrderPause) => {
+    setBankOrders((c) => {
+      const info = c[acct]?.standing;
+      if (!info) return c;
+      return { ...c, [acct]: { ...c[acct], standing: { ...info, orders: info.orders.map((o) => (o.ref === ref ? { ...o, paused: pause } : o)) } } };
+    });
+  }, []);
+  const { forgetExtras, resetExtras, ...extras } = useBankExtras({
+    busyRef, sessionRef, setBusy, isCurrent, sessionFor, loggedOutText, startApproval, closeWait, methodFor, toast, markPaused,
+  });
 
   // ---- session clock ------------------------------------------------------
   // The dashboard logs itself out after `idleMinutes` without input. The exact
@@ -4172,7 +4187,8 @@ function useFintsState() {
     setTxErrors(drop);
     setBalanceErrors(drop);
     setPendingErrors(drop);
-  }, []);
+    forgetExtras(numbers);
+  }, [forgetExtras]);
 
   /**
    * The desktop: keeps the PINs of the further banks' sessions `sids` beside
@@ -4749,6 +4765,7 @@ function useFintsState() {
     setPortfolios({});
     setPortfolioErrors({});
     setPortfolioLoading(null);
+    resetExtras();
     docsGenRef.current++;
     docsRef.current = [];
     setDocs([]);
@@ -5046,7 +5063,7 @@ function useFintsState() {
    * and settles it in the vault's: executed and unclear orders stay there for
    * two weeks, a refused one (it moved no money) leaves it.
    */
-  const logTransfer = useCallback((outcome: ActivityEntry['outcome'], message?: string) => {
+  const logTransfer = useCallback((outcome: ActivityEntry['outcome'], message?: string, instantOrderId?: string) => {
     const p = lastTransferRef.current;
     if (!p) return;
     // The bank's sentences without their return codes (lib/bank-answer.ts);
@@ -5064,14 +5081,16 @@ function useFintsState() {
       instant: p.instant,
       ...(p.schedule ? { schedule: p.schedule } : {}),
       ...(text ? { message: text } : {}),
+      ...(instantOrderId ? { instantOrderId } : {}),
     };
-    setActivity((list) => [entry, ...list].slice(0, MAX_ACTIVITY));
     const inFlight = sentOrderRef.current;
+    entry.sentAt = inFlight?.at ?? entry.at;
+    setActivity((list) => [entry, ...list].slice(0, MAX_ACTIVITY));
     sentOrderRef.current = null;
     if (outcome === 'failed') {
       if (inFlight) logSentOrder(null, inFlight);
     } else if (!p.change) {
-      logSentOrder(sentOrderOf(p, outcome, inFlight?.at ?? entry.at), inFlight);
+      logSentOrder(sentOrderOf(p, outcome, entry.sentAt), inFlight);
     }
     // The bank's list of that kind no longer says how things stand: it is
     // dropped rather than shown as if it did, and read again on request.
@@ -5083,19 +5102,35 @@ function useFintsState() {
     }
   }, [logSentOrder]);
 
+  /**
+   * The bank's word on an Echtzeitüberweisung whose status was open: arrived,
+   * or not carried out, it is settled in the session's log and in the vault's,
+   * which the duplicate check reads. Anything less leaves both as they are.
+   */
+  const checkInstantStatus = useCallback((account: SerializedAccount, orderId: string) => {
+    extras.askInstantStatus(account, orderId, (answer) => {
+      const outcome = answer === 'arrived' ? 'executed' : answer === 'failed' ? 'failed' : null;
+      const entry = activityRef.current.find((e) => e.instantOrderId === orderId);
+      if (!outcome || !entry || entry.outcome === outcome) return;
+      setActivity((list) => list.map((e) => (e.id === entry.id ? { ...e, outcome } : e)));
+      const sent = vaultRef.current?.sentOrders.find((o) => o.at === entry.sentAt && o.iban === entry.iban);
+      if (sent) logSentOrder(outcome === 'executed' ? { ...sent, outcome } : null, sent);
+    });
+  }, [extras.askInstantStatus, logSentOrder]);
+
   const withActivity = useCallback((h: TransferHandlers): TransferHandlers => ({
     ...h,
-    onExecuted: (answers) => {
+    onExecuted: (answers, instantOrderId) => {
       // The bank's own words, shown verbatim on the done step — repaired once
       // here so the sheet and the log say the same thing.
       const text = answers ? repairBankText(answers) : answers;
-      logTransfer('executed', text);
-      h.onExecuted(text);
+      logTransfer('executed', text, instantOrderId);
+      h.onExecuted(text, instantOrderId);
     },
-    onUnknown: (answers) => {
+    onUnknown: (answers, instantOrderId) => {
       const text = answers ? repairBankText(answers) : answers;
-      logTransfer('unknown', text);
-      h.onUnknown(text);
+      logTransfer('unknown', text, instantOrderId);
+      h.onUnknown(text, instantOrderId);
     },
     onRefused: (answers) => {
       const text = repairBankText(answers);
@@ -5116,7 +5151,7 @@ function useFintsState() {
       // The bank answered the order with an error before any approval.
       setBusy(false);
       if (data.outcome === 'refused') handlers.onRefused(data.bankAnswers);
-      else handlers.onUnknown(data.bankAnswers);
+      else handlers.onUnknown(data.bankAnswers, data.instantOrderId);
       return;
     }
     if ('needsTan' in data && data.needsTan) {
@@ -5131,7 +5166,8 @@ function useFintsState() {
       startApproval(methodFor(p?.accountNumber), data, {
         onDone: (r) => {
           setBusy(false);
-          handlers.onExecuted(r.kind === 'transfer' ? r.bankAnswers : undefined);
+          if (r.kind === 'transfer') handlers.onExecuted(r.bankAnswers, p?.instant ? r.transferResult?.orderId ?? undefined : undefined);
+          else handlers.onExecuted();
         },
         retry: null,
         onDialogEnded: () => {
@@ -5141,11 +5177,11 @@ function useFintsState() {
         },
         // A refusal in the app (or by the bank after it) has its own screen
         // in the sheet; anything less certain is "Status unklar".
-        onAnswer: (status, answers) => {
+        onAnswer: (status, answers, instantOrderId) => {
           setBusy(false);
           closeWait();
           if (status === 'refused') handlers.onRefused(answers);
-          else handlers.onUnknown(answers);
+          else handlers.onUnknown(answers, instantOrderId);
         },
         // The order is with the bank and can still be approved in the app
         // after we stop asking — abandoning the wait does not cancel it.
@@ -5166,7 +5202,7 @@ function useFintsState() {
     // Executed without an approval. Unconditional, so an answer missing its
     // bank texts cannot leave `busy` stuck on.
     setBusy(false);
-    handlers.onExecuted(data.bankAnswers);
+    handlers.onExecuted(data.bankAnswers, lastTransferRef.current?.instant ? data.transferResult?.orderId ?? undefined : undefined);
   }, [setBusy, startApproval, methodFor, closeWait, logSentOrder]);
 
   /**
@@ -6711,6 +6747,7 @@ function useFintsState() {
     busy, loadingAccount, pendingLoading, deviceRemembered, wait, toasts, printJob,
     pendingErrors,
     bankOrders, bankOrdersLoading, bankOrderErrors, orderDeletions,
+    ...extras, checkInstantStatus,
     range, statementInfo, txByAccount, askLists, ownIbans, balanceAt,
     messages, messagesAsked, unreadCount, activity,
     vault, vaultStatus,

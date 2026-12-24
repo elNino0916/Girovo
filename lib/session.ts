@@ -19,6 +19,7 @@ import path from 'node:path';
 import { FinTSClient, FinTSConfig } from 'lib-fints';
 import type { BankMeta, BankOrderKind, FinTSClientEx, ReadBankOrder, SerializedVop } from './fints-types';
 import type { TransferOrder } from './fints-sepa';
+import type { HeldDirectDebit } from './fints-returns';
 import type { DaySpan } from './history';
 import type { StatementSeg } from './bank-statements';
 import type { OrderSchedule } from './order-schedule';
@@ -121,7 +122,9 @@ export const MERCHANT_LOGOS = (() => {
 // ---------------------------------------------------------------------------
 export type PendingOperation =
   | { type: 'sync'; tanReference?: string }
-  | { type: 'balance' | 'pending' | 'portfolio'; tanReference?: string; accountNumber: string }
+  | { type: 'pending' | 'portfolio'; tanReference?: string; accountNumber: string }
+  /** `segId`: a credit card's own balance request (HKKKS, lib/fints-cards.ts) instead of HKSAL. */
+  | { type: 'balance'; tanReference?: string; accountNumber: string; segId?: string }
   /** The bank's Kontoauszüge: over HKEKA or HKEKP (lib/bank-statements.ts). */
   | { type: 'bankStatements'; tanReference?: string; accountNumber: string; segId: StatementSeg }
   /** `asked`: the days the bank was asked for, which the kept Umsätze need once it answers (lib/history-store.ts). */
@@ -131,7 +134,13 @@ export type PendingOperation =
   /** A Bestand read (HKCDB/HKCSB). */
   | { type: 'bankOrders'; tanReference?: string; accountNumber: string; segId: string; kind: BankOrderKind }
   /** Deleting one of them (HKCDL/HKCSL). */
-  | { type: 'orderDelete'; tanReference?: string; accountNumber: string; segId: string; ref: string };
+  | { type: 'orderDelete'; tanReference?: string; accountNumber: string; segId: string; ref: string }
+  /** Pausing a Dauerauftrag (HKCDU), returning a direct debit (HKDSW): orders that answer with return codes only. */
+  | { type: 'orderPause' | 'debitReturn'; tanReference?: string; accountNumber: string; segId: string }
+  /** The reads of the direct debits that can go back, of an Echtzeitüberweisung's status, of the Postfach and of one message in it. */
+  | { type: 'directDebits' | 'instantStatus' | 'mailbox' | 'mail'; tanReference?: string; accountNumber: string; segId: string }
+  /** A Depot's bookings, from `from` (yyyy-mm-dd) on. */
+  | { type: 'depotMoves'; tanReference?: string; accountNumber: string; segId: string; from: string };
 
 /**
  * A transfer parked between the Namensabgleich and the customer's decision.
@@ -174,6 +183,10 @@ export type Session = {
   vopHold: VopHold | null;
   /** The last Bestand read of each account and kind, by handle (see HeldBankOrder). */
   bankOrders: Map<string, HeldBankOrder>;
+  /** The last list of direct debits of each account, by handle (lib/fints-returns.ts): a return sends the bank's data back. */
+  directDebits: Map<string, HeldDirectDebit>;
+  /** The last list of the Postfach: handle → the bank's document id (lib/fints-mailbox.ts). */
+  mails: Map<string, string>;
   lastSeen: number;
   deviceSaved?: boolean;
   /**
@@ -234,7 +247,7 @@ if (!g.__girovoSweeper) {
 
 export function newSession(client: FinTSClientEx, meta: BankMeta): string {
   const id = crypto.randomBytes(24).toString('hex');
-  sessions.set(id, { id, client, meta, pending: null, vopHold: null, bankOrders: new Map(), lastSeen: Date.now() });
+  sessions.set(id, { id, client, meta, pending: null, vopHold: null, bankOrders: new Map(), directDebits: new Map(), mails: new Map(), lastSeen: Date.now() });
   return id;
 }
 

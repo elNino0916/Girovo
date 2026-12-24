@@ -23,7 +23,9 @@ import * as format from './format.ts';
 import * as history from './history.ts';
 import * as insights from './insights.ts';
 import * as orders from './orders.ts';
+import * as mailbox from './mailbox.ts';
 import * as provider from './provider.ts';
+import * as returns from './returns.ts';
 import * as session from './session.ts';
 import * as settings from './settings.ts';
 import * as shell from './shell.ts';
@@ -44,6 +46,8 @@ const de = {
   auth: auth.de,
   transfer: transfer.de,
   orders: orders.de,
+  returns: returns.de,
+  mailbox: mailbox.de,
   transactions: transactions.de,
   insights: insights.de,
   budgets: budgets.de,
@@ -75,6 +79,8 @@ const en: Messages = {
   auth: auth.en,
   transfer: transfer.en,
   orders: orders.en,
+  returns: returns.en,
+  mailbox: mailbox.en,
   transactions: transactions.en,
   insights: insights.en,
   budgets: budgets.en,

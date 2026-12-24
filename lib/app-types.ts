@@ -130,6 +130,10 @@ export type ActivityEntry = {
   schedule?: OrderSchedule;
   /** The bank's own answer text, when it gave one. */
   message?: string;
+  /** An Echtzeitüberweisung's id at the bank: its status can be asked for (HKIPS). */
+  instantOrderId?: string;
+  /** When it went out (ISO), as the vault's sent orders name it: a status that comes in later settles that one. */
+  sentAt?: string;
 };
 
 /** Seeds the transfer form. Every field optional; the review step always follows. */

@@ -111,11 +111,12 @@ test('a card\'s answer is cut to the asked end; other accounts\' answers stand a
   const tx = (day: string) => ({ entryDate: `${day}T00:00:00.000Z`, valueDate: `${day}T00:00:00.000Z`, amount: -1 }) as unknown as SerializedTransaction;
   const all = [tx('2026-09-02'), tx('2026-09-30'), tx('2026-10-01'), tx('2026-11-03')];
   const blocks = [{ closing: 1 }] as unknown as StatementBlock[];
-  const cut = cutToAsked('card', '2026-09-30', all, blocks, '2026-11-04');
+  const cut = cutToAsked('card', { from: '2026-09-01', to: '2026-09-30' }, all, blocks, '2026-11-04');
   assert.deepEqual(cut.transactions.map((t) => String(t.entryDate).slice(0, 10)), ['2026-09-02', '2026-09-30']);
   assert.deepEqual(cut.blocks, [], 'today\'s closing balance belongs to no earlier day');
-  assert.equal(cutToAsked('card', '2026-11-04', all, blocks, '2026-11-04').transactions.length, 4, 'up to today: nothing to cut');
-  assert.equal(cutToAsked('camt', '2026-09-30', all, blocks, '2026-11-04').transactions.length, 4);
+  assert.equal(cutToAsked('card', { from: '2026-09-01', to: '2026-11-04' }, all, blocks, '2026-11-04').transactions.length, 4, 'up to today: nothing to cut');
+  assert.equal(cutToAsked('card', { from: '2026-09-30', to: '2026-11-04' }, all, blocks, '2026-11-04').transactions.length, 3, 'nor anything from before the first day');
+  assert.equal(cutToAsked('camt', { from: '2026-09-01', to: '2026-09-30' }, all, blocks, '2026-11-04').transactions.length, 4);
 });
 
 test('camt: a report without a balance or an entry is an empty day; bookings without a balance still fail the read', () => {
