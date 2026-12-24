@@ -16,7 +16,7 @@ import { useSyncExternalStore } from 'react';
 import { store } from './client-api';
 
 export const TERMS_KEY = 'fints.terms';
-export const TERMS_VERSION = '2026-11-10';
+export const TERMS_VERSION = '2026-12-24';
 
 const listeners = new Set<() => void>();
 /** The design preview's answer in place of the stored one (app/design-preview). */
