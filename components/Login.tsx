@@ -8,7 +8,7 @@ import { TermsStep } from './auth/TermsStep';
 import { useFints } from './FintsProvider';
 import { store } from '@/lib/client-api';
 import { IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
-import { useTermsAccepted } from '@/lib/terms';
+import { useTermsState } from '@/lib/terms';
 import { useDemo } from './demo/demo-mode';
 import { Button, Skeleton } from './ui';
 import { viaFintsConnect } from '@/lib/fints-connect';
@@ -25,7 +25,8 @@ export { AuthCard } from './auth/AuthShell';
  * Both steps share one frame, so moving between them changes the card's
  * content and the step on the stage — nothing else on the page jumps.
  *
- * Before either, once: the terms of use (TermsStep), on the same frame.
+ * Before either, once and again when they change: the terms of use
+ * (TermsStep), on the same frame.
  */
 export function Login() {
   const {
@@ -33,7 +34,7 @@ export function Login() {
     profile, profileSigningIn, lockProfile,
   } = useFints();
   const t = useT();
-  const termsAccepted = useTermsAccepted();
+  const terms = useTermsState();
   const demo = useDemo();
   // Back for the daily login: a login with this bank reached the Übersicht
   // here before (FintsProvider afterAccountsReady) and its name is kept. The
@@ -41,7 +42,7 @@ export function Login() {
   const returning = !!bank && !demo && !!store.get(`fints.userId.${bank.blz}`) && store.get(`fints.loginDone.${bank.blz}`) === '1';
   // Not agreed to yet: nothing of the login is mounted, so nothing asks for a
   // PIN, Windows Hello or a fingerprint behind it.
-  if (termsAccepted === false) return <AuthCard><TermsStep /></AuthCard>;
+  if (terms === 'new' || terms === 'changed') return <AuthCard><TermsStep changed={terms === 'changed'} /></AuthCard>;
   // Girovo 7 on the desktop: the profile above all banks opens first
   // (lib/profile.ts), and says which bank logs in after it. Until the app
   // knows whether there is one, neither form shows: the bank's would ask for
@@ -60,7 +61,7 @@ export function Login() {
       direct={!viaFintsConnect(bank?.blz)}
       aside={returning ? undefined : <PrivacyAside merchantLogos={meta?.merchantLogos} connect={viaFintsConnect(bank?.blz)} />}
     >
-      {bankChecking || termsAccepted === null ? (
+      {bankChecking || terms === null ? (
         // The bank from last time is being checked against the list — a
         // moment, so neither form flashes up only to be replaced.
         <LoginSkeleton />

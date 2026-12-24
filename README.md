@@ -507,6 +507,11 @@ The desktop app updates itself from this repository's
   accounts; it goes through a session of its own without cookies or cache.
   Switch it off under *Einstellungen → Updates* — a check is then only made when you
   press "Nach Updates suchen".
+- **Terms of use** — every version, the phone's included, asks
+  `girovo.de/terms.json` at every launch for the date of the current terms and
+  shows the next login a changed version (`lib/terms.ts`). The request carries
+  nothing about you or the device. Raise the date there, on the page and in
+  `lib/terms-version.ts` only for a change people have to agree to.
 - **Update-Kanal** — *Einstellungen → Update-Kanal* chooses between "Stabil"
   (the latest release, as above) and "6.0-Vorschau": the app then reads the
   list of releases and offers the highest version above the installed one,

@@ -24,7 +24,7 @@
 //                  &gemma=absent|partial|downloading|ready|error  the desktop's model for Girovo AI (./gemma.ts)
 //                  &api=consent|consent-unknown|consent-mcp|apps  the Girovo API's dialog or its apps (./api.ts);
 //                       with view=settings&page=api, Einstellungen → Girovo API
-//                  &terms=ask                 the login before the terms of use are agreed to (lib/terms.ts)
+//                  &terms=ask|changed         the login before the terms of use are agreed to, or after they changed (lib/terms.ts)
 //                  &nano=working|unsupported|…  Android: a fake Gemini Nano (./nano.ts)
 //                  &integrity=modified|unknown|inconclusive|kept Android: the integrity check's answer (./nano.ts)
 //                  &plus=free|active|inactive|unavailable  Android: Girovo Plus as the Play build sees it
@@ -1811,8 +1811,9 @@ export default function DesignPreview({ searchParams }: { searchParams: Promise<
   );
   const usageParam = one(params.usage) as (typeof USAGE_SCENARIOS)[number];
   prepareTelemetry(JSON.stringify(params), USAGE_SCENARIOS.includes(usageParam) ? usageParam : null);
-  // Every view is past the terms of use, whatever this browser has stored; ?terms=ask shows the step.
-  setTermsPreview(one(params.terms) !== 'ask');
+  // Every view is past the terms of use, whatever this browser has stored; ?terms=ask and =changed show the step.
+  const termsParam = one(params.terms);
+  setTermsPreview(termsParam === 'ask' ? 'new' : termsParam === 'changed' ? 'changed' : 'agreed');
 
   const presetParam = one(params.preset) as MockPreset;
   const preset = PRESETS.includes(presetParam) ? presetParam

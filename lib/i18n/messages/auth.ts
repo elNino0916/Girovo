@@ -417,6 +417,8 @@ export const de = {
   terms: {
     title: 'Nutzungsbedingungen',
     text: 'Mit „Einverstanden“ stimmst du den Nutzungsbedingungen zu.',
+    /** Instead of `text`, once an earlier version was agreed to. */
+    changed: 'Die Nutzungsbedingungen haben sich geändert. Mit „Einverstanden“ stimmst du der neuen Fassung zu.',
     privacy: 'Was mit deinen Daten geschieht, steht in der Datenschutzerklärung.',
     agree: 'Einverstanden',
   },
@@ -785,6 +787,7 @@ export const en: typeof de = {
   terms: {
     title: 'Terms of use',
     text: 'By choosing “Agree” you accept the terms of use.',
+    changed: 'The terms of use have changed. By choosing “Agree” you accept the new version.',
     privacy: 'The privacy policy says what happens to your data.',
     agree: 'Agree',
   },

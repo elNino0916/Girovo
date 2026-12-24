@@ -1,6 +1,7 @@
 'use client';
 
-// The step before the bank: the terms of use, agreed to once (lib/terms.ts).
+// The step before the bank: the terms of use, agreed to once, and
+// again when they change (lib/terms.ts).
 // On the login's own frame, in place of the bank search, so nothing of the
 // app is reached without it — the demo and a remembered login included.
 //
@@ -15,7 +16,8 @@ import { acceptTerms } from '@/lib/terms';
 import { ExternalIcon, FileIcon, ShieldIcon } from '../icons';
 import { Button } from '../ui';
 
-export function TermsStep() {
+/** `changed`: an earlier version was agreed to on this copy. */
+export function TermsStep({ changed }: { changed: boolean }) {
   const t = useT();
   const { locale } = useLocale();
   const words = t.auth.terms;
@@ -26,7 +28,7 @@ export function TermsStep() {
   return (
     <div data-terms-step>
       <h1 className="text-[28px] leading-tight font-medium text-headline sm:text-[32px]">{words.title}</h1>
-      <p className="mt-3 text-[16px] leading-6 text-ink-2">{words.text}</p>
+      <p className="mt-3 text-[16px] leading-6 text-ink-2">{changed ? words.changed : words.text}</p>
       <ul className="mt-6 flex flex-col gap-0.5 overflow-hidden rounded-[var(--radius-card)]">
         {links.map((l) => (
           <li key={l.href}>

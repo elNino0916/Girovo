@@ -16,6 +16,7 @@ import { Intro } from '@/components/shell/Intro';
 import { NewInSeven } from '@/components/NewInSeven';
 import { FloatingScrollbars } from '@/components/shell/FloatingScrollbars';
 import { ResetLeftNotice } from '@/components/settings/ResetApp';
+import { checkTerms, rereadTermsAtNextLogin } from '@/lib/terms';
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 
 // Girovo without a bank (components/demo): loaded only when the demo starts.
@@ -71,6 +72,9 @@ function App() {
   useEffect(() => {
     if (view !== 'dashboard') trackUsage('screen_viewed', { screen: view });
   }, [view]);
+  // The terms of use: whether girovo.de has newer ones, for the next login.
+  useEffect(() => { void checkTerms(); }, []);
+  useEffect(() => { if (view === 'dashboard') rereadTermsAtNextLogin(); }, [view]);
   if (view === 'dashboard') return <Dashboard />;
   if (view === 'tanmethod') return <TanMethodPicker />;
   return <Login />;
