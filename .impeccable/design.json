@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-20T13:22:02.000Z",
+  "generatedAt": "2026-12-24T21:47:56.461Z",
   "title": "Design System: Girovo",
   "extensions": {
     "colorMeta": {
@@ -87,34 +87,34 @@
       "md-secondary-container": {
         "role": "secondary",
         "displayName": "Tonal Wash",
-        "canonical": "#bbece9",
+        "canonical": "#d9e8e1",
         "tonalRamp": [
-          "#003736",
-          "#1e4e4c",
-          "#376664",
-          "#517f7d",
-          "#84b4b1",
-          "#9fd0cd",
-          "#bbece9",
-          "#ccfdfa"
+          "#27332d",
+          "#3d4944",
+          "#54615c",
+          "#6c7a74",
+          "#a0aea8",
+          "#bbc9c3",
+          "#d7e5df",
+          "#e8f7f0"
         ],
-        "dark": "#1e4e4c"
+        "dark": "#22433b"
       },
       "md-on-secondary-container": {
         "role": "secondary",
         "displayName": "On Secondary Container",
-        "canonical": "#1e4e4c",
+        "canonical": "#123f35",
         "tonalRamp": [
-          "#003735",
-          "#1e4e4c",
-          "#386664",
-          "#517f7d",
-          "#85b4b1",
-          "#a0d0cc",
-          "#bbece8",
-          "#ccfdfa"
+          "#08372e",
+          "#234e44",
+          "#3b665b",
+          "#547f74",
+          "#87b4a8",
+          "#a1d0c3",
+          "#bdecdf",
+          "#cefdf0"
         ],
-        "dark": "#bbece9"
+        "dark": "#cbe9de"
       },
       "md-tertiary-container": {
         "role": "tertiary",
@@ -307,6 +307,54 @@
           "#f0f5f1"
         ],
         "dark": "#dfe3e0"
+      },
+      "field": {
+        "role": "brand",
+        "displayName": "Brand Field",
+        "canonical": "#cfeae0",
+        "tonalRamp": [
+          "#1e342d",
+          "#354b44",
+          "#4c635b",
+          "#647c74",
+          "#97b0a7",
+          "#b2ccc3",
+          "#cee8df",
+          "#def9ef"
+        ],
+        "dark": "#0d211d"
+      },
+      "on-field": {
+        "role": "brand",
+        "displayName": "On Field",
+        "canonical": "#edf7f3",
+        "tonalRamp": [
+          "#1e342d",
+          "#354b44",
+          "#4c635b",
+          "#647c74",
+          "#97b0a7",
+          "#b2ccc3",
+          "#cee8df",
+          "#def9ef"
+        ],
+        "dark": "#233531"
+      },
+      "field-current": {
+        "role": "brand",
+        "displayName": "Field Current",
+        "canonical": "#a3cabe",
+        "tonalRamp": [
+          "#1e342d",
+          "#354b44",
+          "#4c635b",
+          "#647c74",
+          "#97b0a7",
+          "#b2ccc3",
+          "#cee8df",
+          "#def9ef"
+        ],
+        "dark": "#005143"
       },
       "green": {
         "role": "value",
@@ -510,7 +558,7 @@
       },
       "chart-1": {
         "role": "chart",
-        "displayName": "Chart slot 1 (by rank)",
+        "displayName": "Chart slot 1 (accounts, by order)",
         "canonical": "#0053a4",
         "tonalRamp": [
           "#003063",
@@ -525,22 +573,22 @@
       },
       "chart-2": {
         "role": "chart",
-        "displayName": "Chart slot 2 (by rank)",
-        "canonical": "#0ca4a0",
+        "displayName": "Chart slot 2 (accounts, by order)",
+        "canonical": "#067d7a",
         "tonalRamp": [
-          "#003735",
-          "#00504e",
-          "#006a67",
-          "#008582",
-          "#3cbdb8",
-          "#5fd9d4",
-          "#7ef5f0",
+          "#003635",
+          "#004f4d",
+          "#006967",
+          "#188481",
+          "#5bbab6",
+          "#77d6d2",
+          "#94f2ee",
           "#c2fffb"
         ]
       },
       "chart-3": {
         "role": "chart",
-        "displayName": "Chart slot 3 (by rank)",
+        "displayName": "Chart slot 3 (accounts, by order)",
         "canonical": "#5f38a7",
         "tonalRamp": [
           "#3e0c85",
@@ -555,22 +603,22 @@
       },
       "chart-4": {
         "role": "chart",
-        "displayName": "Chart slot 4 (by rank)",
-        "canonical": "#e968a1",
+        "displayName": "Chart slot 4 (accounts, by order)",
+        "canonical": "#c4427e",
         "tonalRamp": [
-          "#640039",
-          "#861651",
-          "#a5316a",
-          "#c44b83",
-          "#ff82b7",
-          "#ffb0cd",
-          "#ffd9e4",
-          "#fff0f3"
+          "#640037",
+          "#8c0050",
+          "#ab2869",
+          "#c94682",
+          "#ff82b6",
+          "#feb0cd",
+          "#ffd8e5",
+          "#ffeff4"
         ]
       },
       "chart-5": {
         "role": "chart",
-        "displayName": "Chart slot 5 (by rank)",
+        "displayName": "Chart slot 5 (accounts, by order)",
         "canonical": "#3846b1",
         "tonalRamp": [
           "#0d1e8f",
@@ -585,17 +633,17 @@
       },
       "chart-6": {
         "role": "chart",
-        "displayName": "Chart slot 6 (by rank)",
-        "canonical": "#049cd1",
+        "displayName": "Chart slot 6 (accounts, by order)",
+        "canonical": "#0079a6",
         "tonalRamp": [
-          "#003549",
-          "#004c69",
-          "#00668a",
-          "#0080ac",
-          "#3fb6ed",
+          "#00344c",
+          "#004c6b",
+          "#00658d",
+          "#127fad",
+          "#57b5e5",
           "#7ad0ff",
-          "#c3e7ff",
-          "#e9f5ff"
+          "#c2e8fd",
+          "#e6f6ff"
         ]
       },
       "chart-rest": {
@@ -612,6 +660,102 @@
           "#d8e4f2",
           "#ecf4ff"
         ]
+      },
+      "rank-1": {
+        "role": "chart",
+        "displayName": "Category rank 1",
+        "canonical": "#1a4239",
+        "tonalRamp": [
+          "#00382d",
+          "#005143",
+          "#006b59",
+          "#2d8571",
+          "#67baa5",
+          "#83d6c0",
+          "#9ef3db",
+          "#c8ffee"
+        ],
+        "dark": "#b9dcd0"
+      },
+      "rank-2": {
+        "role": "chart",
+        "displayName": "Category rank 2",
+        "canonical": "#145749",
+        "tonalRamp": [
+          "#00382d",
+          "#005143",
+          "#006b59",
+          "#2d8571",
+          "#67baa5",
+          "#83d6c0",
+          "#9ef3db",
+          "#c8ffee"
+        ],
+        "dark": "#a4d8c8"
+      },
+      "rank-3": {
+        "role": "chart",
+        "displayName": "Category rank 3",
+        "canonical": "#006b59",
+        "tonalRamp": [
+          "#00382d",
+          "#005143",
+          "#006b59",
+          "#2d8571",
+          "#67baa5",
+          "#83d6c0",
+          "#9ef3db",
+          "#c8ffee"
+        ],
+        "dark": "#8fd4c1"
+      },
+      "rank-4": {
+        "role": "chart",
+        "displayName": "Category rank 4",
+        "canonical": "#3e8271",
+        "tonalRamp": [
+          "#00382d",
+          "#005143",
+          "#006b59",
+          "#2d8571",
+          "#67baa5",
+          "#83d6c0",
+          "#9ef3db",
+          "#c8ffee"
+        ],
+        "dark": "#77b0a1"
+      },
+      "rank-5": {
+        "role": "chart",
+        "displayName": "Category rank 5",
+        "canonical": "#5d9486",
+        "tonalRamp": [
+          "#00382d",
+          "#005143",
+          "#006b59",
+          "#2d8571",
+          "#67baa5",
+          "#83d6c0",
+          "#9ef3db",
+          "#c8ffee"
+        ],
+        "dark": "#649487"
+      },
+      "rank-6": {
+        "role": "chart",
+        "displayName": "Category rank 6",
+        "canonical": "#76a498",
+        "tonalRamp": [
+          "#00382d",
+          "#005143",
+          "#006b59",
+          "#2d8571",
+          "#67baa5",
+          "#83d6c0",
+          "#9ef3db",
+          "#c8ffee"
+        ],
+        "dark": "#557d72"
       },
       "chart-in": {
         "role": "data",
@@ -704,7 +848,7 @@
       },
       "display-balance": {
         "displayName": "Display balance",
-        "purpose": "The Übersicht balance on the phone; cents at 0.58em."
+        "purpose": "An account's balance, a Depot's value and the Gesamtsaldo at every width; on a phone clamp(40px, 12.6vw, 52px) on a 60px line; cents at 0.58em."
       },
       "display-lead": {
         "displayName": "Display lead",
@@ -720,7 +864,7 @@
       },
       "row": {
         "displayName": "Row",
-        "purpose": "A row's name and its amount."
+        "purpose": "A row's name and its amount, the desktop's ledger included; a debit's cents in the variant ink."
       },
       "body": {
         "displayName": "Body",
@@ -732,7 +876,7 @@
       },
       "subheader": {
         "displayName": "Subheader",
-        "purpose": "Day headers and groups inside a section; variant ink (primary in Einstellungen)."
+        "purpose": "Day headers (the date in ink) and groups inside a section; variant ink (primary in Einstellungen)."
       },
       "label": {
         "displayName": "Label",
@@ -797,6 +941,11 @@
         "purpose": "Android: a place opening ([data-place]); reduced motion: none."
       },
       {
+        "name": "frame-place-in",
+        "value": "opacity 0.35 to 1; 180ms cubic-bezier(0.2, 0, 0, 1); fill-mode backwards",
+        "purpose": "The desktop's frame: a place coming up on the sheet; reduced motion: none."
+      },
+      {
         "name": "search-in",
         "value": "clip-path from the search bar (inset 16px, round 28px) to the full screen; var(--m3e-spatial-default) 435ms; fill-mode backwards",
         "purpose": "Android phone: the search view growing out of the search bar."
@@ -816,7 +965,7 @@
       {
         "name": "sm",
         "value": "640px",
-        "purpose": "The desktop's frame (not Android): title bar, sidebar and sheet; Android's 96dp rail."
+        "purpose": "The desktop's frame (not Android): title bar and sidebar on the field, the sheet beside them; Android's 96dp rail on the field."
       },
       {
         "name": "desk",
@@ -835,9 +984,9 @@
       "name": "Search Bar",
       "kind": "input",
       "refersTo": "search-bar",
-      "description": "The phone Übersicht's head: opens the full-screen search; the avatar at its end opens the Sitzung panel and carries the unread dot.",
-      "html": "<div class=\"ds-search\"><button class=\"ds-search-field\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg><span>Umsätze suchen oder fragen</span></button><span class=\"ds-search-avatar\">NB<i></i></span></div>",
-      "css": ".ds-search { display: flex; align-items: center; height: 56px; border-radius: 9999px; background: var(--md-surface-container-high, #e5e9e6); padding-right: 4px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-search-field { flex: 1; display: flex; align-items: center; gap: 12px; height: 100%; padding-left: 16px; border: 0; background: none; border-radius: 9999px 0 0 9999px; font: inherit; font-size: 16px; color: var(--md-on-surface-variant, #404845); text-align: left; cursor: pointer; } .ds-search-field svg { color: var(--md-on-surface, #181d1b); } .ds-search-field:hover { color: var(--md-on-surface, #181d1b); } .ds-search-field:focus-visible { outline: 2px solid var(--md-primary, #006b59); outline-offset: -2px; } .ds-search-avatar { position: relative; display: grid; place-items: center; width: 32px; height: 32px; margin: 0 8px; border-radius: 9999px; background: var(--md-primary-container, #c6eade); color: var(--md-on-primary-container, #005143); font-size: 13px; font-weight: 500; } .ds-search-avatar i { position: absolute; top: 0; right: 0; width: 8px; height: 8px; border-radius: 9999px; background: #d9540f; }"
+      "description": "The phone Übersicht's head, light on the brand field: opens the full-screen search; the avatar at its end opens the Sitzung panel and carries the unread dot.",
+      "html": "<div class=\"ds-search-field-ground\"><div class=\"ds-search\"><button class=\"ds-search-field\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg><span>Umsätze suchen oder fragen</span></button><span class=\"ds-search-avatar\">NB<i></i></span></div></div>",
+      "css": ".ds-search-field-ground { padding: 8px 16px; background: var(--field, #cfeae0); } .ds-search { display: flex; align-items: center; height: 56px; border-radius: 9999px; background: var(--on-field, #edf7f3); padding-right: 4px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-search-field { flex: 1; display: flex; align-items: center; gap: 12px; height: 100%; padding-left: 16px; border: 0; background: none; border-radius: 9999px 0 0 9999px; font: inherit; font-size: 16px; color: var(--md-on-surface-variant, #404845); text-align: left; cursor: pointer; } .ds-search-field svg { color: var(--md-on-surface, #181d1b); } .ds-search-field:hover { color: var(--md-on-surface, #181d1b); } .ds-search-field:focus-visible { outline: 2px solid var(--md-primary, #006b59); outline-offset: -2px; } .ds-search-avatar { position: relative; display: grid; place-items: center; width: 32px; height: 32px; margin: 0 8px; border-radius: 9999px; background: var(--md-primary-container, #c6eade); color: var(--md-on-primary-container, #005143); font-size: 13px; font-weight: 500; } .ds-search-avatar i { position: absolute; top: 0; right: 0; width: 8px; height: 8px; border-radius: 9999px; background: #d9540f; }"
     },
     {
       "name": "Filled Button",
@@ -853,7 +1002,7 @@
       "refersTo": "button-tonal",
       "description": "The second emphasis; never an outlined button.",
       "html": "<button class=\"ds-btn-tonal\">Geld anfordern</button>",
-      "css": ".ds-btn-tonal { height: 40px; padding: 0 24px; border: 0; border-radius: 9999px; background: var(--md-secondary-container, #bbece9); color: var(--md-on-secondary-container, #1e4e4c); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; transition: border-radius 360ms, box-shadow 150ms; } .ds-btn-tonal:hover { box-shadow: inset 0 0 0 100vmax rgb(60 70 101 / 0.08); } .ds-btn-tonal:active { border-radius: 8px; } .ds-btn-tonal:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; }"
+      "css": ".ds-btn-tonal { height: 40px; padding: 0 24px; border: 0; border-radius: 9999px; background: var(--md-secondary-container, #d9e8e1); color: var(--md-on-secondary-container, #123f35); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; transition: border-radius 360ms, box-shadow 150ms; } .ds-btn-tonal:hover { box-shadow: inset 0 0 0 100vmax rgb(60 70 101 / 0.08); } .ds-btn-tonal:active { border-radius: 8px; } .ds-btn-tonal:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; }"
     },
     {
       "name": "Filter Chip",
@@ -861,22 +1010,22 @@
       "refersTo": "filter-chip",
       "description": "The Übersicht chip row; the Vorgemerkt chip carries the amber dot.",
       "html": "<div class=\"ds-chips\"><button class=\"ds-chip\"><i></i>Vorgemerkt</button><button class=\"ds-chip\" aria-pressed=\"true\">Ausgänge</button><button class=\"ds-chip\">Kategorie</button></div>",
-      "css": ".ds-chips { display: flex; gap: 8px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 16px; border: 1px solid var(--md-outline-variant, #c0c8c4); border-radius: 8px; background: none; color: var(--md-on-surface-variant, #404845); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; } .ds-chip i { width: 8px; height: 8px; border-radius: 9999px; background: #8a6410; } .ds-chip[aria-pressed=true] { border-color: transparent; background: var(--md-secondary-container, #bbece9); color: var(--md-on-secondary-container, #1e4e4c); } .ds-chip:hover { box-shadow: inset 0 0 0 100vmax rgb(64 71 83 / 0.08); } .ds-chip:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; }"
+      "css": ".ds-chips { display: flex; gap: 8px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 16px; border: 1px solid var(--md-outline-variant, #c0c8c4); border-radius: 8px; background: none; color: var(--md-on-surface-variant, #404845); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; } .ds-chip i { width: 8px; height: 8px; border-radius: 9999px; background: #8a6410; } .ds-chip[aria-pressed=true] { border-color: transparent; background: var(--md-secondary-container, #d9e8e1); color: var(--md-on-secondary-container, #123f35); } .ds-chip:hover { box-shadow: inset 0 0 0 100vmax rgb(64 71 83 / 0.08); } .ds-chip:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; }"
     },
     {
-      "name": "Flat Balance",
+      "name": "Balance on the Field",
       "kind": "custom",
-      "description": "The phone Übersicht balance: 48/500, -0.025em, 0.58em cents, Verfügbar at 14px, a staircase sparkline that opens the details in place.",
-      "html": "<section class=\"ds-bal\"><div><p class=\"ds-bal-fig\">794<small>,01 €</small></p><p class=\"ds-bal-sub\">Verfügbar <b>1.794,01 €</b></p></div><button class=\"ds-spark\" aria-label=\"Kontoverlauf\"><svg width=\"96\" height=\"36\" viewBox=\"0 0 96 36\"><path d=\"M3,30H18V24H33V26H48V14H63V18H78V8H93V33H3Z\" fill=\"rgb(0 96 168 / 0.12)\"/><path d=\"M3,30H18V24H33V26H48V14H63V18H78V8H93\" fill=\"none\" stroke=\"#006b59\" stroke-width=\"2\"/><circle cx=\"93\" cy=\"8\" r=\"3.5\" fill=\"#006b59\"/></svg></button></section>",
-      "css": ".ds-bal { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; color: var(--md-on-surface, #181d1b); } .ds-bal-fig { margin: 0; font-size: 48px; line-height: 56px; font-weight: 500; letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; } .ds-bal-fig small { font-size: 0.58em; } .ds-bal-sub { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant, #404845); } .ds-bal-sub b { font-weight: 500; color: var(--md-on-surface, #181d1b); } .ds-spark { display: grid; place-items: center; width: 112px; height: 48px; margin-bottom: 4px; border: 0; border-radius: 9999px; background: none; cursor: pointer; transition: background-color 150ms; } .ds-spark:hover { background: rgb(22 28 36 / 0.06); } .ds-spark:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; }"
+      "description": "The phone Übersicht's head: the balance on the brand field, 40 to 52px at 500, -0.025em, 0.58em cents, a staircase sparkline that opens the details in place; the sheet laid over it with 28px corners.",
+      "html": "<div class=\"ds-head\"><section class=\"ds-bal\"><div><p class=\"ds-bal-fig\">794<small>,01 €</small></p><p class=\"ds-bal-sub\">Verfügbar <b>1.794,01 €</b></p></div><button class=\"ds-spark\" aria-label=\"Kontoverlauf\"><svg width=\"96\" height=\"36\" viewBox=\"0 0 96 36\"><path d=\"M3,30H18V24H33V26H48V14H63V18H78V8H93V33H3Z\" fill=\"rgb(0 107 89 / 0.12)\"/><path d=\"M3,30H18V24H33V26H48V14H63V18H78V8H93\" fill=\"none\" stroke=\"#006b59\" stroke-width=\"2\"/><circle cx=\"93\" cy=\"8\" r=\"3.5\" fill=\"#006b59\"/></svg></button></section></div><div class=\"ds-head-sheet\"></div>",
+      "css": ".ds-head { padding: 16px 16px 44px; background: var(--field, #cfeae0); } .ds-head-sheet { height: 32px; margin-top: -28px; border-radius: 28px 28px 0 0; background: var(--md-surface, #f9f9f7); } .ds-bal { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0 16px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; color: var(--md-on-surface, #181d1b); } .ds-bal-fig { margin: 0; font-size: clamp(40px, 12.6vw, 52px); line-height: 60px; font-weight: 500; letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; } .ds-bal-fig small { font-size: 0.58em; } .ds-bal-sub { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant, #404845); } .ds-bal-sub b { font-weight: 500; color: var(--md-on-surface, #181d1b); } .ds-spark { display: grid; place-items: center; width: 112px; height: 48px; margin-bottom: 4px; border: 0; border-radius: 9999px; background: none; cursor: pointer; transition: background-color 150ms; } .ds-spark:hover { background: rgb(22 28 36 / 0.06); } .ds-spark:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; }"
     },
     {
       "name": "Booking Row",
       "kind": "custom",
       "refersTo": "booking-row",
-      "description": "A day header and bookings: 40dp neutral glyph disc (initials for a person), 16/500 name and amount, 14px meta; credits green, debits ink.",
-      "html": "<div class=\"ds-day\">Heute</div><button class=\"ds-row\"><span class=\"ds-disc\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M6 6h15l-2 9H8L6 3H3\"/><circle cx=\"9\" cy=\"20\" r=\"1\"/><circle cx=\"18\" cy=\"20\" r=\"1\"/></svg></span><span class=\"ds-row-text\"><b>REWE</b><span>Lebensmittel · girocard</span></span><span class=\"ds-amt\">−23,40 €</span></button><button class=\"ds-row\"><span class=\"ds-disc\">AM</span><span class=\"ds-row-text\"><b>Anna Meier</b><span>Überweisung</span></span><span class=\"ds-amt ds-credit\">+50,00 €</span></button>",
-      "css": ".ds-day { padding: 12px 16px 4px; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--md-on-surface-variant, #404845); } .ds-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 16px; border: 0; background: none; text-align: left; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background-color 150ms; } .ds-row:hover { background: color-mix(in srgb, var(--md-surface-container-high, #e5e9e6) 55%, transparent); } .ds-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--md-primary, #006b59); } .ds-disc { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 9999px; background: var(--md-surface-container-high, #e5e9e6); color: var(--md-on-surface-variant, #404845); font-size: 14px; font-weight: 500; } .ds-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ds-row-text b { font-size: 16px; font-weight: 500; color: var(--md-on-surface, #181d1b); } .ds-row-text span { font-size: 14px; color: var(--md-on-surface-variant, #404845); } .ds-amt { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums lining-nums; color: var(--md-on-surface, #181d1b); white-space: nowrap; } .ds-credit { color: #0c7336; }"
+      "description": "A day ruled off by a hairline, its date in ink, and its bookings: a bare 24px category glyph (a person's initials keep a 32px disc), 16/500 name and amount, 14px meta; credits green, debits ink with their cents in the variant ink. On the desktop one 44px line.",
+      "html": "<div class=\"ds-day\">Heute</div><button class=\"ds-row\"><span class=\"ds-glyph\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M6 6h15l-2 9H8L6 3H3\"/><circle cx=\"9\" cy=\"20\" r=\"1\"/><circle cx=\"18\" cy=\"20\" r=\"1\"/></svg></span><span class=\"ds-row-text\"><b>REWE</b><span>Lebensmittel · girocard</span></span><span class=\"ds-amt\">−23<small>,40 €</small></span></button><button class=\"ds-row\"><span class=\"ds-disc\">AM</span><span class=\"ds-row-text\"><b>Anna Meier</b><span>Überweisung</span></span><span class=\"ds-amt ds-credit\">+50,00 €</span></button>",
+      "css": ".ds-day { position: relative; padding: 8px 16px 0; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--md-on-surface, #181d1b); } .ds-day::before { content: \"\"; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: color-mix(in srgb, var(--md-outline-variant, #c0c8c4) 75%, transparent); } .ds-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 64px; padding: 10px 16px; border: 0; background: none; text-align: left; font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background-color 150ms; } .ds-row:hover { background: color-mix(in srgb, var(--md-surface-container-high, #e5e9e6) 55%, transparent); } .ds-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--md-primary, #006b59); } .ds-glyph { display: grid; place-items: center; flex: none; width: 32px; height: 32px; color: var(--md-on-surface-variant, #404845); } .ds-disc { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9999px; background: var(--md-surface-container-high, #e5e9e6); color: var(--md-on-surface-variant, #404845); font-size: 14px; font-weight: 500; } .ds-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ds-row-text b { font-size: 16px; font-weight: 500; color: var(--md-on-surface, #181d1b); } .ds-row-text span { font-size: 14px; color: var(--md-on-surface-variant, #404845); } .ds-amt { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums lining-nums; color: var(--md-on-surface, #181d1b); white-space: nowrap; } .ds-amt small { font-size: inherit; color: var(--md-on-surface-variant, #404845); } .ds-credit { color: #0c7336; }"
     },
     {
       "name": "Navigation Bar",
@@ -884,7 +1033,15 @@
       "refersTo": "nav-bar",
       "description": "Three places on the phone; no FAB.",
       "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\" aria-current=\"page\"><span><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 11 12 4l9 7v9H3z\"/></svg></span>Übersicht</a><a class=\"ds-nav-item\"><span><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 8h14l-4-4M20 16H6l4 4\"/></svg></span>Zahlungen</a><a class=\"ds-nav-item\"><span><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M5 20V10M12 20V4M19 20v-7\"/></svg></span>Analyse</a></nav>",
-      "css": ".ds-nav { display: flex; height: 64px; background: var(--md-surface-container, #ebefec); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--md-on-surface-variant, #404845); cursor: pointer; } .ds-nav-item span { display: grid; place-items: center; width: 56px; height: 32px; border-radius: 9999px; transition: background-color 231ms; } .ds-nav-item:hover span { background: rgb(64 71 83 / 0.08); } .ds-nav-item[aria-current] { color: var(--md-secondary, #386664); } .ds-nav-item[aria-current] span { background: var(--md-secondary-container, #bbece9); color: var(--md-on-secondary-container, #1e4e4c); } .ds-nav-item:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: -3px; }"
+      "css": ".ds-nav { display: flex; height: 64px; background: var(--md-surface-container, #ebefec); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--md-on-surface-variant, #404845); cursor: pointer; } .ds-nav-item span { display: grid; place-items: center; width: 56px; height: 32px; border-radius: 9999px; transition: background-color 231ms; } .ds-nav-item:hover span { background: rgb(64 71 83 / 0.08); } .ds-nav-item[aria-current] { color: var(--md-secondary, #386664); } .ds-nav-item[aria-current] span { background: var(--md-secondary-container, #d9e8e1); color: var(--md-on-secondary-container, #123f35); } .ds-nav-item:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: -3px; }"
+    },
+    {
+      "name": "Frame Sidebar",
+      "kind": "nav",
+      "refersTo": "nav-place-selected",
+      "description": "The desktop's places on the brand field: Überweisen filled without a shadow, the current place in the sheet's own colour, as a tab of the page beside it.",
+      "html": "<nav class=\"ds-side\"><button class=\"ds-side-fab\">Überweisen</button><a class=\"ds-side-item\" href=\"#\" aria-current=\"page\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 11 12 4l9 7v9H3z\"/></svg>Übersicht</a><a class=\"ds-side-item\" href=\"#\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 8h14l-4-4M20 16H6l4 4\"/></svg>Zahlungen</a><a class=\"ds-side-item\" href=\"#\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M5 20V10M12 20V4M19 20v-7\"/></svg>Analyse</a></nav>",
+      "css": ".ds-side { width: 272px; padding: 8px 12px 16px; background: var(--field, #cfeae0); font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; } .ds-side-fab { height: 56px; margin: 0 0 16px 4px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--md-primary, #006b59); color: var(--md-on-primary, #fff); font: inherit; font-size: 16px; font-weight: 500; cursor: pointer; } .ds-side-fab:hover { background: color-mix(in oklab, var(--md-primary, #006b59) 92%, #fff); } .ds-side-item { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 16px; border-radius: 9999px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--md-on-surface, #181d1b); text-decoration: none; } .ds-side-item:hover { background: rgb(24 29 27 / 0.08); } .ds-side-item[aria-current] { background: var(--md-surface-container-lowest, #fff); color: var(--md-primary, #006b59); } .ds-side-fab:focus-visible, .ds-side-item:focus-visible { outline: 3px solid var(--md-primary, #006b59); outline-offset: 2px; }"
     },
     {
       "name": "Grouped Settings List",
@@ -907,7 +1064,7 @@
       "kind": "input",
       "description": "Überweisung part one on an Android phone: the amount typed into a 64/500 figure, the € at 34px, Verfügbar under it; the three-segment part bar above.",
       "html": "<div class=\"ds-entry\"><div class=\"ds-parts\"><span class=\"on\"></span><span></span><span></span></div><div class=\"ds-fig\"><input inputmode=\"decimal\" placeholder=\"0\" value=\"25,00\" size=\"5\"><span>€</span></div><p>Verfügbar <b>1.794,01 €</b></p></div>",
-      "css": ".ds-entry { font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; text-align: center; } .ds-parts { display: flex; gap: 4px; margin-bottom: 32px; } .ds-parts span { flex: 1; height: 4px; border-radius: 9999px; background: var(--md-secondary-container, #bbece9); } .ds-parts .on { background: var(--md-primary, #006b59); } .ds-fig { display: flex; align-items: baseline; justify-content: center; } .ds-fig input { width: 5.4ch; border: 0; background: none; text-align: right; font: inherit; font-size: 64px; line-height: 72px; font-weight: 500; letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; color: var(--md-on-surface, #181d1b); caret-color: var(--md-primary, #006b59); outline: none; } .ds-fig input:focus-visible { caret-color: var(--md-primary, #006b59); } .ds-fig input::placeholder { color: var(--md-outline-variant, #c0c8c4); } .ds-fig span { margin-left: 6px; font-size: 34px; font-weight: 500; color: var(--md-on-surface-variant, #404845); } .ds-entry p { margin: 8px 0 0; font-size: 14px; color: var(--md-on-surface-variant, #404845); } .ds-entry b { font-weight: 500; color: var(--md-on-surface, #181d1b); }"
+      "css": ".ds-entry { font-family: 'Google Sans Flex', 'Segoe UI', system-ui, sans-serif; text-align: center; } .ds-parts { display: flex; gap: 4px; margin-bottom: 32px; } .ds-parts span { flex: 1; height: 4px; border-radius: 9999px; background: color-mix(in srgb, var(--md-primary, #006b59) 24%, transparent); } .ds-parts .on { background: var(--md-primary, #006b59); } .ds-fig { display: flex; align-items: baseline; justify-content: center; } .ds-fig input { width: 5.4ch; border: 0; background: none; text-align: right; font: inherit; font-size: 64px; line-height: 72px; font-weight: 500; letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; color: var(--md-on-surface, #181d1b); caret-color: var(--md-primary, #006b59); outline: none; } .ds-fig input:focus-visible { caret-color: var(--md-primary, #006b59); } .ds-fig input::placeholder { color: var(--md-outline-variant, #c0c8c4); } .ds-fig span { margin-left: 6px; font-size: 34px; font-weight: 500; color: var(--md-on-surface-variant, #404845); } .ds-entry p { margin: 8px 0 0; font-size: 14px; color: var(--md-on-surface-variant, #404845); } .ds-entry b { font-weight: 500; color: var(--md-on-surface, #181d1b); }"
     },
     {
       "name": "Bank Tiles",
@@ -928,10 +1085,12 @@
   ],
   "narrative": {
     "northStar": "The Private Branch",
-    "overview": "Girovo is a bank branch that opens for one person. Nothing on the walls sells anything, every figure is the bank's own, and the counter is tidy. The look is Material 3 Expressive, drawn by the real `@m3e/web` components (wrapped in `components/ui/`), in Google Sans Flex, on Material You's wallpaper roles on an Android phone and on Girovo's own Tanne scheme everywhere else (`app/material.css`).\n\nThe phone is the system's reference. Its home has one field at the head that searches every booking, action and setting and, on Android, answers a question about the bookings. Below it, with more than one account, every account at once: the Gesamtsaldo set flat, the kinds as chips, the accounts under their groups with their last booking (issue #19, 6.0). A press opens an account's page: its balance set flat, a row of chips, then the bookings. Three places stand at the foot. The page is flat and list-first; tone, weight and space carry the hierarchy, and the colours that carry a value never follow the wallpaper.\n\nThe desktop (from 640px) followed the phone on 2026-10-24 (owner's choice): the Material Symbols, the type, the transfer's two parts, the tabbed Umsatzdetails and the brand-field Anmeldung. On 2026-11-04 it got a frame of its own, \"Konten als Ebenen\" (Round 6, the owner's pick; mocks in `.impeccable/mocks/desktop-shell/`): Google's desktop Material 3 Expressive instead of the phone's rail scaled up. A title bar and a labelled sidebar stand on a tinted canvas, the page is one white sheet beside them, and the accounts are layers ticked on and off like Calendar's calendars. The frame is the desktop's alone (`useDesktopFrame`: not `IS_ANDROID`, and at least 640px wide); Android keeps the classic shell at every width. What stays Android only — the wallpaper's colours and chart tones, the transitions, the phone's sheets and touch targets — is `IS_ANDROID` in code and `html[data-platform=\"android\"]` in CSS.",
+    "overview": "Girovo is a bank branch that opens for one person. Nothing on the walls sells anything, every figure is the bank's own, and the counter is tidy. Its green stands around the page as a frame, the brand field, and what is read lies on a rounded sheet over it, ruled day by day like a statement (7.1, the owner's picks B and A, `.impeccable/mocks/decision/identity-71/`). The look is Material 3 Expressive, drawn by the real `@m3e/web` components (wrapped in `components/ui/`), in Google Sans Flex, on Material You's wallpaper roles on an Android phone and on Girovo's own Tanne scheme everywhere else (`app/material.css`).\n\nThe phone is the system's reference. Its home has one field at the head that searches every booking, action and setting and, on Android, answers a question about the bookings. Below it, with more than one account, every account at once: the Gesamtsaldo on the brand field, then on the sheet the kinds as chips, the accounts under their groups with their last booking (issue #19, 6.0). A press opens an account's page: its balance on the field, then on the sheet a row of chips and the bookings. Three places stand at the foot. The sheet is flat and list-first; tone, weight and space carry the hierarchy, and the colours that carry a value never follow the wallpaper.\n\nThe desktop (from 640px) followed the phone on 2026-10-24 (owner's choice): the Material Symbols, the type, the transfer's two parts, the tabbed Umsatzdetails and the brand-field Anmeldung. On 2026-11-04 it got a frame of its own, \"Konten als Ebenen\" (Round 6, the owner's pick; mocks in `.impeccable/mocks/desktop-shell/`): Google's desktop Material 3 Expressive instead of the phone's rail scaled up. A title bar and a labelled sidebar stand on the brand field, the page is one white sheet beside them, and the accounts are layers ticked on and off like Calendar's calendars. The frame is the desktop's alone (`useDesktopFrame`: not `IS_ANDROID`, and at least 640px wide); Android keeps the classic shell at every width. What stays Android only — the wallpaper's colours and chart tones, the transitions, the phone's sheets and touch targets — is `IS_ANDROID` in code and `html[data-platform=\"android\"]` in CSS.",
     "keyCharacteristics": [
-      "Search-first home: a 56dp search bar is the only tinted shape at the top.",
-      "A flat 48/500 balance with tight tracking; no balance card at any width.",
+      "The brand field as the frame, the page a rounded sheet on it.",
+      "Search-first home: a 56dp search bar, light on the field.",
+      "A 48/500 balance (40 to 52 on a phone) with tight tracking, on the field on a phone; no balance card at any width.",
+      "A ledger: days ruled off by a hairline, dates in ink, bare category glyphs, 16px names and figures.",
       "Three text sizes (12, 14, 16), one section step (18), one screen step (22), and display figures.",
       "Weight 500 for emphasis; rank is weight and tone before size.",
       "Owned value colours: green, red, amber and orange each mean one thing.",
@@ -940,12 +1099,12 @@
     "rules": [
       {
         "name": "The Owned Colours Rule",
-        "body": "Green is a credit or a confirmation. Red is a negative balance or an error, never a debit: a debit is ink. A credit card's balance stays ink (a card is known by its Kontoart, `isCardAccount`). Amber means Vorgemerkt and nothing else; a warning is an orange glyph. Orange is never text.",
+        "body": "Green is a credit or a confirmation. Red is a negative balance or an error, never a debit: a debit is ink. A Depot's loss is variant ink with its minus. A credit card's balance stays ink (a card is known by its Kontoart, `isCardAccount`). Amber means Vorgemerkt and nothing else; a warning is an orange glyph. Orange is never text.",
         "section": "colors"
       },
       {
         "name": "The Fixed Values Rule",
-        "body": "The value colours (including `chart-in` and `chart-out`), the brand plate, Plus Gold and the AI mark's violet never take a wallpaper colour. Surfaces, ink, lines, the interactive colour and, on Android only, the six category slots and the rest follow Material You.",
+        "body": "The value colours (including `chart-in` and `chart-out`), the brand plate, Plus Gold and the AI mark's violet never take a wallpaper colour. Surfaces, ink, lines, the brand field, the interactive colour with the rank ramp and, on Android only, the six chart slots and the rest follow Material You.",
         "section": "colors"
       },
       {
@@ -960,7 +1119,7 @@
       },
       {
         "name": "The Two Headings Rule",
-        "body": "A section is 18/500 in ink; a subheader is 14/500 in the variant ink. Einstellungen keeps its subheaders in the primary (owner, 2026-10-20). There is no third treatment.",
+        "body": "A section is 18/500 in ink; a subheader is 14/500 in the variant ink, a day's date in ink. Einstellungen keeps its subheaders in the primary (owner, 2026-10-20). There is no third treatment.",
         "section": "typography"
       },
       {
@@ -1004,8 +1163,13 @@
         "section": "layout"
       },
       {
+        "name": "The Field and Sheet Rule",
+        "body": "The field carries the frame and, on a phone, the balance: where you are and how much there is. Whatever is a list, a chart or a form lies on the sheet.",
+        "section": "elevation"
+      },
+      {
         "name": "The Flat Page Rule",
-        "body": "A section on the page has no surface, corners, shadow or hairline between rows. The page has no container at all; on the desktop the page is the frame's sheet itself, and nothing inside it is boxed. The first exception is Einstellungen (owner, 2026-10-20): Material 3 Expressive's grouped list, rows as tiles on Container, 2px seams, 20px outer corners, 4px inner ones. The second is a warning the reader must not miss, as the forecast's overdraft warning: a tonal callout on Container High, 12px round, its glyph in Marker Orange.",
+        "body": "A section on the sheet has no surface, corners or shadow, and nothing on it is boxed. Rules are the ledger's only: a hairline over each day and, on a phone, over each account; bookings of one day have none between them. The first exception is Einstellungen (owner, 2026-10-20): Material 3 Expressive's grouped list, rows as tiles on Container, 2px seams, 20px outer corners, 4px inner ones. The second is a warning the reader must not miss, as the forecast's overdraft warning: a tonal callout on Container High, 12px round, its glyph in Marker Orange.",
         "section": "elevation"
       },
       {
@@ -1063,19 +1227,21 @@
       "**Do** reach for tokens by name (`text-ink-2`, `bg-inset`, `var(--nav-bg)`) so the theme and Material You resolve themselves.",
       "**Do** put the look in `app/material.css` and only what a phone needs in `app/android.css` behind `data-platform=\"android\"`.",
       "**Do** route every amount through `<Money>` and every IBAN through `.iban`.",
-      "**Do** keep the text to 12, 14, 16, 18 and 22 plus the display figures (48 for the balance, 32 to 36 for a lead).",
+      "**Do** keep the text to 12, 14, 16, 18 and 22 plus the display figures (48 for the balance, 40 to 52 on a phone, 32 to 36 for a lead).",
       "**Do** use the two heading treatments: 18/500 ink for a section, 14/500 variant ink for a subheader.",
+      "**Do** draw the frame from `--field`, `--on-field` and `--field-current`, and keep lists on the sheet.",
       "**Do** keep the bookings visible on an account page's first screen; put charts and summaries behind a tap.",
-      "**Do** give charts colours by rank (top six, rest grey), green for income and navy-slate for spending.",
+      "**Do** give categories the rank ramp (top six, rest grey) and accounts the chart slots, green for income and navy-slate for spending.",
       "**Do** give every new icon an `ms` name from Material Symbols Rounded and add it to the subset.",
       "**Do** use the spaced Gedankenstrich (\" – \") and German quotes („…“) in interface strings."
     ],
     "donts": [
-      "**Don't** colour a debit red, or a credit card's balance.",
+      "**Don't** colour a debit, a Depot's loss or a credit card's balance red.",
       "**Don't** use amber for anything but Vorgemerkt, or orange as text.",
-      "**Don't** let a value colour, a chart slot, a plate or the AI mark's violet follow Material You.",
+      "**Don't** let a value colour, a plate or the AI mark's violet follow Material You.",
       "**Don't** use 600 or 700, or positive tracking on a figure.",
-      "**Don't** put a card, a shadow or a hairline grid on the page to group a section (Einstellungen's grouped list excepted).",
+      "**Don't** put a card, a shadow or a hairline grid on the sheet to group a section (Einstellungen's grouped list excepted), or a line between two bookings of a day.",
+      "**Don't** put a category glyph back on a disc in the ledger, or a shadow under the FAB on the field.",
       "**Don't** float a FAB over the phone's bookings or add a fourth place to the navigation.",
       "**Don't** bring back an outlined secondary button.",
       "**Don't** fill a chart area with a gradient.",
