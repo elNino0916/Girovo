@@ -8,8 +8,8 @@
 // read, and what it lists is asked for by number (lib/bank-statements.ts).
 //
 // Element order after python-fints' definitions: number, receipt (0/1/2),
-// may be collected (J/N), year, day it was made, time, kind. NOT YET TRIED
-// AGAINST A REAL BANK. The answer (HIKAU) stays unregistered and is read here,
+// may be collected (J/N), year, day it was made, time, kind. It worked at a VR
+// bank (Atruvia, 2026-12-25). The answer (HIKAU) stays unregistered and is read here,
 // so a shape we did not expect costs an entry, never the dialog.
 
 import type { FinTSConfig, Message, Segment } from 'lib-fints';
