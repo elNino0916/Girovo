@@ -503,6 +503,11 @@ The system's font scale reaches the page as WebView text zoom: it multiplies eve
 
 **The Backwards Fill Rule.** A page-level entrance animation uses `animation-fill-mode: backwards`, never `both` or `forwards`. A transform or opacity held after the animation ends creates a containing block and a stacking context, and the sheets and drawers that render in place inside it are trapped in the page instead of covering the screen.
 
+### The Update Window (Windows, 7.1)
+A small native window (`src-tauri/update-helper/`), not a page: its colours are the roles' values written out in `card.rs`, so a change to the roles in `material.css` is made there too. The title bar and a 6px frame are the brand field, on it a sheet with 12px corners: the app's icon at 42px on an eight-lobed shape in primary container, the title 20/26 medium, the version 14/20, and the four steps as four 6px segments with 4px gaps over "Update installieren …" and "Schritt 3 von 4". It shows steps, never a percentage: the installer reports none.
+
+It moves to say where the update is: the shape turns while it runs, a light passes through the current segment, a finished one fills and swells once, and text and number roll on. Done, the segments join into one bar and the icon becomes a tick for two seconds, within the ten the window stays at least. A failure stops the shape and turns it and its segment red, and the window grows for the way on as two pills. Where Windows' animation effects are off, it only fades.
+
 ### Printed Documents (Kontoauszug, Buchungsbeleg, Mitteilung)
 Paper is a record for a third party: A4, fixed light `doc-*` values that no theme reaches, Google Sans Flex and Plex Mono, nothing under 8pt, body 9.5pt, a 20mm filing margin, no frames or filled bands, and the final balance between a 1px rule and a 3px double rule.
 

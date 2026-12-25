@@ -36,7 +36,7 @@ fn build_helper(dir: &str, exe: &str) {
   let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
   // Only what the helper has: Cargo counts a watched path that does not exist
   // as changed, which reran this script (and rebuilt Girovo) on every build.
-  for watched in ["src", "Cargo.toml", "Cargo.lock", "app.manifest", "build.rs", "MT-Media-CodeSigning.cer"] {
+  for watched in ["src", "fonts", "Cargo.toml", "Cargo.lock", "app.manifest", "build.rs", "MT-Media-CodeSigning.cer"] {
     if root.join(dir).join(watched).exists() {
       println!("cargo:rerun-if-changed={dir}/{watched}");
     }

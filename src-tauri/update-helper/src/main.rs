@@ -18,6 +18,11 @@
 
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod card;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod motion;
+
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -29,7 +34,7 @@ use sha2::{Digest, Sha256};
 const QUIT_LIMIT: Duration = Duration::from_secs(90);
 /// How long an installer may run.
 const INSTALL_LIMIT: Duration = Duration::from_secs(15 * 60);
-/// How long the window stays at least, so a quick update is still seen (owner, 2026-11-07).
+/// How long the window stays at least, its finished moment included, so a quick update is still seen (owner, 2026-11-07).
 const MIN_SHOWN: Duration = Duration::from_secs(10);
 
 // ---- what to do ----------------------------------------------------------------------
@@ -93,39 +98,48 @@ impl Plan {
 // ---- the words ---------------------------------------------------------------------
 
 pub struct Words {
-  pub caption: &'static str,
-  pub heading: &'static str,
-  /// The card's heading (window C).
-  pub title: &'static str,
   pub failed: &'static str,
   pub open: &'static str,
   pub download: &'static str,
   pub close: &'static str,
+  /// Round the step's number: "Schritt" 3 "von 4".
+  pub count: (&'static str, &'static str),
 }
 
 const DE: Words = Words {
-  caption: "Update",
-  heading: "wird aktualisiert",
-  title: "Girovo wird aktualisiert",
   failed: "Das Update hat nicht geklappt",
   open: "Girovo öffnen",
   download: "Zur Download-Seite",
   close: "Schließen",
+  count: ("Schritt", "von 4"),
 };
 
 const EN: Words = Words {
-  caption: "Update",
-  heading: "is being updated",
-  title: "Updating Girovo",
   failed: "The update didn’t work",
   open: "Open Girovo",
   download: "Go to the download page",
   close: "Close",
+  count: ("Step", "of 4"),
 };
 
 impl Plan {
   pub fn words(&self) -> &'static Words {
     if self.english { &EN } else { &DE }
+  }
+
+  /// The window's heading, with the edition's name.
+  pub fn title(&self) -> String {
+    if self.english { format!("Updating {}", self.name) } else { format!("{} wird aktualisiert", self.name) }
+  }
+
+  /// The heading once the update is installed.
+  pub fn done(&self) -> String {
+    if self.english { format!("{} is up to date", self.name) } else { format!("{} ist aktuell", self.name) }
+  }
+
+  /// The line under it, just before the window goes.
+  pub fn opening(&self) -> String {
+    if self.english { format!("Opening {} …", self.name) } else { format!("{} wird geöffnet …", self.name) }
   }
 
   /// What the window says while `stage` runs.
@@ -137,7 +151,6 @@ impl Plan {
       (Stage::Checking, true) => "Checking the update …".into(),
       (Stage::Installing, false) => "Update installieren …".into(),
       (Stage::Installing, true) => "Installing the update …".into(),
-      // The installer's end and the wait up to MIN_SHOWN (owner, 2026-11-07).
       (Stage::Starting, false) => "Update abschließen …".into(),
       (Stage::Starting, true) => "Finishing the update …".into(),
     }
@@ -162,7 +175,8 @@ impl Plan {
     self.installer_args[at + 1..].iter().take_while(|a| !a.starts_with('/')).filter(|a| *a != "--force-run").cloned().collect()
   }
 
-  /// "Version 6.0.2 Nightly": the version as a person reads it, not the build's whole name.
+  /// "Version 6.0.2 Nightly": the version as a person reads it, not the build's
+  /// whole name. Without the "Nightly" where the app's name above already says it.
   pub fn version_line(&self) -> String {
     let (core, pre) = self.version.split_once('-').unwrap_or((self.version.as_str(), ""));
     let kind = if pre.starts_with("next.") {
@@ -174,7 +188,8 @@ impl Plan {
     } else {
       String::new()
     };
-    if self.english { format!("Version {core}{kind}") } else { format!("Version {core}{kind}") }
+    let kind = if self.name.ends_with(&kind) { "" } else { &kind };
+    format!("Version {core}{kind}")
   }
 
   /// What the window says when `failure` stopped it.
@@ -336,15 +351,18 @@ fn main() {
     let out = std::path::PathBuf::from(args.get(at + 1).cloned().unwrap_or_default());
     args.drain(at..=at + 1);
     let mut flag = |name: &str| args.iter().position(|a| a == name).map(|i| args.remove(i)).is_some();
-    let (dark, failed) = (flag("--dark"), flag("--failed"));
+    let (dark, failed, calm) = (flag("--dark"), flag("--failed"), flag("--calm"));
     let _ = flag("--light");
-    let dpi = args.iter().position(|a| a == "--dpi").map(|i| {
-      let v = args.get(i + 1).and_then(|v| v.parse().ok()).unwrap_or(96);
-      args.drain(i..=i + 1);
-      v
-    });
+    let mut value = |name: &str| {
+      args.iter().position(|a| a == name).and_then(|i| {
+        let v = args.get(i + 1).and_then(|v| v.parse::<f32>().ok());
+        args.drain(i..=i + 1);
+        v
+      })
+    };
+    let (dpi, at) = (value("--dpi").unwrap_or(96.0) as u32, value("--at").unwrap_or(6.0));
     if let Ok(plan) = Plan::parse(&args) {
-      ui::snapshot(plan, &out, dark, failed, dpi.unwrap_or(96));
+      ui::snapshot(plan, ui::Shot { out, dark, failed, calm, dpi, at });
     }
     return;
   }
@@ -450,60 +468,45 @@ mod os {
 
 #[cfg(windows)]
 mod ui {
-  //! Window C (owner's pick, 2026-11-07): Windows' own title bar in the
-  //! window's tint, and on it a white card — the app's icon large, "Girovo
-  //! wird aktualisiert", the version, a rounded moving bar in Girovo blue and
-  //! the step under it. A failure keeps the card, says why and offers the way
-  //! on as real Windows buttons. Light or dark as Windows is set; sharp at
-  //! any scaling. Shapes through GDI+ (smooth corners), text through GDI
-  //! (ClearType), painted off screen and copied in one go.
+  //! The window (owner's pick, 2026-12-25; .impeccable/mocks/decision/updater):
+  //! Windows' own title bar in Girovo's green, and on it a sheet with the icon
+  //! on its turning shape, title, version and the four steps as one bar. A
+  //! failure turns its step red, says why and makes room for the way on.
+  //! card.rs draws it, motion.rs times it; here are the window, its messages
+  //! and its two buttons (real ones, for the keyboard and screen readers, drawn
+  //! as Girovo's). Light or dark as Windows is set, sharp at any scaling, and
+  //! only fades where Windows' animation effects are off.
 
-  use std::sync::{Mutex, OnceLock};
+  use std::cell::RefCell;
+  use std::sync::Mutex;
   use std::time::Instant;
 
-  use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+  use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
   use windows::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
   use windows::Win32::Graphics::Gdi::*;
-  use windows::Win32::Graphics::GdiPlus::{
-    FillModeAlternate, GdipAddPathArc, GdipAddPathRectangle, GdipClosePathFigure, GdipCreateFromHDC, GdipCreatePath, GdipCreateSolidFill,
-    GdipDeleteBrush, GdipDeleteGraphics, GdipDeletePath, GdipFillPath, GdipSetSmoothingMode, GdiplusShutdown, GdiplusStartup, GdiplusStartupInput,
-    GpBrush, GpGraphics, GpPath, GpSolidFill, SmoothingModeAntiAlias,
-  };
+  use windows::Win32::Graphics::GdiPlus::{GdiplusShutdown, GdiplusStartup, GdiplusStartupInput};
   use windows::Win32::System::LibraryLoader::GetModuleHandleW;
   use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-  use windows::Win32::UI::Controls::{ICC_STANDARD_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, SetWindowTheme};
+  use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, ICC_STANDARD_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED};
   use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext};
+  use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
   use windows::Win32::UI::Shell::ShellExecuteW;
   use windows::Win32::UI::WindowsAndMessaging::*;
-  use windows::core::{HSTRING, PCWSTR, w};
+  use windows::core::{BOOL, HSTRING, PCWSTR, w};
 
-  use super::{Failure, ID_CLOSE, ID_PRIMARY, Plan, Pressed, Stage, WayOn, plate_of};
+  use super::card::{Canvas, Card, Fonts, ICON, Icon, Place, RING, Say, Touch, WIDTH, colors};
+  use super::motion::{FADE, Timeline};
+  use super::{Failure, ID_CLOSE, ID_ENTER, ID_PRIMARY, Plan, Pressed, Stage, WayOn, plate_of};
 
   const WM_STAGE: u32 = WM_APP + 1;
   const WM_DONE: u32 = WM_APP + 2;
   const WM_FAILED: u32 = WM_APP + 3;
   const TIMER: usize = 1;
-
-  // The layout at 96 dpi (the mock's numbers).
-  const WIDTH: i32 = 440;
-  const MARGIN: i32 = 6;
-  const PAD: i32 = 22;
-  const PLATE: i32 = 56;
-  const GAP: i32 = 18;
-  const CARD_WORKING: i32 = 124;
-  const CARD_FAILED: i32 = 168;
-
-  struct Colors {
-    window: u32,
-    card: u32,
-    ink: u32,
-    ink2: u32,
-    track: u32,
-    accent: u32,
-  }
-
-  const LIGHT: Colors = Colors { window: 0xf3f5f8, card: 0xffffff, ink: 0x1b1f24, ink2: 0x5b6470, track: 0xe2e6eb, accent: 0x2563c9 };
-  const DARK: Colors = Colors { window: 0x202124, card: 0x2b2d31, ink: 0xf1f3f5, ink2: 0xa9b0b8, track: 0x3c3f45, accent: 0x6ea8ff };
+  const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_CLIPCHILDREN.0);
+  /// A pill's height with the room for its focus ring.
+  const BUTTON: f32 = 36.0 + 2.0 * RING;
+  /// When the drawn buttons have come to rest and the real ones take their place.
+  const RISEN: f32 = 0.85;
 
   /// 0xRRGGBB as GDI's COLORREF (0x00BBGGRR).
   fn cref(rgb: u32) -> COLORREF {
@@ -512,27 +515,74 @@ mod ui {
 
   struct Ui {
     plan: Plan,
+    say: Say,
+    line: Timeline,
+    fonts: Fonts,
+    icon: Option<Icon>,
     dark: bool,
+    calm: bool,
     dpi: u32,
-    heading_font: isize,
-    body_font: isize,
-    small_font: isize,
-    icon: isize,
-    step: String,
-    failure: Option<Failure>,
+    started: Instant,
+    /// The client area's height now, in pixels.
+    height: i32,
     primary: isize,
     close: isize,
-    started: Instant,
+    /// The real buttons are there.
+    ready: bool,
+    /// The button the pointer is over.
+    over: isize,
   }
 
-  static UI: OnceLock<Mutex<Ui>> = OnceLock::new();
+  thread_local! {
+    /// Only the window's thread draws and moves it. Never borrowed across a call
+    /// that sends the window a message (it would come back in here).
+    static UI: RefCell<Option<Ui>> = const { RefCell::new(None) };
+  }
+
+  /// Why the update stopped, from the thread that ran it.
+  static FAILURE: Mutex<Option<Failure>> = Mutex::new(None);
+
+  fn with<T>(f: impl FnOnce(&mut Ui) -> T) -> Option<T> {
+    UI.with(|ui| ui.try_borrow_mut().ok().and_then(|mut ui| ui.as_mut().map(f)))
+  }
+
+  impl Ui {
+    fn now(&self) -> f32 {
+      self.started.elapsed().as_secs_f32()
+    }
+
+    /// Whether the failure is in view, and with it the way on.
+    fn failed(&self) -> bool {
+      self.now() >= self.line.failed
+    }
+
+    fn scale(&self) -> f32 {
+      self.dpi as f32 / 96.0
+    }
+
+    fn card(&self) -> Card<'_> {
+      Card { line: &self.line, say: &self.say, icon: self.icon.as_ref(), plate: plate_of(&self.plan.name), dark: self.dark, calm: self.calm }
+    }
+
+    /// The card's measures, on a canvas nothing is drawn to.
+    fn measure<T>(&self, f: impl FnOnce(&Card, &Canvas) -> T) -> T {
+      unsafe {
+        let dc = CreateCompatibleDC(None);
+        let canvas = Canvas::new(dc, &self.fonts, self.scale());
+        let measured = f(&self.card(), &canvas);
+        drop(canvas);
+        let _ = DeleteDC(dc);
+        measured
+      }
+    }
+
+    fn height_at(&self, t: f32) -> i32 {
+      (self.measure(|card, cv| card.height(cv, t)) * self.scale()).round() as i32
+    }
+  }
 
   fn hwnd(raw: isize) -> HWND {
     HWND(raw as *mut _)
-  }
-
-  fn px(v: i32, dpi: u32) -> i32 {
-    v * dpi as i32 / 96
   }
 
   /// Whether Windows shows apps dark.
@@ -554,19 +604,16 @@ mod ui {
     ok && value == 0
   }
 
-  fn font(px_height: i32, weight: i32) -> isize {
-    unsafe {
-      CreateFontW(
-        -px_height, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-        FF_DONTCARE.0 as u32, w!("Segoe UI"),
-      )
-    }
-    .0 as isize
+  /// Whether Windows' "Animation effects" are off.
+  fn system_calm() -> bool {
+    let mut on = BOOL(1);
+    let asked = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut BOOL as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
+    asked.is_ok() && !on.as_bool()
   }
 
   /// The app's own icon at `size` pixels, from the program the update is for.
-  fn app_icon(plan: &Plan, size: i32) -> isize {
-    let Some(app) = plan.app_exe.as_ref().filter(|p| p.exists()) else { return 0 };
+  fn app_icon(plan: &Plan, size: i32) -> Option<HICON> {
+    let app = plan.app_exe.as_ref().filter(|p| p.exists())?;
     use std::os::windows::ffi::OsStrExt;
     let mut wide: Vec<u16> = app.as_os_str().encode_wide().collect();
     wide.resize(260, 0);
@@ -574,63 +621,105 @@ mod ui {
     let got = unsafe {
       PrivateExtractIconsW(&wide.try_into().unwrap_or([0u16; 260]), 0, size, size, Some(std::slice::from_mut(&mut icon)), None, 0)
     };
-    if got >= 1 && !icon.is_invalid() { icon.0 as isize } else { 0 }
+    (got >= 1 && !icon.is_invalid()).then_some(icon)
   }
 
-  fn make_fonts(ui: &mut Ui) {
-    for f in [ui.heading_font, ui.body_font, ui.small_font] {
-      if f != 0 {
-        unsafe {
-          let _ = DeleteObject(HGDIOBJ(f as *mut _));
-        }
-      }
-    }
-    ui.heading_font = font(px(19, ui.dpi), FW_SEMIBOLD.0 as i32);
-    ui.body_font = font(px(13, ui.dpi), FW_NORMAL.0 as i32);
-    ui.small_font = font(px(12, ui.dpi), FW_NORMAL.0 as i32);
-    for b in [ui.primary, ui.close] {
-      unsafe {
-        SendMessageW(hwnd(b), WM_SETFONT, Some(WPARAM(ui.body_font as usize)), Some(LPARAM(1)));
-      }
-    }
+  fn bitmap_info(w: i32, h: i32) -> BITMAPINFO {
+    let mut info = BITMAPINFO::default();
+    info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+    info.bmiHeader.biWidth = w;
+    info.bmiHeader.biHeight = -h;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info
   }
 
-  fn card_height(ui: &Ui) -> i32 {
-    if ui.failure.is_some() { CARD_FAILED } else { CARD_WORKING }
-  }
-
-  /// The window's outer size for the client area the card needs.
-  fn fit(window: HWND, ui: &Ui) {
-    let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    let mut rect = RECT { left: 0, top: 0, right: px(WIDTH, ui.dpi), bottom: px(card_height(ui) + MARGIN, ui.dpi) };
+  /// The same icon as a picture with its transparency, for the card.
+  fn icon_picture(plan: &Plan, dpi: u32) -> Option<Icon> {
+    let side = (ICON * dpi as f32 / 96.0).round() as i32;
+    let icon = app_icon(plan, side)?;
+    let mut pixels = vec![0u32; (side * side) as usize];
     unsafe {
-      let _ = AdjustWindowRectExForDpi(&mut rect, style, false, WINDOW_EX_STYLE(0), ui.dpi);
+      let mut parts = ICONINFO::default();
+      let read = GetIconInfo(icon, &mut parts).is_ok();
+      if read {
+        let screen = GetDC(None);
+        GetDIBits(screen, parts.hbmColor, 0, side as u32, Some(pixels.as_mut_ptr() as *mut _), &mut bitmap_info(side, side), DIB_RGB_COLORS);
+        ReleaseDC(None, screen);
+        let _ = DeleteObject(parts.hbmColor.into());
+        let _ = DeleteObject(parts.hbmMask.into());
+      }
+      let _ = DestroyIcon(icon);
+    }
+    // An icon without transparency of its own would come out invisible.
+    if pixels.iter().all(|p| p >> 24 == 0) {
+      return None;
+    }
+    Icon::new(pixels, side)
+  }
+
+  /// The window's outer size for a client area of `height` pixels.
+  fn fit(window: HWND, dpi: u32, height: i32) {
+    let mut rect = RECT { left: 0, top: 0, right: (WIDTH * dpi as f32 / 96.0).round() as i32, bottom: height };
+    unsafe {
+      let _ = AdjustWindowRectExForDpi(&mut rect, STYLE, false, WINDOW_EX_STYLE(0), dpi);
       let _ = SetWindowPos(window, None, 0, 0, rect.right - rect.left, rect.bottom - rect.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
   }
 
-  fn place_buttons(ui: &Ui) {
-    let d = ui.dpi;
-    let bottom = card_height(ui) - PAD;
-    let close_w = 104;
-    let primary_w = 176;
-    let right = WIDTH - MARGIN - PAD;
-    unsafe {
-      let _ = MoveWindow(hwnd(ui.close), px(right - close_w, d), px(bottom - 30, d), px(close_w, d), px(30, d), true);
-      let _ = MoveWindow(hwnd(ui.primary), px(right - close_w - 8 - primary_w, d), px(bottom - 30, d), px(primary_w, d), px(30, d), true);
+  /// Puts the real buttons exactly where the card has drawn them.
+  fn place_buttons() {
+    let Some((scale, close, primary, places)) = with(|ui| (ui.scale(), ui.close, ui.primary, ui.measure(|card, cv| card.buttons(cv)))) else { return };
+    let put = |button: isize, at: Place| unsafe {
+      let p = |v: f32| (v * scale).round() as i32;
+      let _ = MoveWindow(hwnd(button), p(at.x - RING), p(at.y - RING), p(at.w + 2.0 * RING), p(BUTTON), true);
+      let _ = ShowWindow(hwnd(button), SW_SHOW);
+    };
+    put(close, places.0);
+    if let Some(at) = places.1 {
+      put(primary, at);
     }
   }
 
   fn tint_caption(window: HWND, dark: bool) {
-    let c = if dark { &DARK } else { &LIGHT };
+    let c = colors(dark);
     let on: i32 = dark as i32;
     unsafe {
       let _ = DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &on as *const i32 as *const _, 4);
-      let caption = cref(c.window);
+      let caption = cref(c.frame);
       let _ = DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &caption as *const COLORREF as *const _, 4);
       let text = cref(c.ink);
       let _ = DwmSetWindowAttribute(window, DWMWA_TEXT_COLOR, &text as *const COLORREF as *const _, 4);
     }
+  }
+
+  fn say(plan: &Plan) -> Say {
+    let words = plan.words();
+    let primary = match super::way_on(plan) {
+      WayOn::Open(_) => Some(words.open),
+      WayOn::Download(_) => Some(words.download),
+      WayOn::None => None,
+    };
+    Say {
+      title: plan.title(),
+      version: plan.version_line(),
+      steps: [plan.line(Stage::Waiting), plan.line(Stage::Checking), plan.line(Stage::Installing), plan.line(Stage::Starting), plan.opening()],
+      count: words.count,
+      done: plan.done(),
+      failed: words.failed,
+      why: String::new(),
+      close: words.close,
+      primary,
+    }
+  }
+
+  fn start_gdiplus() -> usize {
+    let mut token = 0usize;
+    let input = GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() };
+    unsafe {
+      let _ = GdiplusStartup(&mut token, &input, std::ptr::null_mut());
+    }
+    token
   }
 
   pub fn show(plan: Plan) {
@@ -641,15 +730,10 @@ mod ui {
         dwICC: ICC_STANDARD_CLASSES,
       });
     }
-    let mut token = 0usize;
-    let input = GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() };
-    unsafe {
-      let _ = GdiplusStartup(&mut token, &input, std::ptr::null_mut());
-    }
+    let token = start_gdiplus();
 
     let instance: HINSTANCE = unsafe { GetModuleHandleW(None) }.map(Into::into).unwrap_or_default();
     let dark = system_dark();
-    let colors = if dark { &DARK } else { &LIGHT };
     let class = w!("GirovoUpdate");
     unsafe {
       let wc = WNDCLASSW {
@@ -657,68 +741,62 @@ mod ui {
         hInstance: instance,
         lpszClassName: class,
         hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-        hbrBackground: CreateSolidBrush(cref(colors.window)),
+        hbrBackground: CreateSolidBrush(cref(colors(dark).frame)),
         ..Default::default()
       };
       RegisterClassW(&wc);
     }
     let caption = HSTRING::from(plan.name.as_str());
-    let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     let Ok(main) = (unsafe {
-      CreateWindowExW(WINDOW_EX_STYLE(0), class, PCWSTR(caption.as_ptr()), style, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, None, None, Some(instance), None)
+      CreateWindowExW(WINDOW_EX_STYLE(0), class, PCWSTR(caption.as_ptr()), STYLE, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, None, None, Some(instance), None)
     }) else {
-      let _ = super::run(&plan, &|_| {});
+      if super::run(&plan, &|_| {}).is_ok() {
+        super::start_app(&plan);
+      }
       return;
     };
     let dpi = unsafe { GetDpiForWindow(main) }.max(96);
     tint_caption(main, dark);
 
     // The small icon in the title bar and the taskbar: the app's.
-    let small = app_icon(&plan, px(16, dpi));
-    let big = app_icon(&plan, px(32, dpi));
-    unsafe {
-      if small != 0 {
-        SendMessageW(main, WM_SETICON, Some(WPARAM(ICON_SMALL as usize)), Some(LPARAM(small)));
-      }
-      if big != 0 {
-        SendMessageW(main, WM_SETICON, Some(WPARAM(ICON_BIG as usize)), Some(LPARAM(big)));
+    for (kind, size) in [(ICON_SMALL, 16), (ICON_BIG, 32)] {
+      if let Some(icon) = app_icon(&plan, size * dpi as i32 / 96) {
+        unsafe {
+          SendMessageW(main, WM_SETICON, Some(WPARAM(kind as usize)), Some(LPARAM(icon.0 as isize)));
+        }
       }
     }
 
-    let words = plan.words();
-    let button = |text: &str, default: bool, id: usize| -> isize {
+    let words = say(&plan);
+    let button = |text: &str, id: usize| -> isize {
       let text = HSTRING::from(text);
-      let style = WINDOW_STYLE((if default { BS_DEFPUSHBUTTON } else { BS_PUSHBUTTON }) as u32) | WS_CHILD | WS_TABSTOP;
+      let style = WINDOW_STYLE(BS_OWNERDRAW as u32) | WS_CHILD | WS_TABSTOP;
       let made = unsafe {
         CreateWindowExW(WINDOW_EX_STYLE(0), w!("BUTTON"), PCWSTR(text.as_ptr()), style, 0, 0, 10, 10, Some(main), Some(HMENU(id as *mut _)), Some(instance), None)
       };
-      let h = made.map(|h| h.0 as isize).unwrap_or(0);
-      if dark && h != 0 {
-        unsafe {
-          let _ = SetWindowTheme(hwnd(h), w!("DarkMode_Explorer"), PCWSTR::null());
-        }
-      }
-      h
+      made.map(|h| h.0 as isize).unwrap_or(0)
     };
-    let close = button(words.close, false, ID_CLOSE);
-    let primary = button("", true, ID_PRIMARY);
+    let close = button(words.close, ID_CLOSE);
+    let primary = button(words.primary.unwrap_or(""), ID_PRIMARY);
 
     let mut ui = Ui {
-      step: plan.line(Stage::Waiting),
-      icon: app_icon(&plan, px(PLATE, dpi)),
+      say: words,
+      line: Timeline::new(),
+      fonts: Fonts::load(),
+      icon: icon_picture(&plan, dpi),
       plan: plan.clone(),
       dark,
+      calm: system_calm(),
       dpi,
-      heading_font: 0,
-      body_font: 0,
-      small_font: 0,
-      failure: None,
+      started: Instant::now(),
+      height: 0,
       primary,
       close,
-      started: Instant::now(),
+      ready: false,
+      over: 0,
     };
-    make_fonts(&mut ui);
-    fit(main, &ui);
+    ui.height = ui.height_at(0.0);
+    fit(main, dpi, ui.height);
     // Centred on the screen the window is on.
     unsafe {
       let mut r = RECT::default();
@@ -727,16 +805,16 @@ mod ui {
       let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
       let _ = SetWindowPos(main, None, (sw - w) / 2, (sh - h) / 2, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
     }
-    let _ = UI.set(Mutex::new(ui));
+    ui.started = Instant::now();
+    UI.set(Some(ui));
     unsafe {
-      SetTimer(Some(main), TIMER, 16, None);
+      SetTimer(Some(main), TIMER, 15, None);
       let _ = ShowWindow(main, SW_SHOWNORMAL);
       let _ = UpdateWindow(main);
     }
 
     // The work beside the window; it reports through messages.
     let raw = main.0 as isize;
-    let shown = Instant::now();
     let after = plan.clone();
     let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done = finished.clone();
@@ -747,15 +825,11 @@ mod ui {
       let report = |stage: Stage| post(WM_STAGE, stage as usize);
       match super::run(&plan, &report) {
         Ok(()) => {
-          // A quick update: the window stays until MIN_SHOWN, saying "Update abschließen".
-          std::thread::sleep(super::MIN_SHOWN.saturating_sub(shown.elapsed()));
           done.store(true, std::sync::atomic::Ordering::SeqCst);
           post(WM_DONE, 0);
         }
         Err(failure) => {
-          if let Some(ui) = UI.get() {
-            ui.lock().unwrap().failure = Some(failure);
-          }
+          *FAILURE.lock().unwrap() = Some(failure);
           post(WM_FAILED, 0);
         }
       }
@@ -769,6 +843,8 @@ mod ui {
           DispatchMessageW(&msg);
         }
       }
+      // The icon is GDI+'s, so it goes first.
+      drop(UI.take());
       GdiplusShutdown(token);
     }
     // Girovo only once the window has gone, never beside it (owner, 2026-11-07).
@@ -777,169 +853,173 @@ mod ui {
     }
   }
 
-  const STAGES: [Stage; 4] = [Stage::Waiting, Stage::Checking, Stage::Installing, Stage::Starting];
-
-  /// A rounded rectangle, smooth, in 0xRRGGBB.
-  unsafe fn round_rect(g: *mut GpGraphics, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32) {
-    if w <= 0.0 || h <= 0.0 {
-      return;
-    }
-    let r = r.min(w / 2.0).min(h / 2.0);
-    let d = r * 2.0;
-    let mut path: *mut GpPath = std::ptr::null_mut();
-    let mut brush: *mut GpSolidFill = std::ptr::null_mut();
-    unsafe {
-      GdipCreatePath(FillModeAlternate, &mut path);
-      if r > 0.0 {
-        GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
-        GdipAddPathArc(path, x + w - d, y, d, d, 270.0, 90.0);
-        GdipAddPathArc(path, x + w - d, y + h - d, d, d, 0.0, 90.0);
-        GdipAddPathArc(path, x, y + h - d, d, d, 90.0, 90.0);
-      } else {
-        GdipAddPathRectangle(path, x, y, w, h);
-      }
-      GdipClosePathFigure(path);
-      GdipCreateSolidFill(0xff00_0000 | rgb, &mut brush);
-      GdipFillPath(g, brush as *mut GpBrush, path);
-      GdipDeleteBrush(brush as *mut GpBrush);
-      GdipDeletePath(path);
-    }
-  }
-
-  unsafe fn text(dc: HDC, font: isize, rgb: u32, s: &str, rect: &mut RECT, flags: DRAW_TEXT_FORMAT) {
-    let mut wide: Vec<u16> = s.encode_utf16().collect();
-    unsafe {
-      SelectObject(dc, HGDIOBJ(font as *mut _));
-      SetTextColor(dc, cref(rgb));
-      DrawTextW(dc, &mut wide, rect, flags);
-    }
-  }
-
-  fn paint(window: HWND, ui: &Ui) {
-    let mut client = RECT::default();
-    unsafe {
-      let _ = GetClientRect(window, &mut client);
-    }
-    let mut ps = PAINTSTRUCT::default();
-    let screen = unsafe { BeginPaint(window, &mut ps) };
+  /// Draws `w` × `h` pixels off screen and copies them to `screen` in one go.
+  fn buffered(screen: HDC, w: i32, h: i32, draw: impl FnOnce(HDC)) {
     unsafe {
       let dc = CreateCompatibleDC(Some(screen));
-      let bitmap = CreateCompatibleBitmap(screen, client.right, client.bottom);
+      let bitmap = CreateCompatibleBitmap(screen, w, h);
       let old = SelectObject(dc, HGDIOBJ(bitmap.0));
-      render(dc, client, ui);
-      let _ = BitBlt(screen, 0, 0, client.right, client.bottom, Some(dc), 0, 0, SRCCOPY);
+      draw(dc);
+      let _ = BitBlt(screen, 0, 0, w, h, Some(dc), 0, 0, SRCCOPY);
       SelectObject(dc, old);
       let _ = DeleteObject(HGDIOBJ(bitmap.0));
       let _ = DeleteDC(dc);
+    }
+  }
+
+  fn paint(window: HWND) {
+    let mut client = RECT::default();
+    let mut ps = PAINTSTRUCT::default();
+    unsafe {
+      let _ = GetClientRect(window, &mut client);
+      let screen = BeginPaint(window, &mut ps);
+      with(|ui| {
+        buffered(screen, client.right, client.bottom, |dc| ui.card().draw(&Canvas::new(dc, &ui.fonts, ui.scale()), ui.now()));
+      });
       let _ = EndPaint(window, &ps);
     }
   }
 
-  /// The window's client area, drawn into `dc`.
-  fn render(dc: HDC, client: RECT, ui: &Ui) {
-    let c = if ui.dark { &DARK } else { &LIGHT };
-    let d = ui.dpi;
-    let p = |v: i32| px(v, d);
-    let card_h = p(card_height(ui));
-    let (ix, iy) = (p(MARGIN + PAD), p(PAD));
-    let tx = p(MARGIN + PAD + PLATE + GAP);
-    let right = client.right - p(MARGIN + PAD);
-    unsafe {
-      let back = CreateSolidBrush(cref(c.window));
-      FillRect(dc, &client, back);
-      let _ = DeleteObject(HGDIOBJ(back.0));
+  /// A button as Windows asks for it: at rest, under the pointer, held, or with the keyboard's focus.
+  fn paint_button(item: &DRAWITEMSTRUCT) {
+    with(|ui| {
+      let state = item.itemState;
+      let button = item.hwndItem.0 as isize;
+      let touch = Touch {
+        over: ui.over == button,
+        down: state.0 & ODS_SELECTED.0 != 0,
+        focus: state.0 & ODS_FOCUS.0 != 0 && state.0 & ODS_NOFOCUSRECT.0 == 0,
+      };
+      let (w, h) = (item.rcItem.right, item.rcItem.bottom);
+      buffered(item.hDC, w, h, |dc| {
+        let cv = Canvas::new(dc, &ui.fonts, ui.scale());
+        let wide = w as f32 / ui.scale();
+        cv.rect(-1.0, -1.0, wide + 2.0, BUTTON + 2.0, colors(ui.dark).sheet);
+        ui.card().pill(&cv, button == ui.primary, RING, RING, wide - 2.0 * RING, touch, 1.0);
+      });
+    });
+  }
 
-      // Shapes first, through GDI+ (smooth edges). GDI+ keeps its drawing
-      // until the Graphics goes, so text and the icon follow only after it:
-      // drawn in between, the card would land on top of them.
-      let mut g: *mut GpGraphics = std::ptr::null_mut();
-      GdipCreateFromHDC(dc, &mut g);
-      GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
-      // The card, below the title bar, with the window's tint round it.
-      round_rect(g, p(MARGIN) as f32, 0.0, (client.right - p(MARGIN) * 2) as f32, card_h as f32, p(6) as f32, c.card);
-      // Without the app's icon, a plate of the edition's colour (src-tauri/src/edition.rs names it).
-      if ui.icon == 0 {
-        round_rect(g, ix as f32, iy as f32, p(PLATE) as f32, p(PLATE) as f32, p(14) as f32, plate_of(&ui.plan.name));
+  /// Every 15 ms: what is due now. The window is only touched after the state is let go.
+  fn tick(window: HWND) {
+    #[derive(Default)]
+    struct Due {
+      close: bool,
+      fade: Option<f32>,
+      height: Option<(u32, i32)>,
+      buttons: bool,
+      draw: bool,
+    }
+    let minimized = unsafe { IsIconic(window) }.as_bool();
+    let Some(due) = with(|ui| {
+      let t = ui.now();
+      let closes = ui.line.closes();
+      let mut due = Due { close: t >= closes, draw: ui.line.moving(t), ..Due::default() };
+      if t >= closes - FADE {
+        due.fade = Some(((closes - t) / FADE).clamp(0.0, 1.0));
       }
-      if ui.failure.is_none() {
-        // The bar: a rounded track, a rounded part running along it.
-        let (bx, by, bw, bh) = (tx as f32, p(PAD + 58) as f32, (right - tx) as f32, p(4).max(3) as f32);
-        round_rect(g, bx, by, bw, bh, bh / 2.0, c.track);
-        let t = (ui.started.elapsed().as_secs_f32() % 1.4) / 1.4;
-        let eased = t * t * (3.0 - 2.0 * t);
-        let seg = bw * 0.35;
-        let start = -seg + (bw + seg) * eased;
-        let (s0, s1) = (start.max(0.0), (start + seg).min(bw));
-        if s1 > s0 {
-          round_rect(g, bx + s0, by, s1 - s0, bh, bh / 2.0, c.accent);
+      if t >= ui.line.failed && !minimized {
+        if !ui.ready {
+          let height = ui.height_at(t);
+          if height != ui.height {
+            ui.height = height;
+            due.height = Some((ui.dpi, height));
+          }
+        }
+        if !ui.ready && t >= ui.line.failed + RISEN {
+          ui.ready = true;
+          due.buttons = true;
         }
       }
-      GdipDeleteGraphics(g);
-
-      // Then GDI: the icon and the text (ClearType).
-      if ui.icon != 0 {
-        let _ = DrawIconEx(dc, ix, iy, HICON(ui.icon as *mut _), p(PLATE), p(PLATE), 0, None, DI_NORMAL);
+      due
+    }) else {
+      return;
+    };
+    if due.close {
+      let _ = unsafe { DestroyWindow(window) };
+      return;
+    }
+    unsafe {
+      if let Some(alpha) = due.fade {
+        let ex = GetWindowLongPtrW(window, GWL_EXSTYLE);
+        SetWindowLongPtrW(window, GWL_EXSTYLE, ex | WS_EX_LAYERED.0 as isize);
+        let _ = SetLayeredWindowAttributes(window, COLORREF(0), (alpha * 255.0) as u8, LWA_ALPHA);
       }
-      SetBkMode(dc, TRANSPARENT);
-      let words = ui.plan.words();
-      if let Some(failure) = ui.failure.as_ref() {
-        let mut r = RECT { left: tx, top: p(PAD) - p(1), right, bottom: p(PAD + 28) };
-        text(dc, ui.heading_font, c.ink, words.failed, &mut r, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-        let mut r = RECT { left: tx, top: p(PAD + 30), right, bottom: card_h - p(PAD + 30 + 10) };
-        text(dc, ui.body_font, c.ink2, &ui.plan.why(failure), &mut r, DT_LEFT | DT_WORDBREAK);
-      } else {
-        let mut r = RECT { left: tx, top: p(PAD) - p(1), right, bottom: p(PAD + 28) };
-        text(dc, ui.heading_font, c.ink, words.title, &mut r, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-        let mut r = RECT { left: tx, top: p(PAD + 28), right, bottom: p(PAD + 48) };
-        text(dc, ui.body_font, c.ink2, &ui.plan.version_line(), &mut r, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-        let mut r = RECT { left: tx, top: p(PAD + 70), right, bottom: p(PAD + 88) };
-        text(dc, ui.small_font, c.ink2, &ui.step, &mut r, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+      if let Some((dpi, height)) = due.height {
+        fit(window, dpi, height);
+      }
+      if due.buttons {
+        // The focus ring waits for the first Tab, as everywhere in Windows.
+        SendMessageW(window, WM_CHANGEUISTATE, Some(WPARAM((UIS_SET | (UISF_HIDEFOCUS << 16)) as usize)), Some(LPARAM(0)));
+        place_buttons();
+        if let Some(first) = with(|ui| if ui.say.primary.is_some() { ui.primary } else { ui.close }) {
+          let _ = SetFocus(Some(hwnd(first)));
+        }
+      }
+      hover();
+      if due.draw && !minimized {
+        let _ = InvalidateRect(Some(window), None, false);
+      }
+    }
+  }
+
+  /// The button under the pointer lights up.
+  fn hover() {
+    let mut at = POINT::default();
+    let under = unsafe {
+      let _ = GetCursorPos(&mut at);
+      WindowFromPoint(at).0 as isize
+    };
+    let changed = with(|ui| {
+      let over = if ui.ready && (under == ui.primary || under == ui.close) { under } else { 0 };
+      let was = std::mem::replace(&mut ui.over, over);
+      if was == over { [0, 0] } else { [was, over] }
+    });
+    for button in changed.into_iter().flatten().filter(|b| *b != 0) {
+      unsafe {
+        let _ = InvalidateRect(Some(hwnd(button)), None, false);
       }
     }
   }
 
   /// A debug build's picture of the window, without showing one:
-  /// `girovo-update --snapshot out.bmp --dark|--light [--failed] [--dpi 144] <the usual arguments>`.
+  /// `girovo-update --snapshot out.bmp --dark|--light [--failed] [--calm] [--at 6.0] [--dpi 144] <the usual arguments>`.
+  /// The steps are timed as in the mock (.impeccable/mocks/decision/updater/c-bewegung.html), to compare the two.
   #[cfg(debug_assertions)]
-  pub fn snapshot(plan: Plan, out: &std::path::Path, dark: bool, failed: bool, dpi: u32) {
-    let mut token = 0usize;
-    let input = GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() };
-    unsafe {
-      let _ = GdiplusStartup(&mut token, &input, std::ptr::null_mut());
+  pub struct Shot {
+    pub out: std::path::PathBuf,
+    pub dark: bool,
+    pub failed: bool,
+    pub calm: bool,
+    pub dpi: u32,
+    pub at: f32,
+  }
+
+  #[cfg(debug_assertions)]
+  pub fn snapshot(plan: Plan, shot: Shot) {
+    let token = start_gdiplus();
+    let mut line = Timeline { at: [0.0, 2.4, 4.2, 8.4], done: 10.8, failed: f32::INFINITY };
+    let mut say = say(&plan);
+    if shot.failed {
+      line = Timeline { at: [0.0, 2.4, 4.2, f32::INFINITY], done: f32::INFINITY, failed: 6.4 };
+      // With a --wait-pid the longest reason, else a short one.
+      say.why = plan.why(&if plan.wait_pid != 0 { Failure::StillRunning } else { Failure::InstallerFailed(2) });
     }
-    let mut ui = Ui {
-      step: plan.line(Stage::Installing),
-      icon: app_icon(&plan, px(PLATE, dpi)),
-      plan,
-      dark,
-      dpi,
-      heading_font: 0,
-      body_font: 0,
-      small_font: 0,
-      failure: failed.then_some(Failure::InstallerFailed(2)),
-      primary: 0,
-      close: 0,
-      started: Instant::now() - std::time::Duration::from_millis(560),
+    let ui = Ui {
+      say, line, fonts: Fonts::load(), icon: icon_picture(&plan, shot.dpi), plan, dark: shot.dark, calm: shot.calm, dpi: shot.dpi,
+      started: Instant::now(), height: 0, primary: 0, close: 0, ready: false, over: 0,
     };
-    make_fonts(&mut ui);
-    let (w, h) = (px(WIDTH, dpi), px(card_height(&ui) + MARGIN, dpi));
-    let client = RECT { left: 0, top: 0, right: w, bottom: h };
+    let (w, h) = ((WIDTH * ui.scale()).round() as i32, ui.height_at(shot.at));
     unsafe {
       let screen = GetDC(None);
       let dc = CreateCompatibleDC(Some(screen));
       let bitmap = CreateCompatibleBitmap(screen, w, h);
       let old = SelectObject(dc, HGDIOBJ(bitmap.0));
-      render(dc, client, &ui);
+      ui.card().draw(&Canvas::new(dc, &ui.fonts, ui.scale()), shot.at);
       // Top-down 32-bit pixels out of the bitmap, into a .bmp file.
-      let mut info = BITMAPINFO::default();
-      info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
-      info.bmiHeader.biWidth = w;
-      info.bmiHeader.biHeight = -h;
-      info.bmiHeader.biPlanes = 1;
-      info.bmiHeader.biBitCount = 32;
       let mut pixels = vec![0u8; (w * h * 4) as usize];
-      GetDIBits(dc, bitmap, 0, h as u32, Some(pixels.as_mut_ptr() as *mut _), &mut info, DIB_RGB_COLORS);
-      // GDI's text leaves the alpha byte at 0; the screen ignores it, a picture viewer would not.
+      GetDIBits(dc, bitmap, 0, h as u32, Some(pixels.as_mut_ptr() as *mut _), &mut bitmap_info(w, h), DIB_RGB_COLORS);
+      // The alpha byte means nothing on screen; a picture viewer would read it.
       for px in pixels.chunks_exact_mut(4) {
         px[3] = 255;
       }
@@ -960,7 +1040,8 @@ mod ui {
       file.extend_from_slice(&32u16.to_le_bytes());
       file.extend_from_slice(&[0u8; 24]);
       file.extend_from_slice(&pixels);
-      let _ = std::fs::write(out, file);
+      let _ = std::fs::write(shot.out, file);
+      drop(ui);
       GdiplusShutdown(token);
     }
   }
@@ -968,103 +1049,109 @@ mod ui {
   unsafe extern "system" fn proc_(window: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
       WM_PAINT => {
-        if let Some(ui) = UI.get() {
-          paint(window, &ui.lock().unwrap());
-          return LRESULT(0);
-        }
-        unsafe { DefWindowProcW(window, msg, wparam, lparam) }
+        paint(window);
+        LRESULT(0)
       }
       WM_ERASEBKGND => LRESULT(1),
       WM_TIMER => {
-        unsafe {
-          let _ = InvalidateRect(Some(window), None, false);
-        }
+        tick(window);
         LRESULT(0)
       }
       WM_STAGE => {
-        if let (Some(ui), Some(stage)) = (UI.get(), STAGES.get(wparam.0)) {
-          let mut ui = ui.lock().unwrap();
-          ui.step = ui.plan.line(*stage);
-        }
+        with(|ui| {
+          let now = ui.now();
+          ui.line.stage(wparam.0, now);
+        });
         LRESULT(0)
       }
       WM_DONE => {
-        let _ = unsafe { DestroyWindow(window) };
+        with(|ui| {
+          let now = ui.now();
+          ui.line.finish(now, super::MIN_SHOWN.as_secs_f32());
+        });
         LRESULT(0)
       }
       WM_FAILED => {
-        if let Some(ui) = UI.get() {
-          let ui = ui.lock().unwrap();
-          let words = ui.plan.words();
+        let why = FAILURE.lock().unwrap().take();
+        // The way on as it is now: the installer may have taken Girovo away.
+        let label = with(|ui| {
+          let now = ui.now();
+          ui.say = say(&ui.plan);
+          ui.say.why = why.map(|f| ui.plan.why(&f)).unwrap_or_default();
+          ui.line.fail(now);
+          (ui.primary, ui.say.primary)
+        });
+        if let Some((primary, Some(label))) = label {
+          let label = HSTRING::from(label);
           unsafe {
-            let _ = KillTimer(Some(window), TIMER);
-          }
-          fit(window, &ui);
-          place_buttons(&ui);
-          let label = match super::way_on(&ui.plan) {
-            WayOn::Open(_) => Some(words.open),
-            WayOn::Download(_) => Some(words.download),
-            WayOn::None => None,
-          };
-          unsafe {
-            let _ = ShowWindow(hwnd(ui.close), SW_SHOW);
-            if let Some(label) = label {
-              let label = HSTRING::from(label);
-              let _ = SetWindowTextW(hwnd(ui.primary), PCWSTR(label.as_ptr()));
-              let _ = ShowWindow(hwnd(ui.primary), SW_SHOW);
-            }
-            let _ = InvalidateRect(Some(window), None, false);
+            let _ = SetWindowTextW(hwnd(primary), PCWSTR(label.as_ptr()));
           }
         }
         LRESULT(0)
       }
+      WM_DRAWITEM => {
+        paint_button(unsafe { &*(lparam.0 as *const DRAWITEMSTRUCT) });
+        LRESULT(1)
+      }
       WM_DPICHANGED => {
-        if let Some(ui) = UI.get() {
-          let mut ui = ui.lock().unwrap();
+        let ready = with(|ui| {
           ui.dpi = ((wparam.0 & 0xffff) as u32).max(96);
-          make_fonts(&mut ui);
-          ui.icon = app_icon(&ui.plan, px(PLATE, ui.dpi));
-          let suggested = unsafe { &*(lparam.0 as *const RECT) };
-          unsafe {
-            let _ = SetWindowPos(window, None, suggested.left, suggested.top, suggested.right - suggested.left, suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
+          // The installer may be replacing the program just now: then the old picture, scaled.
+          if let Some(icon) = icon_picture(&ui.plan, ui.dpi) {
+            ui.icon = Some(icon);
           }
-          if ui.failure.is_some() {
-            place_buttons(&ui);
+          ui.height = ui.height_at(ui.now());
+          (ui.dpi, ui.height, ui.ready)
+        });
+        let suggested = unsafe { &*(lparam.0 as *const RECT) };
+        unsafe {
+          let _ = SetWindowPos(window, None, suggested.left, suggested.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        if let Some((dpi, height, ready)) = ready {
+          fit(window, dpi, height);
+          if ready {
+            place_buttons();
+          }
+          unsafe {
+            let _ = InvalidateRect(Some(window), None, false);
           }
         }
         LRESULT(0)
       }
       WM_COMMAND => {
         // Only after a failure, like WM_CLOSE below: Enter and Esc arrive
-        // here as commands at any time (super::pressed).
-        let failed = UI.get().is_some_and(|ui| ui.lock().unwrap().failure.is_some());
-        let Some(pressed) = super::pressed(wparam.0 & 0xffff, failed) else { return LRESULT(0) };
-        if pressed == Pressed::Primary {
-          if let Some(ui) = UI.get() {
-            match super::way_on(&ui.lock().unwrap().plan) {
-              WayOn::Open(app) => {
-                let _ = std::process::Command::new(app).spawn();
-              }
-              WayOn::Download(url) => {
-                let url = HSTRING::from(url);
-                unsafe { ShellExecuteW(None, w!("open"), PCWSTR(url.as_ptr()), None, None, SW_SHOWNORMAL) };
-              }
-              WayOn::None => {}
+        // here as commands at any time (super::pressed). The high word is the
+        // kind of notice; only 0 is a press.
+        if (wparam.0 >> 16) & 0xffff != 0 {
+          return LRESULT(0);
+        }
+        let mut id = wparam.0 & 0xffff;
+        let (failed, close) = with(|ui| (ui.failed(), ui.close)).unwrap_or((false, 0));
+        // Enter on the close button closes.
+        if id == ID_ENTER && close != 0 && unsafe { GetFocus() } == hwnd(close) {
+          id = ID_CLOSE;
+        }
+        let Some(pressed) = super::pressed(id, failed) else { return LRESULT(0) };
+        if pressed == Pressed::Primary
+          && let Some(way) = with(|ui| super::way_on(&ui.plan))
+        {
+          match way {
+            WayOn::Open(app) => {
+              let _ = std::process::Command::new(app).spawn();
             }
+            WayOn::Download(url) => {
+              let url = HSTRING::from(url);
+              unsafe { ShellExecuteW(None, w!("open"), PCWSTR(url.as_ptr()), None, None, SW_SHOWNORMAL) };
+            }
+            WayOn::None => {}
           }
         }
         let _ = unsafe { DestroyWindow(window) };
         LRESULT(0)
       }
-      WM_CTLCOLORBTN => {
-        // The buttons' corners in the card's colour.
-        let dark = UI.get().is_some_and(|ui| ui.lock().unwrap().dark);
-        LRESULT(unsafe { CreateSolidBrush(cref(if dark { DARK.card } else { LIGHT.card })) }.0 as isize)
-      }
       WM_CLOSE => {
         // While the installer works the window stays: closing it would only hide what is happening.
-        let failed = UI.get().is_some_and(|ui| ui.lock().unwrap().failure.is_some());
-        if failed {
+        if with(|ui| ui.failed()).unwrap_or(false) {
           let _ = unsafe { DestroyWindow(window) };
         }
         LRESULT(0)
@@ -1076,7 +1163,6 @@ mod ui {
       _ => unsafe { DefWindowProcW(window, msg, wparam, lparam) },
     }
   }
-
 }
 
 #[cfg(test)]
@@ -1220,6 +1306,16 @@ mod tests {
     assert_eq!(at("6.0.0-preview.3"), "Version 6.0.0 Preview 3");
     assert_eq!(at("7.0.0-next.202611111200.gabcdef0"), "Version 7.0.0 Next");
     assert_eq!(at("6.0.2"), "Version 6.0.2");
+    let named = Plan { name: "Girovo Nightly".into(), version: "7.1.0-nightly.202612250914.g25cfb3e".into(), ..Plan::default() };
+    assert_eq!(named.version_line(), "Version 7.1.0", "the title already says Nightly");
+  }
+
+  #[test]
+  fn the_window_names_the_edition() {
+    let de = Plan { name: "Girovo Nightly".into(), ..Plan::default() };
+    let en = Plan { english: true, ..de.clone() };
+    assert_eq!([de.title(), de.done(), de.opening()], ["Girovo Nightly wird aktualisiert", "Girovo Nightly ist aktuell", "Girovo Nightly wird geöffnet …"]);
+    assert_eq!([en.title(), en.done(), en.opening()], ["Updating Girovo Nightly", "Girovo Nightly is up to date", "Opening Girovo Nightly …"]);
   }
 
   #[test]

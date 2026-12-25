@@ -187,6 +187,12 @@ Each step lands on `nightly` and goes out as a 6.0.2 nightly when it works.
   as before. The helper's window stays at least 10 s and starts Girovo only
   after it has closed: it drops `/R` and `--force-run` from the installer's
   arguments and starts the app itself with what `/ARGS` had (`--updated`).
+  Its window since 7.1 (2026-12-25; DESIGN.md "The Update Window"):
+  `src/motion.rs` says when what moves (tested without a window),
+  `src/card.rs` draws it with GDI+ in Girovo's font (`fonts/make.py` cuts the
+  two files), `src/main.rs` holds the window. A debug build draws any moment
+  into a picture: `--snapshot out.bmp --light --at 6 [--failed] [--calm]
+  [--dpi 144]` and the usual arguments.
 - **5** built 2026-11-07: Einstellungen → Über Girovo → "Update aus Datei
   installieren" (the installed Windows app) or a `Girovo-*-Setup.exe` dropped
   on the window. `check_file` hashes it and looks for it in girovo.de's
