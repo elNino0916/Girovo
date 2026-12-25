@@ -10,7 +10,7 @@ import type { Session } from './session';
 // STATE_DIR is read when state-store.ts loads: the scratch directory first.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fints-statements-'));
 process.env.FINTS_STATE_DIR = dir;
-const { canAskByNumber, collectStatements, requestStatements } = await import('./bank-statements.ts');
+const { canAskByNumber, collectStatements, requestStatements, statementSeg } = await import('./bank-statements.ts');
 const { readHikau } = await import('./fints-statement-list.ts');
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -129,6 +129,24 @@ test('by number only where the bank has the overview, allows it, and wants no ap
   const bank = session({ noOverview: true });
   assert.deepEqual(await fetchAll(bank), { received: 0, added: 0, more: false, missed: 0, held: false });
   assert.equal(bank.sent.length, 1);
+});
+
+test('the way that has the PDF: HKEKP where the bank names only MT940 for HKEKA, as some Sparkassen do', () => {
+  const seg = (offers: string[], formats?: string[]) => statementSeg({
+    client: { config: {
+      getBankAccount: () => ({ accountNumber: ACCT }),
+      bankingInformation: { upd: { bankAccounts: [{ accountNumber: ACCT }] } },
+      isAccountTransactionSupported: (_a: unknown, id: string) => offers.includes(id),
+      getTransactionParameters: (id: string) => (id === 'HKEKA' && formats ? { supportedFormats: formats } : undefined),
+    } },
+  } as unknown as Session, ACCT);
+  assert.equal(seg(['HKEKA', 'HKEKP'], ['1']), 'HKEKP');
+  assert.equal(seg(['HKEKA', 'HKEKP'], ['1', '3']), 'HKEKA');
+  // Not named at all: as before. MT940 is still better than nothing.
+  assert.equal(seg(['HKEKA', 'HKEKP']), 'HKEKA');
+  assert.equal(seg(['HKEKA'], ['1']), 'HKEKA');
+  assert.equal(seg(['HKEKP']), 'HKEKP');
+  assert.equal(seg([]), null);
 });
 
 test('HIKAU: number and year; the year from the day it was made where it is left out', () => {

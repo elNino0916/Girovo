@@ -1,8 +1,9 @@
 // The bank's own Kontoauszüge over FinTS: fetched, and kept as they arrive
 // (lib/doc-store.ts keepStatements). Over HKEKA where the account offers it —
 // the PDF format where the bank does — and over HKEKP ("Kontoauszug im
-// PDF-Format", lib/fints-statement-pdf.ts) where that is all it offers, as
-// some Sparkassen do. Both answers come in one shape.
+// PDF-Format", lib/fints-statement-pdf.ts) where that is all it offers, or the
+// only one of the two with a PDF: some Sparkassen name nothing but MT940 for
+// HKEKA. Both answers come in one shape.
 //
 // The bank hands out one statement per request and says when another is
 // waiting (an Aufsetzpunkt, `nextOffset`). After the approval the rest come
@@ -26,13 +27,15 @@ import type { Session } from './session';
 /** The two ways a bank hands out its Kontoauszüge. */
 export type StatementSeg = 'HKEKA' | typeof PDF_STATEMENT_SEG;
 
-/** How this account's statements are fetched: HKEKA where the account offers it, else HKEKP; null for neither. */
+/** How this account's statements are fetched: HKEKA, unless the bank names no PDF for it and the account offers HKEKP; null for neither. */
 export function statementSeg(s: Session, accountNumber: string): StatementSeg | null {
   const config = s.client.config;
   const account = bankAccountOf(config, accountNumber);
-  if (config.isAccountTransactionSupported(account, 'HKEKA')) return 'HKEKA';
-  if (config.isAccountTransactionSupported(account, PDF_STATEMENT_SEG)) return PDF_STATEMENT_SEG;
-  return null;
+  const hkeka = config.isAccountTransactionSupported(account, 'HKEKA');
+  const hkekp = config.isAccountTransactionSupported(account, PDF_STATEMENT_SEG);
+  const formats = config.getTransactionParameters<{ supportedFormats?: string[] }>('HKEKA')?.supportedFormats;
+  if (hkeka && !(hkekp && formats?.length && !formats.includes(StatementFormat.PDF))) return 'HKEKA';
+  return hkekp ? PDF_STATEMENT_SEG : null;
 }
 
 /** One request for the account's waiting statements, from `offset` on, or for one by number — each a dialog of its own, as lib-fints runs HKEKA. */
