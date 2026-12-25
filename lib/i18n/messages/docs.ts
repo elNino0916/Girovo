@@ -59,6 +59,7 @@ export const de = {
     /** After a fetch. */
     added: (n: number) => (n === 1 ? '1 neuer Auszug gespeichert.' : `${n} neue Auszüge gespeichert.`),
     nothingNew: 'Deine Bank hat keine neuen Auszüge bereitgestellt.',
+    missed: (n: number) => (n === 1 ? 'Einen weiteren hat sie aufgeführt, aber nicht geschickt.' : `${n} weitere hat sie aufgeführt, aber nicht geschickt.`),
     more: 'Es gibt noch mehr. Ruf die Auszüge noch einmal ab.',
     held: 'Nicht alle ließen sich speichern. Speichere sie vor dem Abmelden, sonst sind sie weg.',
     /** Said while none are kept: why Girovo keeps every one. */
@@ -155,6 +156,7 @@ export const en: typeof de = {
     none: 'No statements saved yet',
     added: (n) => (n === 1 ? '1 new statement saved.' : `${n} new statements saved.`),
     nothingNew: 'Your bank has not provided any new statements.',
+    missed: (n) => (n === 1 ? 'It lists one more, but did not send it.' : `It lists ${n} more, but did not send them.`),
     more: 'There are more. Load the statements again.',
     held: 'Not all of them could be saved. Save them before you log out, or they are gone.',
     delivered: 'Some banks offer a statement only once. That is why Girovo keeps every one.',

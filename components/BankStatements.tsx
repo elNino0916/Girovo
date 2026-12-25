@@ -62,6 +62,7 @@ export function BankStatements({ account, open, onClose }: { account: Serialized
         ) : last.answer && (
           <Alert tone={last.answer.held ? 'warn' : last.answer.added ? 'success' : 'info'} className="mt-4">
             <p>{last.answer.added ? words.added(last.answer.added) : words.nothingNew}</p>
+            {last.answer.missed > 0 && <p className="mt-1">{words.missed(last.answer.missed)}</p>}
             {last.answer.more && <p className="mt-1">{words.more}</p>}
             {last.answer.held && <p className="mt-1">{words.held}</p>}
           </Alert>

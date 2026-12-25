@@ -1435,7 +1435,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
         const fresh = want.filter((w) => !known.some((d) => d.year === w.year && d.number === w.month))
           .map((w) => statementDoc(acct, w.year, w.month));
         setDocs((d) => [...d, ...fresh]);
-        setStatementFetches((f) => ({ ...f, [acct]: { at: Date.now(), answer: { received: 3, added: fresh.length, more: false, held: false }, error: null } }));
+        setStatementFetches((f) => ({ ...f, [acct]: { at: Date.now(), answer: { received: 3, added: fresh.length, more: false, missed: 0, held: false }, error: null } }));
       },
       retry: () => { finish(); void fetchBankStatements(account); },
       onCancelled: finish,

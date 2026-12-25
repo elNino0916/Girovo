@@ -295,6 +295,8 @@ export type BankStatementsAnswer = {
   added: number;
   /** The bank has more waiting than this read fetched. */
   more: boolean;
+  /** Statements the bank lists but did not hand out. */
+  missed: number;
   /** Some could not be kept on this machine: they are held for this session only. */
   held: boolean;
 };
