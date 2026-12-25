@@ -43,6 +43,8 @@ export type PopularBank = {
   name: string;
   brand: Brand;
   country: Country;
+  /** An online bank or payment service: shown apart from its country's banks. */
+  online?: true;
   /** Reached through FinTS/Connect, which costs money (lib/fints-connect.ts). */
   connect?: true;
   /** Nationwide banks resolve to one BLZ … */
@@ -221,7 +223,7 @@ export const bankCount = institutes.length;
 // Sparkasse/VR entries have no fixed BLZ — the user finds their local institute
 // via the search — so the quick picks are the big nationwide banks.
 // ---------------------------------------------------------------------------
-const PRESETS: Omit<PopularBank, 'country' | 'connect'>[] = [
+const PRESETS: Omit<PopularBank, 'country' | 'connect' | 'online'>[] = [
   { key: 'sparkasse', name: 'Sparkasse', brand: 'sparkasse', search: 'Sparkasse' },
   { key: 'vrbank', name: 'Volksbank / VR-Bank', brand: 'vrbank', search: 'Volksbank' },
   { key: 'ing', name: 'ING', brand: 'ing', blz: '50010517' },
@@ -241,8 +243,10 @@ const PRESETS: Omit<PopularBank, 'country' | 'connect'>[] = [
   { key: 'gls', name: 'GLS Bank', brand: 'gls', blz: '43060967' },
 ];
 
+type ConnectPreset = { key: string; name: string; provider: string };
+
 /** Austria's picks: all through FinTS/Connect, by their name there. */
-const AUSTRIAN_PRESETS: { key: string; name: string; provider: string }[] = [
+const AUSTRIAN_PRESETS: ConnectPreset[] = [
   { key: 'erstebank', name: 'Erste Bank', provider: 'Erste Bank und Sparkassen' },
   { key: 'raiffeisenat', name: 'Raiffeisen', provider: 'Raiffeisenbanken' },
   { key: 'bankaustria', name: 'Bank Austria', provider: 'UniCredit Bank Austria' },
@@ -251,6 +255,18 @@ const AUSTRIAN_PRESETS: { key: string; name: string; provider: string }[] = [
   { key: 'oberbank', name: 'Oberbank', provider: 'Oberbank' },
   { key: 'easybank', name: 'easybank', provider: 'easybank' },
   { key: 'bank99', name: 'bank99', provider: 'bank99' },
+];
+
+/** Online banks and payment services, likewise. */
+const ONLINE_PRESETS: ConnectPreset[] = [
+  { key: 'paypal', name: 'PayPal', provider: 'PayPal' },
+  { key: 'n26', name: 'N26', provider: 'N26 Bank' },
+  { key: 'revolut', name: 'Revolut', provider: 'Revolut' },
+  { key: 'c24', name: 'C24', provider: 'C24 Bank' },
+  { key: 'amex', name: 'American Express', provider: 'American Express' },
+  { key: 'tomorrow', name: 'Tomorrow', provider: 'Tomorrow' },
+  { key: 'vivid', name: 'Vivid', provider: 'Vivid (Banking Circle)' },
+  { key: 'qonto', name: 'Qonto', provider: 'Qonto' },
 ];
 
 const germanPicks = PRESETS
@@ -264,12 +280,16 @@ const germanPicks = PRESETS
   })
   .filter((p): p is PopularBank => !!p);
 
-const austrianPicks = AUSTRIAN_PRESETS.flatMap(({ key, name, provider }): PopularBank[] => {
+const connectPicks = (presets: ConnectPreset[]) => presets.flatMap(({ key, name, provider }): PopularBank[] => {
   const p = CONNECT_PROVIDERS.find((c) => c.name === provider);
   return p
     ? [{ key, name, brand: p.brand ?? 'generic', country: p.country, connect: true, blz: FINTS_CONNECT.blz, url: FINTS_CONNECT.url, bic: '', fullName: p.name }]
     : [];
 });
 
-/** Both countries' picks; the login shows one country at a time. */
-export const POPULAR_BANKS: PopularBank[] = [...germanPicks, ...austrianPicks];
+/** Every group's picks; the login shows one at a time: a country's, or the online banks. */
+export const POPULAR_BANKS: PopularBank[] = [
+  ...germanPicks,
+  ...connectPicks(AUSTRIAN_PRESETS),
+  ...connectPicks(ONLINE_PRESETS).map((p) => ({ ...p, online: true as const })),
+];

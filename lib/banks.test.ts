@@ -94,11 +94,15 @@ test('FinTS/Connect: its banks are found by name, town and country, and marked',
   }
 });
 
-test('quick picks: eight or more for each country, Austria through FinTS/Connect', () => {
+test('quick picks: eight or more for each country and eight online banks, the latter and all Austrian ones through FinTS/Connect', () => {
   const at = POPULAR_BANKS.filter((b) => b.country === 'AT');
   assert.equal(at.length, 8);
   assert.ok(at.every((b) => b.connect && b.blz === '92020000' && b.fullName));
-  assert.ok(POPULAR_BANKS.filter((b) => b.country === 'DE' && !b.connect).length >= 8);
+  const online = POPULAR_BANKS.filter((b) => b.online);
+  assert.equal(online.length, 8);
+  assert.ok(online.every((b) => b.connect && b.blz === '92020000' && b.fullName));
+  assert.ok(POPULAR_BANKS.filter((b) => b.country === 'DE' && !b.online).length >= 8);
+  assert.ok(POPULAR_BANKS.every((b) => b.country !== 'DE' || !b.connect === !b.online), 'Germany\'s own picks are free');
   assert.equal(new Set(POPULAR_BANKS.map((b) => b.key)).size, POPULAR_BANKS.length);
 });
 

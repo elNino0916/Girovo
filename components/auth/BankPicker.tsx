@@ -26,7 +26,7 @@ import { IS_ANDROID } from '@/lib/platform';
 import { BankLogo } from '../BankLogo';
 import { FLAG_SEGMENTS, FlagLabel } from '../Flag';
 import type { BankSearchHit, ChosenBank } from '../FintsProvider';
-import { CloseIcon, SearchIcon } from '../icons';
+import { CloseIcon, PhoneIcon, SearchIcon } from '../icons';
 import { Alert, Button, IconButton, Input, Segmented, Skeleton, Spinner, Tag, cx } from '../ui';
 import { startDemo } from '../demo/demo-mode';
 import { PrivacyNote } from './AuthShell';
@@ -36,6 +36,9 @@ import { fmtBlz } from './format';
 /** What the search route returns at most (lib/banks.ts searchBanks). */
 const SEARCH_LIMIT = 25;
 const QUICK_PICKS = 8;
+
+/** Which quick picks show: a country's banks, or the online banks of any. */
+type PickGroup = Country | 'online';
 
 /** Tile names that hold one line under four across (the tile's logo and the search say the rest). */
 const TILE_LABEL: Record<string, string> = {
@@ -267,13 +270,13 @@ export function BankPicker({
     return () => clearTimeout(t);
   }, [banks.length]);
 
-  // Which country's banks the quick picks show. Austria first only where the
+  // Austria first only where the
   // device itself is set to it; read after mount, the server cannot know.
-  const [country, setCountry] = useState<Country>('DE');
+  const [group, setGroup] = useState<PickGroup>('DE');
   useEffect(() => {
-    if (/-AT$/i.test(navigator.language)) setCountry('AT');
+    if (/-AT$/i.test(navigator.language)) setGroup('AT');
   }, []);
-  const picks = banks.filter((b) => b.country === country).slice(0, QUICK_PICKS);
+  const picks = banks.filter((b) => (b.online ? 'online' : b.country) === group).slice(0, QUICK_PICKS);
   const picksNoteId = `${inputId}-picks-note`;
   const paid = picks.some((b) => b.connect);
 
@@ -423,13 +426,25 @@ export function BankPicker({
             <h2 id={`${inputId}-popular`} className="text-[13px] leading-snug font-semibold text-ink-2">
               {tr.quickPicks}
             </h2>
-            <Segmented<Country>
-              aria-label={tr.country}
+            <Segmented<PickGroup>
+              aria-label={tr.pickGroup}
               size="sm"
               className={FLAG_SEGMENTS}
-              value={country}
-              onChange={setCountry}
-              options={(['DE', 'AT'] as const).map((c) => ({ value: c, label: <FlagLabel of={c} name={tr.countries[c]} /> }))}
+              value={group}
+              onChange={setGroup}
+              options={[
+                ...(['DE', 'AT'] as const).map((c) => ({ value: c, label: <FlagLabel of={c} name={tr.countries[c]} /> })),
+                {
+                  value: 'online' as const,
+                  // A phone, not a globe: on this screen the globe is the language.
+                  label: (
+                    <span title={tr.onlineBanks} className="flex items-center">
+                      <span aria-hidden className="grid h-[15px] w-[21px] place-items-center"><PhoneIcon size={15} /></span>
+                      <span className="sr-only">{tr.onlineBanks}</span>
+                    </span>
+                  ),
+                },
+              ]}
             />
           </div>
           <QuickPicks banks={picks} logoFiles={logoFiles} onPick={pickPopular} noteId={paid ? picksNoteId : undefined} />
@@ -457,7 +472,7 @@ export function BankPicker({
 function QuickPicks({
   banks, logoFiles, onPick, noteId,
 }: {
-  /** One country's, at most QUICK_PICKS of them. */
+  /** One group's, at most QUICK_PICKS of them. */
   banks: PopularBank[];
   logoFiles: Record<string, string>;
   onPick: (b: PopularBank) => void;

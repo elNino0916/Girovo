@@ -1324,6 +1324,14 @@ const POPULAR: PopularBank[] = [
   { key: 'oberbank', name: 'Oberbank', brand: 'oberbank', country: 'AT', connect: true, blz: '92020000', bic: '', fullName: 'Oberbank' },
   { key: 'easybank', name: 'easybank', brand: 'easybank', country: 'AT', connect: true, blz: '92020000', bic: '', fullName: 'easybank' },
   { key: 'bank99', name: 'bank99', brand: 'bank99', country: 'AT', connect: true, blz: '92020000', bic: '', fullName: 'bank99' },
+  { key: 'paypal', name: 'PayPal', brand: 'paypal', country: 'DE', online: true, connect: true, blz: '92020000', bic: '', fullName: 'PayPal' },
+  { key: 'n26', name: 'N26', brand: 'n26', country: 'DE', online: true, connect: true, blz: '92020000', bic: '', fullName: 'N26 Bank' },
+  { key: 'revolut', name: 'Revolut', brand: 'revolut', country: 'DE', online: true, connect: true, blz: '92020000', bic: '', fullName: 'Revolut' },
+  { key: 'c24', name: 'C24', brand: 'c24', country: 'DE', online: true, connect: true, blz: '92020000', bic: '', fullName: 'C24 Bank' },
+  { key: 'amex', name: 'American Express', brand: 'amex', country: 'DE', online: true, connect: true, blz: '92020000', bic: '', fullName: 'American Express' },
+  { key: 'tomorrow', name: 'Tomorrow', brand: 'tomorrow', country: 'DE', online: true, connect: true, blz: '92020000', bic: '', fullName: 'Tomorrow' },
+  { key: 'vivid', name: 'Vivid', brand: 'vivid', country: 'DE', online: true, connect: true, blz: '92020000', bic: '', fullName: 'Vivid (Banking Circle)' },
+  { key: 'qonto', name: 'Qonto', brand: 'qonto', country: 'DE', online: true, connect: true, blz: '92020000', bic: '', fullName: 'Qonto' },
 ];
 
 let cache: MockData | null = null;
