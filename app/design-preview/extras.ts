@@ -10,6 +10,7 @@ import { txCreditorId } from '@/lib/categories';
 import { addDaysKey, bankDay } from '@/lib/format';
 
 let seq = 0;
+let mailboxReads = 0;
 
 type Reply =
   | { answer: Record<string, unknown> }
@@ -75,7 +76,11 @@ export function mockExtra(path: string, body: Record<string, unknown>, today: st
     case '/api/depot-moves':
       return { answer: { ...from, moves: moves(today), from: addDaysKey(today, -365), complete: true, unreadable: 0, readAt: new Date().toISOString() } };
     case '/api/mailbox':
-      return { answer: { ...from, mails: mails(today), complete: true, unreadable: 0 } };
+      // Loaded again, the bank sends nothing: that state is there to look at too.
+      mailboxReads += 1;
+      return { answer: mailboxReads % 2
+        ? { ...from, mails: mails(today), complete: true, unreadable: 0, bankSays: [] }
+        : { ...from, mails: [], complete: true, unreadable: 0, bankSays: ['Es liegen keine Nachrichten vor.'] } };
     default: {
       const pdf = String(body.ref).endsWith('txt') ? null : { fileName: 'Bedingungen.pdf', ext: 'pdf', mime: 'application/pdf', text: null, data: text64('%PDF-1.4\n%%EOF') };
       return { answer: { ...from, documents: [pdf ?? { fileName: null, ext: 'txt', mime: 'text/plain', text: mailText, data: text64(mailText) }] } };

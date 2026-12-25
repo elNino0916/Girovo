@@ -255,7 +255,7 @@ export function useBankExtras(deps: ExtrasDeps) {
     void read<Extract<MailboxResponse, { needsTan: false }>, 'mailbox'>({
       account, path: '/api/mailbox', done: 'mailbox', wait: 'mailbox', loading: { kind: 'mailbox', key: acct },
       // Every read hands out new handles: what was opened under the old ones goes.
-      apply: ({ mails, complete, unreadable }) => setMailboxes((m) => ({ ...m, [acct]: { mails, complete, unreadable, loadedAt: Date.now() } })),
+      apply: ({ mails, complete, unreadable, bankSays }) => setMailboxes((m) => ({ ...m, [acct]: { mails, complete, unreadable, bankSays, loadedAt: Date.now() } })),
       fail: (message) => setMailboxErrors((e) => ({ ...e, [acct]: { message, at: Date.now() } })),
       unreadable: () => msgs().mailbox.route.listFailed,
     });

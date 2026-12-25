@@ -269,7 +269,13 @@ export type SerializedMail = {
   receiptUntil: string | null;
 };
 
-export type MailboxAnswer = { mails: SerializedMail[]; complete: boolean; unreadable: number };
+export type MailboxAnswer = {
+  mails: SerializedMail[];
+  complete: boolean;
+  unreadable: number;
+  /** With no message at all: what the bank said about it, in its own words. Empty where it said nothing. */
+  bankSays: string[];
+};
 
 /** What a message holds: a file, and its words where it is text or markup. */
 export type MailDocument = {

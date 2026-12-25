@@ -28,5 +28,5 @@ export const POST = wrap(async (req: Request) => {
     return json({ ...tanPayload(resp, s), accountNumber } satisfies MailboxResponse);
   }
   if (!resp.success) return fail(bankAnswerText(resp) || words.listFailed);
-  return json({ needsTan: false, accountNumber, ...holdMails(s, interaction.read) } satisfies MailboxResponse);
+  return json({ needsTan: false, accountNumber, ...holdMails(s, interaction.read, resp.bankAnswers) } satisfies MailboxResponse);
 });

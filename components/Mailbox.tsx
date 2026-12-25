@@ -32,7 +32,7 @@ export function Mailboxes() {
 }
 
 function Mailbox({ account, bank }: { account: SerializedAccount; bank: string | null }) {
-  const { mailboxes, mailboxErrors, extraLoading, loadMailbox, busy } = useFints();
+  const { accounts, bankOf, mailboxes, mailboxErrors, extraLoading, loadMailbox, busy } = useFints();
   const t = useT();
   const words = t.mailbox;
   const id = useId();
@@ -41,6 +41,8 @@ function Mailbox({ account, bank }: { account: SerializedAccount; bank: string |
   const error = mailboxErrors[acct]?.message;
   const loading = extraLoading?.kind === 'mailbox' && extraLoading.key === acct;
   const unread = info?.mails.filter((m) => !m.read).length ?? 0;
+  // Kontoauszüge lie in the bank's own Postfach, but come to Girovo another way (components/BankStatements.tsx).
+  const hasStatements = accounts.some((a) => a.canBankStatements && bankOf(a)?.key === bankOf(account)?.key);
   return (
     <section aria-labelledby={id}>
       <div className="mb-3">
@@ -57,7 +59,11 @@ function Mailbox({ account, bank }: { account: SerializedAccount; bank: string |
               {info.mails.map((m) => <MailItem key={m.ref} mail={m} account={account} />)}
             </ul>
           ) : (
-            <p className="rounded-[8px] bg-inset px-4 py-3.5 text-[14px] leading-snug text-ink-2">{words.none}</p>
+            <div className="space-y-1.5 rounded-[8px] bg-inset px-4 py-3.5 text-[14px] leading-snug text-ink-2">
+              <p className="text-ink">{words.none}</p>
+              {info.bankSays.map((text) => <p key={text} className="[overflow-wrap:anywhere]">{words.bankSays(text)}</p>)}
+              <p>{words.noneHint}{hasStatements && ` ${words.statementsHint}`}</p>
+            </div>
           )}
           {(!info.complete || info.unreadable > 0) && (
             <Alert tone="warn">

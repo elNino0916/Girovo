@@ -93,6 +93,19 @@ test('the list in the session: handles for the page, the bank\'s ids kept, the l
   assert.ok(!JSON.stringify(a).includes('D2'));
 });
 
+test('no message: what the bank said about it goes along, not its notes on the dialog', () => {
+  const s = { mails: new Map<string, string>() };
+  const none = { items: [], complete: true, unreadable: 0 };
+  const codes = [
+    { code: 20, text: 'Auftrag ausgeführt.' }, { code: 3060, text: 'Es liegen Warnungen vor.' },
+    { code: 3076, text: 'Starke Kundenauthentifizierung nicht notwendig.' }, { code: 3010, text: 'Es liegen keine Nachrichten vor.' },
+  ];
+  assert.deepEqual(quietly(() => holdMails(s, none, codes)).bankSays, ['Es liegen keine Nachrichten vor.']);
+  assert.deepEqual(quietly(() => holdMails(s, none)).bankSays, []);
+  // One is there, or one could not be read: then the note is not about an empty list.
+  assert.deepEqual(quietly(() => holdMails(s, { ...none, unreadable: 1 }, codes)).bankSays, []);
+});
+
 test('HKKAA: the document id alone, and only that message is taken from the answer', () => {
   const i = new MailReadInteraction('DOC:1');
   assert.equal(wire(i.createSegments(fakeConfig())[0]), "HKKAA:3:1+DOC?:1'");

@@ -222,7 +222,7 @@ export const POST = wrap(async (req: Request) => {
     } satisfies TanPollResponse);
   }
   if (pending.type === 'mailbox') {
-    return json({ status: 'done', kind: 'mailbox', accountNumber, ...holdMails(s, paged<ReadMail>()) } satisfies TanPollResponse);
+    return json({ status: 'done', kind: 'mailbox', accountNumber, ...holdMails(s, paged<ReadMail>(), resp.bankAnswers) } satisfies TanPollResponse);
   }
   if (pending.type === 'mail') {
     return json({ status: 'done', kind: 'mail', accountNumber, documents: resp.mailDocuments ?? [] } satisfies TanPollResponse);

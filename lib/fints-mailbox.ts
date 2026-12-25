@@ -16,7 +16,7 @@
 //   - The receipt some messages ask for (HKQTG, "Quittung offen") is not sent:
 //     it can be a legal statement. The list says that one is open.
 
-import type { FinTSConfig, Message, Segment } from 'lib-fints';
+import type { BankAnswer, FinTSConfig, Message, Segment } from 'lib-fints';
 import {
   AlphaNumeric, Binary, CustomerOrderInteraction, DataGroup, InternationalAccountGroup, Numeric, SegmentDefinition, registerSegmentDefinition,
 } from './fints-internals.js';
@@ -203,8 +203,24 @@ export class MailListInteraction extends PagedInteraction<ReadMail> {
   }
 }
 
-/** The list for the browser, newest first; the bank's document ids stay in the session. */
-export function holdMails(s: Pick<Session, 'mails'>, read: PagedRead<ReadMail>): MailboxAnswer {
+/** Notes about the approval, the dialog or the paging: they say nothing about the Postfach. */
+const NOT_ABOUT_MAIL = new Set([3040, 3050, 3060, 3072, 3076, 3905, 3920, 3955, 3956, 3957]);
+
+/** The bank's own notes on an answer without a message ("Es liegen keine Nachrichten vor"), each once. */
+function notesOf(answers: readonly BankAnswer[] | undefined): string[] {
+  return [...new Set((answers ?? [])
+    .filter((a) => a.code >= 3000 && a.code < 4000 && !NOT_ABOUT_MAIL.has(a.code))
+    .map((a) => repairBankText(a.text ?? '').trim())
+    .filter(Boolean))];
+}
+
+/**
+ * The list for the browser, newest first; the bank's document ids stay in the
+ * session. No message is not the same as an empty Postfach: a bank may keep
+ * more in its online banking than it hands out here (a VR bank's Kontoauszüge,
+ * say), so its own words go along.
+ */
+export function holdMails(s: Pick<Session, 'mails'>, read: PagedRead<ReadMail>, answers?: readonly BankAnswer[]): MailboxAnswer {
   s.mails.clear();
   const mails = read.items.map(({ mail, documentId }): SerializedMail => {
     const ref = newOrderRef();
@@ -212,7 +228,7 @@ export function holdMails(s: Pick<Session, 'mails'>, read: PagedRead<ReadMail>):
     return { ...mail, ref };
   }).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   console.log(`[mailbox] ${HKPOF.Id} mails=${mails.length} unreadable=${read.unreadable} complete=${read.complete}`);
-  return { mails, complete: read.complete, unreadable: read.unreadable };
+  return { mails, complete: read.complete, unreadable: read.unreadable, bankSays: mails.length || read.unreadable ? [] : notesOf(answers) };
 }
 
 type KaaFields = {
