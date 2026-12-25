@@ -6,7 +6,11 @@
 //
 // Layouts from the specification (Rel. 2022, C.9.10.3 and C.9.10.4); the
 // parameters checked against Atruvia's and GLS' own (phpFinTS' test data).
-// Not tried against a real bank yet.
+// A VR bank answered HKPOF with 3010 "*Es liegen keine Nachrichten vor" while
+// its website's Postfach held Kontoauszüge and Rechnungsabschlüsse
+// (2026-12-25). Atruvia offers v1 with one kind, 100 Kundenmitteilung, and v1
+// has no field for older or archived ones: there is nothing else to ask for.
+// A list with messages in it has not been seen from a real bank yet.
 //
 //   - The Postfach belongs to the login, not to an account: HKPOF names none.
 //     Banks still grant it in each account's UPD, which is where the app
@@ -206,11 +210,11 @@ export class MailListInteraction extends PagedInteraction<ReadMail> {
 /** Notes about the approval, the dialog or the paging: they say nothing about the Postfach. */
 const NOT_ABOUT_MAIL = new Set([3040, 3050, 3060, 3072, 3076, 3905, 3920, 3955, 3956, 3957]);
 
-/** The bank's own notes on an answer without a message ("Es liegen keine Nachrichten vor"), each once. */
+/** The bank's own notes on an answer without a message ("*Es liegen keine Nachrichten vor"), each once, without Atruvia's leading asterisk. */
 function notesOf(answers: readonly BankAnswer[] | undefined): string[] {
   return [...new Set((answers ?? [])
     .filter((a) => a.code >= 3000 && a.code < 4000 && !NOT_ABOUT_MAIL.has(a.code))
-    .map((a) => repairBankText(a.text ?? '').trim())
+    .map((a) => repairBankText(a.text ?? '').replace(/^[\s*]+/, '').trim())
     .filter(Boolean))];
 }
 

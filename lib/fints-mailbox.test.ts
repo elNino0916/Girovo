@@ -98,7 +98,7 @@ test('no message: what the bank said about it goes along, not its notes on the d
   const none = { items: [], complete: true, unreadable: 0 };
   const codes = [
     { code: 20, text: 'Auftrag ausgeführt.' }, { code: 3060, text: 'Es liegen Warnungen vor.' },
-    { code: 3076, text: 'Starke Kundenauthentifizierung nicht notwendig.' }, { code: 3010, text: 'Es liegen keine Nachrichten vor.' },
+    { code: 3076, text: 'Starke Kundenauthentifizierung nicht notwendig.' }, { code: 3010, text: '*Es liegen keine Nachrichten vor.' },
   ];
   assert.deepEqual(quietly(() => holdMails(s, none, codes)).bankSays, ['Es liegen keine Nachrichten vor.']);
   assert.deepEqual(quietly(() => holdMails(s, none)).bankSays, []);
