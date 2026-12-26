@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- main's shortcuts, for a source build's application ID (docs/source-builds.md). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="transfer"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_transfer"
+        android:shortcutShortLabel="@string/shortcut_transfer"
+        android:shortcutLongLabel="@string/shortcut_transfer">
+        <intent
+            android:action="de.elnino0916.android.girovo.TRANSFER"
+            android:targetPackage="local.eigenerbuild.android"
+            android:targetClass="de.elnino0916.android.girovo.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="scan"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_scan"
+        android:shortcutShortLabel="@string/shortcut_scan"
+        android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent
+            android:action="de.elnino0916.android.girovo.SCAN"
+            android:targetPackage="local.eigenerbuild.android"
+            android:targetClass="de.elnino0916.android.girovo.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="request"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_request"
+        android:shortcutShortLabel="@string/shortcut_request"
+        android:shortcutLongLabel="@string/shortcut_request">
+        <intent
+            android:action="de.elnino0916.android.girovo.REQUEST"
+            android:targetPackage="local.eigenerbuild.android"
+            android:targetClass="de.elnino0916.android.girovo.MainActivity" />
+    </shortcut>
+</shortcuts>

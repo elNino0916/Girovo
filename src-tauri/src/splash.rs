@@ -85,7 +85,7 @@ fn model(s: &State) -> Value {
     .iter()
     .enumerate()
     .map(|(i, key)| {
-      let mut label = Words::step(s.lang, key).to_string();
+      let mut label = crate::edition::own(Words::step(s.lang, key));
       if *key == "downloading" && s.current == "downloading" {
         if let Some(p) = s.progress {
           label = format!("{label} · {}", Words::progress(s.lang, p));
@@ -388,7 +388,7 @@ mod tests {
     let m = model(&state());
     let keys: Vec<&str> = m["steps"].as_array().unwrap().iter().map(|s| s["key"].as_str().unwrap()).collect();
     assert_eq!(keys, ["preparing", "opening"]);
-    assert_eq!(m["title"], "Girovo wird gestartet");
+    assert_eq!(m["title"], crate::edition::named("Girovo wird gestartet"));
     assert_eq!(m["steps"][0]["state"], "active");
     assert_eq!(m["version"], "Version 6.0.0");
   }
@@ -404,7 +404,7 @@ mod tests {
     let keys: Vec<&str> = m["steps"].as_array().unwrap().iter().map(|s| s["key"].as_str().unwrap()).collect();
     assert_eq!(keys, ["preparing", "checking", "downloading", "installing", "starting"]);
     assert_eq!(m["steps"][2]["label"], "Update herunterladen · 42 %");
-    assert_eq!(m["title"], "Girovo wird aktualisiert");
+    assert_eq!(m["title"], crate::edition::named("Girovo wird aktualisiert"));
     assert_eq!(m["version"], "Version 6.0.0 → 6.0.1");
   }
 

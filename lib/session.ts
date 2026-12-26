@@ -24,6 +24,7 @@ import type { DaySpan } from './history';
 import type { StatementSeg } from './bank-statements';
 import type { OrderSchedule } from './order-schedule';
 import { isPinRefusal } from './bank-answer';
+import { OFFICIAL } from './edition.ts';
 import { findSessionsWith } from './history-store';
 import { fintsProductVersion } from './product-version';
 import { removeSecurityKeys } from './security-key';
@@ -51,6 +52,12 @@ export const asClientEx = (client: FinTSClient): FinTSClientEx =>
 //   1. the FINTS_PRODUCT_ID environment variable, or
 //   2. config.json in the project root  { "productId": "...", … }
 //
+// Girovo's own IDs are not in the repository: the official builds carry them
+// in the config.json they are given (scripts/official.ts), and the website
+// run from the owner's checkout reads official.json over it. A source build
+// (OFFICIAL false) needs an ID of its own; without one it logs in nowhere
+// (bankLoginAllowed) and shows the demo.
+//
 // The version beside it is Girovo's own major.minor unless one is set
 // (lib/product-version.ts): FinTS allows it five characters.
 // ---------------------------------------------------------------------------
@@ -67,9 +74,16 @@ let fileConfig: FileConfig = {};
 try {
   fileConfig = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'config.json'), 'utf8'));
 } catch { /* config.json is optional */ }
+if (OFFICIAL) {
+  try {
+    fileConfig = { ...fileConfig, ...JSON.parse(fs.readFileSync(path.join(process.cwd(), 'official.json'), 'utf8')) as FileConfig };
+  } catch { /* built into config.json already, or not here */ }
+}
 
 export const PLACEHOLDER_ID = 'MEINEBANKINGAPP0001';
 export const PRODUCT_ID = process.env.FINTS_PRODUCT_ID || fileConfig.productId || PLACEHOLDER_ID;
+/** Whether this build may log in to a bank: a source build only with a product ID of its own. */
+export const bankLoginAllowed = OFFICIAL || PRODUCT_ID !== PLACEHOLDER_ID;
 /** Tried where a bank does not know PRODUCT_ID yet (9078) — lib/product-fallback.ts. */
 export const FALLBACK_PRODUCT_ID = process.env.FINTS_FALLBACK_PRODUCT_ID || fileConfig.fallbackProductId || null;
 export const PRODUCT_VERSION = fintsProductVersion(

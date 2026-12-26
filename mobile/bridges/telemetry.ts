@@ -3,7 +3,7 @@
 // with where they happened; usage only after the user's yes ("Nutzungsdaten
 // teilen", asked once on the Übersicht, changeable in the Sitzung panel); only
 // the events and fields that module declares. Sent by the vendored SDK
-// (../telemetry/telemetry-sdk.mjs) to config.json's endpoint, through the app's
+// (../telemetry/telemetry-sdk.mjs) to the official build's endpoint, through the app's
 // native HTTP like every other request.
 //
 // The page reaches it as it reaches the desktop shell's (window.electronTelemetry),
@@ -19,7 +19,8 @@
 
 import telemetry from '../telemetry/telemetry.cjs';
 import { createTelemetry } from '../telemetry/telemetry-sdk.mjs';
-import config from '../../config.json';
+import { CONFIG as config } from 'girovo:config';
+import { OFFICIAL } from '@/lib/edition';
 import { GirovoDevice } from '../native';
 
 type Hub = ReturnType<typeof telemetry.createTelemetryHub>;
@@ -70,6 +71,11 @@ export const reportError = (err: unknown, where: Record<string, string | boolean
 
 /** Installs the page's bridge at once; reports start once the SDK is set up. */
 export function startTelemetry(): void {
+  // A source build reports to nobody and asks for no consent (docs/source-builds.md).
+  if (!OFFICIAL) {
+    settle();
+    return;
+  }
   window.electronTelemetry = {
     consent: () => hub.consent(),
     setConsent: async (on) => hub.setConsent(on),

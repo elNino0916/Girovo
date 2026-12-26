@@ -8,6 +8,8 @@
 //   res/mipmap-anydpi-v26/ic_launcher_plus.xml  the same in gold, for Girovo Plus
 //   res/drawable/splash_mark.xml             the Android 12 splash icon (288 dp, mark in the 192 dp circle)
 //   res/drawable/splash.xml                  the splash before Android 12
+//   src/source/res/…                         the same for a source build (docs/source-builds.md):
+//                                            code brackets on grey, no G€
 //   android/store/icon-512.png               Google Play's hi-res icon
 //   android/store/plus-icon-512.png          the Girovo Plus subscription's icon (Play Console)
 //
@@ -22,7 +24,7 @@ import sharp from 'sharp';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RES = path.join(ROOT, 'android', 'app', 'src', 'main', 'res');
-const { MARK_GRID, MARK_ARC, MARK_ARC_WIDTH, MARK_BARS, MARK_BAR_WIDTH, markSvg } = await import(
+const { MARK_GRID, markStrokes, markSvg } = await import(
   pathToFileURL(path.join(ROOT, 'lib', 'brand-mark.ts')).href
 );
 
@@ -31,15 +33,19 @@ const INK = '#FFFFFF';
 /** The G€ of the Girovo Plus icon (PlusPlugin.java): gold on the same navy. */
 const GOLD = '#F2C14E';
 
-const write = (rel, text) => {
-  const file = path.join(RES, rel);
+const { SOURCE_PLATE } = await import(pathToFileURL(path.join(ROOT, 'lib', 'edition.ts')).href);
+/** A source build's resources, laid over main's (android/app/build.gradle). */
+const SOURCE_RES = path.join(ROOT, 'android', 'app', 'src', 'source', 'res');
+
+const write = (rel, text, res = RES) => {
+  const file = path.join(res, rel);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
-  console.log(`  res/${rel.split(path.sep).join('/')}`);
+  console.log(`  ${path.relative(path.join(ROOT, 'android', 'app', 'src'), file).split(path.sep).join('/')}`);
 };
 
 /** The mark's strokes as a VectorDrawable on a `canvas`-unit square, the 512 grid scaled to `side` and centred. */
-function markVector(canvas, side, ink = INK) {
+function markVector(canvas, side, ink = INK, source = false) {
   const scale = side / MARK_GRID;
   const offset = (canvas - side) / 2;
   return `<?xml version="1.0" encoding="utf-8"?>
@@ -54,19 +60,13 @@ function markVector(canvas, side, ink = INK) {
         android:translateY="${offset}"
         android:scaleX="${scale}"
         android:scaleY="${scale}">
-        <path
-            android:pathData="${MARK_ARC}"
+${markStrokes(source).map((s) => `        <path
+            android:pathData="${s.d}"
             android:strokeColor="${ink}"
-            android:strokeWidth="${MARK_ARC_WIDTH}"
+            android:strokeWidth="${s.width}"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
-        <path
-            android:pathData="${MARK_BARS}"
-            android:strokeColor="${ink}"
-            android:strokeWidth="${MARK_BAR_WIDTH}"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-    </group>
+`).join('')}    </group>
 </vector>
 `;
 }
@@ -107,6 +107,17 @@ write('drawable/splash.xml', `<?xml version="1.0" encoding="utf-8"?>
     <item android:drawable="@drawable/splash_mark" android:gravity="center" />
 </layer-list>
 `);
+
+// A source build's: the same files with its own mark and plate.
+write('drawable/ic_launcher_mark.xml', markVector(108, 72, INK, true), SOURCE_RES);
+write('drawable/ic_launcher_mark_plus.xml', markVector(108, 72, INK, true), SOURCE_RES);
+write('drawable/ic_stat_girovo.xml', markVector(24, 28, INK, true), SOURCE_RES);
+write('drawable/splash_mark.xml', markVector(288, 176, INK, true), SOURCE_RES);
+write('values/ic_launcher_background.xml', `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">${SOURCE_PLATE}</color>
+</resources>
+`, SOURCE_RES);
 
 // The default Capacitor artwork this replaces.
 for (const dir of fs.readdirSync(RES)) {

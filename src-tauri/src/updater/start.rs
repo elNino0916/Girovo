@@ -79,7 +79,7 @@ pub struct StartCheck(JoinHandle<UpdateState>);
 impl Updater {
   fn updates_at_start(&self) -> bool {
     let state = self.state();
-    state.kind == InstallKind::Nsis && (state.auto || self.config().update_asked)
+    !self.config().source_build && state.kind == InstallKind::Nsis && (state.auto || self.config().update_asked)
   }
 
   /// Starts the check for the update at start and says so in the window — or

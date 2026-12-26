@@ -67,6 +67,9 @@ jobs:
       - name: Build installer
         id: build
         shell: bash
+        # What makes this the official Girovo (docs/source-builds.md). Without the secret this fails here; a fork makes a source build.
+        env:
+          GIROVO_OFFICIAL_JSON: ${{ secrets.GIROVO_OFFICIAL_JSON }}
         run: |
           if [ "${{ inputs.release }}" = "true" ] && [ -f scripts/sign-windows.mjs ]; then
             node scripts/dist-desktop.mjs --platform win32 --no-bundle
@@ -223,6 +226,8 @@ jobs:
           workspaces: src-tauri
 
       - name: Build AppImage and deb
+        env:
+          GIROVO_OFFICIAL_JSON: ${{ secrets.GIROVO_OFFICIAL_JSON }}
         run: node scripts/dist-desktop.mjs --platform linux
 
       - name: Upload development artifacts
@@ -280,6 +285,8 @@ jobs:
           ONNXRUNTIME_NODE_INSTALL: skip
 
       - name: Build APK
+        env:
+          GIROVO_OFFICIAL_JSON: ${{ secrets.GIROVO_OFFICIAL_JSON }}
         run: node scripts/build-android.mjs --flavor github
 
       - name: Upload development artifact

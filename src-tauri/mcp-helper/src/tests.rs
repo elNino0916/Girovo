@@ -307,7 +307,7 @@ fn initialize_and_tools_list() {
   let init = a.initialize("2025-06-18");
   let r = &init["result"];
   assert_eq!(r["protocolVersion"], "2025-06-18");
-  assert_eq!(r["serverInfo"]["name"], "Girovo");
+  assert_eq!(r["serverInfo"]["name"], crate::girovo::DATA_FOLDER);
   assert_eq!(r["capabilities"]["tools"]["listChanged"], true);
   let instructions = r["instructions"].as_str().unwrap();
   assert!(instructions.contains("Girovo's own figures"));
@@ -578,7 +578,7 @@ fn the_address_is_the_one_girovo_listens_on() {
   }
   let address = crate::girovo::default_address().unwrap();
   #[cfg(windows)]
-  assert!(address.starts_with(r"\\.\pipe\girovo-api-S-1-5-"), "{address}");
+  assert!(address.starts_with(&format!(r"\\.\pipe\{}-S-1-5-", crate::girovo::API_NAME)), "{address}");
   #[cfg(unix)]
   assert!(address.ends_with("/girovo-api.sock"), "{address}");
 }

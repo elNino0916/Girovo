@@ -257,6 +257,11 @@ fn config(app: &AppHandle) -> Config {
   let mut cfg = Config::new(version, kind, cache_dir(test_feed.is_some()));
   cfg.install_dir = exe.as_deref().and_then(Path::parent).map(Path::to_path_buf);
   cfg.update_asked = std::env::args().any(|a| a == UPDATE_ARG);
+  if !crate::edition::OFFICIAL {
+    cfg.source_build = true;
+    cfg.auto_check = false;
+    return cfg;
+  }
   if let Some(feed) = test_feed {
     cfg.install_dir = std::env::var_os("GIROVO_UPDATE_INSTALL_DIR").map(PathBuf::from).or(cfg.install_dir);
     cfg.auto_check = true;
@@ -504,6 +509,9 @@ pub fn updater_dismiss_saved(s: Updates<'_>) -> UpdateState {
 /// checked as one picked in the dialog, the user still has to say yes.
 /// Answers whether there was one.
 pub fn open_bundle(app: &AppHandle, args: impl IntoIterator<Item = String>) -> bool {
+  if !crate::edition::OFFICIAL {
+    return false;
+  }
   let Some(path) = args.into_iter().skip(1).map(PathBuf::from).find(|p| p.is_absolute() && bundle::is_bundle(p)) else { return false };
   let Some(shared) = app.try_state::<Shared>() else { return false };
   let updater = shared.updater.clone();
@@ -515,6 +523,9 @@ pub fn open_bundle(app: &AppHandle, args: impl IntoIterator<Item = String>) -> b
 
 /// A Girovo setup file or bundle dropped on the app's window: checked as one picked in the dialog.
 fn dropped(app: &AppHandle, label: &str, event: &tauri::WindowEvent) {
+  if !crate::edition::OFFICIAL {
+    return;
+  }
   let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event else { return };
   let [path] = paths.as_slice() else { return };
   // Also a copy the browser or Explorer renamed ("Girovo-6.0.3-Setup (1).exe").

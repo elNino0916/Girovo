@@ -44,6 +44,7 @@ import {
   type UpdateRelease,
 } from '../updates/update-trust.ts';
 import { TRUSTED_KEYS } from '../updates/update-keys.ts';
+import { OFFICIAL } from '../../lib/edition.ts';
 import { msgs } from '../../lib/i18n/index.ts';
 import { GirovoDevice, GirovoUpdater, type UpdaterState } from '../native';
 import { reportError, track } from './telemetry';
@@ -436,6 +437,8 @@ async function openRelease(): Promise<ElectronUpdateState> {
 
 /** Sets the bridge up for the GitHub build. Resolves once the running version is known. */
 export async function installUpdates(): Promise<void> {
+  // Girovo's releases are not a source build's updates (docs/source-builds.md).
+  if (!OFFICIAL) return;
   const info = await GirovoDevice.info().catch(() => null);
   if (!info || info.flavor !== 'github') return;
 

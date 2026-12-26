@@ -10,16 +10,40 @@
 //! which runs without the app's context, knows it as well. The app icon
 //! follows at build time (scripts/dist-desktop.mjs swaps in
 //! src-tauri/icons-nightly/ or src-tauri/icons-next/).
+//!
+//! A build without the official values (build.rs, docs/source-builds.md) is a
+//! source build whatever its version: "Eigener Build", a grey plate without
+//! the G€, and names of its own wherever two apps could meet (its data folder,
+//! the start with Windows, the API's pipe, the keyring).
 
 /// The app's version as package.json has it.
 pub const VERSION: &str = env!("GIROVO_VERSION");
 
-/// The three editions: Girovo, Girovo Nightly, Girovo Next.
+/// Whether this is the official Girovo: build.rs says so, by scripts/official.ts's rule.
+pub const OFFICIAL: bool = matches!(env!("GIROVO_BUILD").as_bytes(), b"official");
+
+/// What scripts/dist-desktop.mjs looks for in the finished program, to know
+/// which build it is where the official values are not at hand (GitHub's signing job).
+static BUILD_MARK: &str = concat!("girovo-build:", env!("GIROVO_BUILD"));
+
+/// Keeps BUILD_MARK in the program (lib.rs run).
+pub fn keep_build_mark() {
+  std::hint::black_box(BUILD_MARK);
+}
+
+/// The entry of the start with Windows (background.rs, migrate.rs, windows/installer-hooks*.nsh).
+pub const RUN_NAME: &str = if OFFICIAL { "de.elnino0916.sooskasse-fints" } else { "local.eigenerbuild.fints" };
+
+/// What the Girovo API's pipe or socket is called (api/transport.rs, mcp-helper/src/girovo.rs).
+pub const API_NAME: &str = if OFFICIAL { "girovo-api" } else { "eigener-build-api" };
+
+/// The editions: Girovo, Girovo Nightly, Girovo Next, and a source build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edition {
   Release,
   Nightly,
   Next,
+  Source,
 }
 
 impl Edition {
@@ -29,15 +53,17 @@ impl Edition {
       Edition::Release => "Girovo",
       Edition::Nightly => "Girovo Nightly",
       Edition::Next => "Girovo Next",
+      Edition::Source => "Eigener Build",
     }
   }
 
-  /// The edition as the start and install windows' page reads it (shell/splash.html): "release", "nightly" or "next".
+  /// The edition as the start and install windows' page reads it (shell/splash.html): "release", "nightly", "next" or "source".
   pub fn id(self) -> &'static str {
     match self {
       Edition::Release => "release",
       Edition::Nightly => "nightly",
       Edition::Next => "next",
+      Edition::Source => "source",
     }
   }
 }
@@ -55,7 +81,7 @@ pub fn edition_of(version: &str) -> Edition {
 
 /// This build's edition.
 pub fn edition() -> Edition {
-  edition_of(VERSION)
+  if OFFICIAL { edition_of(VERSION) } else { Edition::Source }
 }
 
 /// The app's name as this build shows it.
@@ -66,6 +92,7 @@ pub fn name() -> &'static str {
 fn named_as(edition: Edition, text: &str) -> String {
   match edition {
     Edition::Release => text.to_string(),
+    Edition::Source => text.replace("Girovo", edition.name()),
     _ => text.replacen("Girovo", edition.name(), 1),
   }
 }
@@ -73,6 +100,11 @@ fn named_as(edition: Edition, text: &str) -> String {
 /// `text` with its first "Girovo" as this build's name: "Girovo wird gestartet" → "Girovo Nightly wird gestartet".
 pub fn named(text: &str) -> String {
   named_as(edition(), text)
+}
+
+/// `text` as every official edition says it; a source build's own name where it says "Girovo".
+pub fn own(text: &str) -> String {
+  if OFFICIAL { text.to_string() } else { named(text) }
 }
 
 #[cfg(test)]
@@ -101,6 +133,7 @@ mod tests {
     assert_eq!(Edition::Release.name(), "Girovo");
     assert_eq!(Edition::Nightly.name(), "Girovo Nightly");
     assert_eq!(Edition::Next.name(), "Girovo Next");
+    assert_eq!((Edition::Source.name(), Edition::Source.id()), ("Eigener Build", "source"));
     assert_eq!([Edition::Release.id(), Edition::Nightly.id(), Edition::Next.id()], ["release", "nightly", "next"]);
   }
 
@@ -111,7 +144,19 @@ mod tests {
     assert_eq!(named_as(Edition::Nightly, "Girovo – Girovo"), "Girovo Nightly – Girovo");
     assert_eq!(named_as(Edition::Next, "Girovo wird gestartet"), "Girovo Next wird gestartet");
     assert_eq!(named_as(Edition::Next, "Girovo – Girovo"), "Girovo Next – Girovo");
+    assert_eq!(named_as(Edition::Source, "Girovo – Girovo öffnen"), "Eigener Build – Eigener Build öffnen", "nothing of it is called Girovo");
     assert_eq!(named_as(Edition::Release, "Girovo öffnen"), "Girovo öffnen");
+  }
+
+  #[test]
+  fn a_source_build_shares_no_name_with_girovo() {
+    let girovo = ["de.elnino0916.sooskasse-fints", "girovo-api", "Girovo"];
+    let own = [RUN_NAME, API_NAME, crate::paths::NAME];
+    for (own, girovo) in own.iter().zip(girovo) {
+      assert_eq!(*own == girovo, OFFICIAL, "{own}");
+    }
+    assert_eq!(edition() == Edition::Source, !OFFICIAL);
+    assert_eq!(BUILD_MARK.ends_with(":official"), OFFICIAL);
   }
 
   #[test]

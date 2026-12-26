@@ -22,12 +22,13 @@ import { IS_ANDROID } from './platform';
 import { restorePlan } from './product-fallback';
 import { removeSecurityKeys } from './security-key';
 import { accountsFor, balanceFromStatements, bankAnswerText, serializeTransactions } from './serialize';
-import { dropSession, FALLBACK_PRODUCT_ID, getSession, loginInUse, newSession, PRODUCT_ID, restoredClient } from './session';
+import { bankLoginAllowed, dropSession, FALLBACK_PRODUCT_ID, getSession, loginInUse, newSession, PRODUCT_ID, restoredClient } from './session';
 import { forgetProfile, loadProfile, markPinRefused, profileState } from './state-store';
 import { removeWindowsHello } from './windows-hello';
 
 export const bankSide: BankSide = {
   async open(login: CheckedLogin) {
+    if (!bankLoginAllowed) return 'login';
     const saved = loadProfile(login.blz, login.userId, login.pin);
     const plan = restorePlan(saved, PRODUCT_ID, FALLBACK_PRODUCT_ID);
     if (!saved || plan.kind === 'fresh') return 'login';

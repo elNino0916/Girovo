@@ -34,12 +34,13 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 
 const LEGACY: &str = "Sooskasse-FinTS";
-const NAME: &str = "Girovo";
+/// The app's own folder; a source build's is another, so it never reads or writes Girovo's data.
+pub const NAME: &str = if crate::edition::OFFICIAL { "Girovo" } else { "Eigener Build" };
 /// The folders the Electron app kept its data in, the first that has any wins.
 #[cfg(windows)]
-const ELECTRON: &[&str] = &[LEGACY];
+const ELECTRON: &[&str] = if crate::edition::OFFICIAL { &[LEGACY] } else { &[] };
 #[cfg(not(windows))]
-const ELECTRON: &[&str] = &[LEGACY, "girovo"];
+const ELECTRON: &[&str] = if crate::edition::OFFICIAL { &[LEGACY, "girovo"] } else { &[] };
 
 /// Linux: marks the folder this app chose, once and for good. Empty; "Girovo
 /// zurücksetzen" leaves it where it is (reset.rs).
@@ -213,7 +214,7 @@ mod tests {
   impl Folders<'_> {
     fn pick(&self) -> (PathBuf, bool) {
       let base = Path::new("cfg");
-      let one_of = |names: &[&str], dir: &Path| names.iter().any(|name| base.join(name) == dir);
+      let one_of = |names: &[&str], dir: &Path| names.iter().any(|name| cfg(name) == dir);
       pick_root(
         base,
         LINUX,
@@ -231,8 +232,9 @@ mod tests {
     }
   }
 
+  /// "Girovo" is the app's own folder, whatever this build calls it.
   fn cfg(name: &str) -> PathBuf {
-    Path::new("cfg").join(name)
+    Path::new("cfg").join(if name == "Girovo" { NAME } else { name })
   }
 
   /// A folder of this test's own under the system's temp folder.
@@ -335,7 +337,7 @@ mod tests {
     // Nothing else there: it is the folder 6.0.4 used, and stays (row 3).
     assert_eq!(picked_on_disk(&base), electron);
     // 6.x in full use beside it: that one (row 2).
-    let own = base.join("Girovo");
+    let own = base.join(NAME);
     std::fs::create_dir_all(own.join("fints-state")).unwrap();
     std::fs::write(own.join("fints-state").join("vault.json"), "{}").unwrap();
     assert_eq!(keeps_state(&own), Some(true));
@@ -359,7 +361,7 @@ mod tests {
     let base = temp("marker");
     // The first start of 6.x on a new computer: its own folder, marked.
     let own = picked_on_disk(&base);
-    assert_eq!(own, base.join("Girovo"));
+    assert_eq!(own, base.join(NAME));
     std::fs::create_dir_all(&own).unwrap();
     assert_eq!(has_marker(&own), Some(false));
     mark(&own);
@@ -379,8 +381,8 @@ mod tests {
   #[test]
   fn the_folder_in_use_is_never_among_the_others() {
     let base = Path::new("cfg");
-    assert_eq!(others(base, LINUX, &base.join("girovo")), [base.join("Sooskasse-FinTS"), base.join("Girovo")]);
-    assert_eq!(others(base, LINUX, &base.join("Girovo")), [base.join("Sooskasse-FinTS"), base.join("girovo")]);
+    assert_eq!(others(base, LINUX, &base.join("girovo")), [base.join("Sooskasse-FinTS"), base.join(NAME)]);
+    assert_eq!(others(base, LINUX, &base.join(NAME)), [base.join("Sooskasse-FinTS"), base.join("girovo")]);
   }
 
   #[test]

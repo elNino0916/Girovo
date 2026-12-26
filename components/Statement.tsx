@@ -37,6 +37,7 @@ import type { LetterLine } from '@/lib/cancel-letter';
 import { isCardAccount } from '@/lib/balances';
 import { categoryLabel, txBic } from '@/lib/categories';
 import { dayKey, fmtDate, fmtDecimal, fmtIban, ibanCountry, translateType } from '@/lib/format';
+import { APP_NAME, OFFICIAL } from '@/lib/edition';
 import { intlLocale, msgs } from '@/lib/i18n';
 import { rich, useT } from '@/lib/i18n/react';
 import {
@@ -50,7 +51,6 @@ import type { ChosenBank, PrintJob } from './FintsProvider';
 import { useFints, useLogoFile } from './FintsProvider';
 import { trackUsage } from './telemetry/usage';
 
-const APP_NAME = 'Girovo';
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || '';
 
 type StatementJob = Extract<PrintJob, { kind: 'statement' }>;
@@ -525,7 +525,7 @@ function EndMarker({ label }: { label: string }) {
 function SheetFooter({
   stamp, notes, made,
 }: { stamp: DocStamp; notes: string[]; made?: (generator: string) => string }) {
-  const { doc } = useT().transactions;
+  const { transactions: { doc }, source } = useT();
   const generator = [APP_NAME, APP_VERSION].filter(Boolean).join(' ');
   return (
     <footer className="doc-foot doc-small doc-quiet keep">
@@ -534,6 +534,7 @@ function SheetFooter({
           <p key={note}>{note}</p>
         ))}
         <p>{(made ?? doc.generatedBy)(generator)}</p>
+        {!OFFICIAL && <p>{source.label}</p>}
       </div>
 
       {stamp.sha && (

@@ -331,6 +331,8 @@ pub struct Config {
   pub cache_dir: PathBuf,
   /// The installed files a differential download takes unchanged chunks from: the app's folder.
   pub install_dir: Option<PathBuf>,
+  /// A source build: it never asks, and never takes a file (mod.rs).
+  pub source_build: bool,
   /// Whether automatic checks may run at all in this build.
   pub auto_check: bool,
   pub feed_url: String,
@@ -360,6 +362,7 @@ impl Config {
       kind,
       cache_dir,
       install_dir: None,
+      source_build: false,
       auto_check: kind != InstallKind::Dev && kind != InstallKind::Store,
       feed_url: logic::FEED_URL.to_string(),
       manifest_base: Some(trust::MANIFEST_BASE.to_string()),
@@ -1750,8 +1753,9 @@ impl Updater {
   /// Asks GitHub; a check already running is answered by its own result.
   /// `manual`: the user asked, so a failure is said.
   pub async fn check(&self, manual: bool) -> UpdateState {
-    // The Microsoft Store brings the updates of its copy: nothing to ask GitHub.
-    if self.cfg.kind == InstallKind::Store {
+    // The Microsoft Store brings the updates of its copy, and Girovo's
+    // releases are not a source build's (docs/source-builds.md): nothing to ask GitHub.
+    if self.cfg.kind == InstallKind::Store || self.cfg.source_build {
       return self.state();
     }
     let Ok(_running) = self.check_lock.try_lock() else {

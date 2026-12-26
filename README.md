@@ -451,7 +451,7 @@ no npm, no extra software** (WebView2 is part of Windows 10 and 11):
 | Script | What it does |
 |--------|--------------|
 | `npm run desktop:page` | The page alone: the export and its runtime, in `out-desktop/`. |
-| `npm run desktop:build` | The page, then `tauri build`: the release exe and its bundles under `src-tauri/target/release`. |
+| `npm run desktop:build` | The same as `desktop:dist`. |
 | `npm run desktop:debug` | A debug exe without installer (`src-tauri/target/debug`, DevTools on port 9350). Start it with `GIROVO_DATA_DIR` set to a folder of its own, so it never touches your real data. |
 | `npm run desktop:dist` | The installer (or, on Linux, the packages) in `dist/`, under the names above, with the blockmap. |
 
@@ -466,8 +466,11 @@ they are. The first start after the Electron app shows a short migration screen
 in the start window's look (`src-tauri/src/migrate.rs`), which takes over the
 shell secret and the start with Windows.
 
-`config.json` is baked into the package at build time — set your product ID
-before building.
+A build from this source is a **source build**: an app called "Eigener Build"
+with its own icon and data folder, without updates or error reports, and with
+bank logins only once `config.json` has your own product ID. The file is baked
+into the package, so set the ID before building.
+[docs/source-builds.md](docs/source-builds.md) has all the differences.
 
 Nothing about the website workflow changes — `npm run dev`, `npm run build` and
 `npm start` behave as before.
@@ -623,7 +626,8 @@ fake updater (`/design-preview?view=update`, `update-ready`,
 ### Telemetry
 
 The desktop app reports to the developer's own server
-(`config.json` → `telemetry: { endpoint, key }`). The shell decides what goes
+(the official build's `telemetry: { endpoint, key }`,
+[docs/source-builds.md](docs/source-builds.md)). The shell decides what goes
 out (`src-tauri/src/telemetry.rs`; the Android app does the same with
 `mobile/telemetry/`, through a vendored copy of the server's SDK that is never
 loaded from the network):
@@ -650,8 +654,8 @@ Verwendungszwecke. Every report shows the server the user's IP address.
 The route handlers do not send anything themselves: `lib/telemetry.ts` hands
 each report to the shell (`desktop/server/telemetry.ts`), which judges it like
 its own. `npm run dev` and a debug build send nothing (set `GIROVO_TELEMETRY=1`
-to try a debug build). A build without the `telemetry` block in
-`config.json` sends nothing at all. The design preview fakes the bridge with
+to try a debug build). A source build
+sends nothing at all. The design preview fakes the bridge with
 `?usage=unasked|on|off`.
 
 ## Android app
@@ -760,7 +764,9 @@ banks reject dialogs without one (code 9078). Register at
 ```json
 { "productId": "YOURID" }
 ```
-Release builds carry Girovo's own ID. Banks learn a new ID only days after it is
+Without an ID a build from this source opens the demo only
+([docs/source-builds.md](docs/source-builds.md)). The official releases carry
+Girovo's own ID, which is not in this repository. Banks learn a new ID only days after it is
 issued, so a `fallbackProductId` is tried once where a bank answers 9078
 ("Banking-Programm ist nicht registriert"). A remembered device set up under that
 previous ID asks the bank with the own one first: where the bank knows it now, that
@@ -769,9 +775,7 @@ login is a full one with one approval, and elsewhere the device opens as it is
 Girovo's major.minor ("5.15") unless `productVersion` sets one; FinTS allows
 it five characters, and a longer one is cut to its major.minor.
 
-If you do not want to request a product ID from DK, a simple Google search will give you plenty of IDs you could use,
-however, using a officially obtained key is recommended to prevent your Girovo from being detected as automated
-traffic and therefore being blocked by your bank's infrastructure.
+Use an ID issued to you. A bank can block a program that logs in with somebody else's.
 
 ## How it works
 
@@ -1144,6 +1148,9 @@ From 6.0.0, Girovo's source is available under the
 [PolyForm Perimeter License 1.0.1](LICENSE)
 (<https://polyformproject.org/licenses/perimeter/1.0.1>). Releases up to 5.x
 were published under the MIT License, and stay under it.
+
+The licence covers the code. The name Girovo and the logo are not part of it:
+[TRADEMARK.md](TRADEMARK.md).
 
 ## Development
 

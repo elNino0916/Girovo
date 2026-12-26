@@ -3,10 +3,12 @@
 import { AuthCard, PrivacyAside } from './auth/AuthShell';
 import { BankPicker } from './auth/BankPicker';
 import { Credentials } from './auth/Credentials';
+import { NeedsProductId } from './auth/NeedsProductId';
 import { Unlock } from './auth/Unlock';
 import { TermsStep } from './auth/TermsStep';
 import { useFints } from './FintsProvider';
 import { store } from '@/lib/client-api';
+import { OFFICIAL } from '@/lib/edition';
 import { IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
 import { useTermsState } from '@/lib/terms';
 import { useDemo } from './demo/demo-mode';
@@ -43,6 +45,11 @@ export function Login() {
   // Not agreed to yet: nothing of the login is mounted, so nothing asks for a
   // PIN, Windows Hello or a fingerprint behind it.
   if (terms === 'new' || terms === 'changed') return <AuthCard><TermsStep changed={terms === 'changed'} /></AuthCard>;
+  // A source build without a product ID of its own reaches no bank: the demo is all it has (docs/source-builds.md).
+  if (!OFFICIAL && !demo) {
+    if (!meta) return <AuthCard compact><LoginSkeleton /></AuthCard>;
+    if (!meta.productRegistered) return <AuthCard compact><NeedsProductId /></AuthCard>;
+  }
   // Girovo 7 on the desktop: the profile above all banks opens first
   // (lib/profile.ts), and says which bank logs in after it. Until the app
   // knows whether there is one, neither form shows: the bank's would ask for

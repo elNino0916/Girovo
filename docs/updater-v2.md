@@ -229,7 +229,7 @@ Each step lands on `nightly` and goes out as a 6.0.2 nightly when it works.
   plain Win32, ~240 KB, embedded manifest for Common Controls 6 and
   per-monitor DPI; `--quiet` runs without a window for the tests).
   `src-tauri/build.rs` builds it in release into `binaries/` (gitignored) and
-  `tauri.windows.conf.json` ships it beside Girovo.exe. At exit
+  `official/windows.conf.json` ships it beside Girovo.exe. At exit
   `updater/mod.rs` hands the install to a copy in `%TEMP%\girovo-update\`
   (`updater/helper.rs`) with the installer's signed hash; without the helper
   (debug, Linux) the installer starts from the app with the install window,

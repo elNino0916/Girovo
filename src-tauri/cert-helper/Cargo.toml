@@ -7,7 +7,7 @@ publish = false
 
 # Its own crate, like update-helper/: no Tauri, no window, a few hundred
 # kilobytes, started elevated by Girovo. src-tauri/build.rs builds it and
-# hands it to the bundle (tauri.windows.conf.json externalBin).
+# hands it to the bundle (official/windows.conf.json externalBin).
 
 [lib]
 path = "src/lib.rs"

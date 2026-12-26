@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MARK_ARC, MARK_ARC_WIDTH, MARK_BARS, MARK_BAR_WIDTH, MARK_GRID, MARK_PLATE_RADIUS } from '@/lib/brand-mark';
 import { store } from '@/lib/client-api';
-import { NUMERAL } from '@/lib/edition';
+import { NUMERAL, OFFICIAL } from '@/lib/edition';
 import { cx } from '../ui';
 
 /** The preference that says which intro was shown last; a later major version may bump it. */
@@ -69,7 +69,8 @@ export function Intro({ preview }: { preview?: { kind: Kind; at?: number } } = {
   // Decided after the first render: the store is the client's.
   useEffect(() => {
     if (preview) return;
-    const owed = due();
+    // It draws Girovo's logo, which a source build does not carry.
+    const owed = OFFICIAL ? due() : null;
     if (!owed) return;
     store.set(SEEN_KEY, SEEN);
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;

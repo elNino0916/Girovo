@@ -1,5 +1,7 @@
 node_modules/
 .env
+# What makes a build the official Girovo (scripts/official.ts): the product IDs, the logo and reporting keys
+/official.json
 *.log
 .fints-state/
 

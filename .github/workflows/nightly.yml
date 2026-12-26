@@ -136,6 +136,9 @@ jobs:
       - name: Build installer
         id: build
         shell: bash
+        # What makes this the official Girovo (docs/source-builds.md). Without the secret this fails here; a fork makes a source build.
+        env:
+          GIROVO_OFFICIAL_JSON: ${{ secrets.GIROVO_OFFICIAL_JSON }}
         run: |
           if [ -f scripts/sign-windows.mjs ] && [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             node scripts/dist-desktop.mjs --platform win32 --no-bundle
@@ -282,6 +285,8 @@ jobs:
         with:
           workspaces: src-tauri
       - name: Build AppImage and deb
+        env:
+          GIROVO_OFFICIAL_JSON: ${{ secrets.GIROVO_OFFICIAL_JSON }}
         run: |
           if [ -f scripts/dist-desktop.mjs ]; then
             node scripts/dist-desktop.mjs --platform linux

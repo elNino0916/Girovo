@@ -43,10 +43,14 @@ const CACHES: [&str; 8] = [
 ];
 /// The Run entry's name: Electron's setLoginItemSettings used the app's AppUserModelId.
 #[cfg(windows)]
-const RUN_NAME: &str = "de.elnino0916.sooskasse-fints";
+use crate::edition::RUN_NAME;
 
 /// Whether this start takes over from the Electron app. On a computer that never had it, marks it done at once.
 pub fn needed(prefs: &Prefs) -> bool {
+  // There never was an Electron source build: nothing to take over, least of all Girovo's.
+  if !crate::edition::OFFICIAL {
+    return false;
+  }
   if prefs.get(MARKER).is_some() {
     return false;
   }

@@ -8,7 +8,7 @@ publish = false
 # Its own crate, like cert-helper/ and update-helper/: no Tauri, no window, no
 # async runtime. The assistant starts it and speaks MCP over stdin and stdout;
 # it is a client of Girovo's pipe or socket. src-tauri/build.rs builds it and
-# hands it to the bundle (tauri.windows.conf.json and tauri.linux.conf.json
+# hands it to the bundle (official/windows.conf.json and official/linux.conf.json
 # externalBin), so it lies beside Girovo.exe, or in /usr/bin beside girovo.
 
 [lib]

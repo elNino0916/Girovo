@@ -1,7 +1,7 @@
 // The handover to girovo-update.exe (src-tauri/update-helper, docs/updater-v2.md
 // step 4): a small program without WebView2 that waits for this app to end,
 // checks the installer against its signed hash once more, runs it and starts
-// the new version. It ships beside Girovo.exe (tauri.windows.conf.json
+// the new version. It ships beside Girovo.exe (official/windows.conf.json
 // externalBin) and runs as a copy in the temp folder, since the installer
 // replaces the installation it came from.
 //

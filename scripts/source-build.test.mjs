@@ -1,0 +1,78 @@
+// A source build (docs/source-builds.md) must share nothing with Girovo that
+// would let one touch the other: the names are spread over Tauri, Rust, NSIS
+// and Android, and have to agree there.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { SOURCE_NAME } from '../lib/edition.ts';
+
+const ROOT = path.join(import.meta.dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const json = (rel) => JSON.parse(read(rel));
+
+const source = json('src-tauri/tauri.conf.json');
+const official = json('src-tauri/official/tauri.conf.json');
+
+test('the desktop app: two programs, two identities', () => {
+  for (const key of ['productName', 'mainBinaryName', 'identifier']) assert.notEqual(source[key], official[key], key);
+  assert.equal(source.productName, SOURCE_NAME);
+  assert.equal(official.productName, 'Girovo');
+  assert.equal(official.identifier, 'de.elnino0916.sooskasse-fints', 'every installed Girovo goes by it');
+  assert.notEqual(source.bundle.publisher, official.bundle.publisher);
+  assert.doesNotMatch(JSON.stringify(source.bundle), /girovo|MT-Media/i);
+});
+
+test('the desktop app: the update and certificate programs come with the official one only', () => {
+  assert.deepEqual(source.bundle.externalBin, ['binaries/eigener-build-mcp']);
+  assert.equal(source.bundle.fileAssociations, undefined);
+  assert.deepEqual(json('src-tauri/official/windows.conf.json').bundle.externalBin, ['binaries/girovo-update', 'binaries/girovo-cert', 'binaries/girovo-mcp']);
+  assert.deepEqual(json('src-tauri/official/linux.conf.json').bundle.externalBin, ['binaries/girovo-mcp']);
+  assert.ok(!fs.existsSync(path.join(ROOT, 'src-tauri/tauri.windows.conf.json')), 'Tauri would lay it over every build');
+});
+
+test('the desktop app: the shell and the installer mean the same names', () => {
+  const edition = read('src-tauri/src/edition.rs');
+  const run = /RUN_NAME: &str = if OFFICIAL \{ "([^"]+)" \} else \{ "([^"]+)" \}/.exec(edition);
+  assert.deepEqual(run.slice(1), [official.identifier, source.identifier]);
+  assert.ok(read('src-tauri/windows/installer-hooks.nsh').includes(`GIROVO_RUN_NAME "${official.identifier}"`));
+  const hooks = read('src-tauri/windows/installer-hooks-source.nsh');
+  assert.ok(hooks.includes(`SOURCE_RUN_NAME "${source.identifier}"`));
+  assert.ok(hooks.includes(`RmDir /r "$APPDATA\\${SOURCE_NAME}"`));
+  assert.doesNotMatch(hooks.replace(/^;.*$/gm, ''), /Girovo|Sooskasse/);
+  assert.ok(read('src-tauri/src/paths.rs').includes(`{ "Girovo" } else { "${SOURCE_NAME}" }`));
+  const names = (text) => /API_NAME: &str = if OFFICIAL \{ "([^"]+)" \} else \{ "([^"]+)" \}/.exec(text).slice(1);
+  assert.deepEqual(names(read('src-tauri/mcp-helper/src/girovo.rs')), names(edition));
+});
+
+test('both icon sets have the same files', () => {
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'src-tauri/icons-source')).sort(), fs.readdirSync(path.join(ROOT, 'src-tauri/icons')).sort());
+});
+
+test('the Android app: an application ID, a name and shortcuts of its own', () => {
+  const [, girovo, own] = /applicationId official \? '([^']+)' : '([^']+)'/.exec(read('android/app/build.gradle'));
+  assert.equal(girovo, 'de.elnino0916.android.girovo');
+  assert.notEqual(own, girovo);
+  const res = 'android/app/src/source/res';
+  assert.ok(read(`${res}/values/strings.xml`).includes(`<string name="app_name">${SOURCE_NAME}</string>`));
+  const targets = [...read(`${res}/xml/shortcuts.xml`).matchAll(/targetPackage="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(targets)], [own]);
+  const text = (file) => read(file).replace(/<!--[\s\S]*?-->/g, '');
+  const strings = (file) => [...text(file).matchAll(/<string name="([^"]+)">([^<]*)</g)];
+  for (const dir of ['values', 'values-en']) {
+    const over = new Set(strings(`${res}/${dir}/strings.xml`).map((m) => m[1]));
+    const left = strings(`android/app/src/main/res/${dir}/strings.xml`).filter(([, name, value]) => /girovo\b/i.test(value) && !over.has(name));
+    assert.deepEqual(left.map((m) => m[1]), [], `${dir}: still called Girovo`);
+  }
+});
+
+test('every GitHub build step gets the official values', () => {
+  for (const file of ['build-development.yml', 'nightly.yml']) {
+    const steps = read(`.github/workflows/${file}`).split(/\n {6}- /);
+    const builds = steps.filter((s) => /node scripts\/(dist-desktop|build-android)\.mjs/.test(s) && !s.includes('--bundle-only'));
+    assert.ok(builds.length >= 2, file);
+    for (const step of builds) assert.match(step, /GIROVO_OFFICIAL_JSON: \$\{\{ secrets\.GIROVO_OFFICIAL_JSON \}\}/, `${file}: ${step.split('\n')[0]}`);
+    // The signing jobs hold the certificate and none of these values.
+    for (const step of steps.filter((s) => s.includes('--bundle-only'))) assert.doesNotMatch(step, /GIROVO_OFFICIAL_JSON/);
+  }
+});

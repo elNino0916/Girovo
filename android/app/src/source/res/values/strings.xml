@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A source build's names, over main's (docs/source-builds.md, app/build.gradle). -->
+<resources>
+    <string name="app_name">Eigener Build</string>
+    <string name="title_activity_main">Eigener Build</string>
+    <string name="package_name">local.eigenerbuild.android</string>
+    <string name="custom_url_scheme">local.eigenerbuild.android</string>
+    <string name="widget_empty">Melde dich in der App an, dann steht dein Gesamtsaldo hier.</string>
+</resources>

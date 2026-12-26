@@ -26,6 +26,19 @@ if (preview) {
     girovoVersionCode = girovoVersionCode - 100 + (number.group(1) as int)
 }
 
+// Whether this is the official Girovo: scripts/official.ts's rule, from the
+// same three sources (docs/source-builds.md). A source build installs beside
+// Girovo as an app of its own, with its own name and icon (src/source/res),
+// so it can never reach Girovo's data or replace it.
+def officialText = System.getenv('GIROVO_SOURCE_BUILD') == '1' ? null
+    : System.getenv('GIROVO_OFFICIAL_JSON')?.trim() ?: (rootProject.file('../official.json').exists() ? rootProject.file('../official.json').text : null)
+def official = officialText as boolean
+def officialRequired = System.getenv('GIROVO_REQUIRE_OFFICIAL') == '1' ||
+    (System.getenv('GITHUB_ACTIONS') == 'true' && System.getenv('GITHUB_REPOSITORY') == 'elNino0916/Girovo')
+if (officialRequired && !official) {
+    throw new GradleException('This has to be the official Girovo, and its values are missing (docs/source-builds.md)')
+}
+
 // Release signing, from android/keystore.properties (never committed):
 //   storeFile=…  storePassword=…  keyAlias=…  keyPassword=…
 def keystoreProperties = new Properties()
@@ -39,7 +52,7 @@ android {
     namespace = "de.elnino0916.android.girovo"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "de.elnino0916.android.girovo"
+        applicationId official ? 'de.elnino0916.android.girovo' : 'local.eigenerbuild.android'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode girovoVersionCode
@@ -92,6 +105,10 @@ android {
     sourceSets {
         play.java.srcDirs += 'src/gms/java'
         github.java.srcDirs += 'src/gms/java'
+        // Over main's, whichever the flavour.
+        if (!official) {
+            [play, github, fdroid].each { it.res.srcDirs += 'src/source/res' }
+        }
     }
 
     buildFeatures {

@@ -169,7 +169,7 @@ fn handle(line: &str, out: &dyn Out, shared: &Shared, jobs: &mpsc::Sender<Job>) 
         json!({
           "protocolVersion": version,
           "capabilities": { "tools": { "listChanged": true } },
-          "serverInfo": { "name": "Girovo", "title": "Girovo", "version": env!("CARGO_PKG_VERSION") },
+          "serverInfo": { "name": girovo::DATA_FOLDER, "title": girovo::DATA_FOLDER, "version": env!("CARGO_PKG_VERSION") },
           "instructions": INSTRUCTIONS,
         }),
       );

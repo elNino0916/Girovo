@@ -6,6 +6,13 @@
 //   Windows  dist/Girovo-<version>-Setup.exe
 //   Linux    dist/Girovo-<version>-x86_64.AppImage, dist/Girovo-<version>-amd64.deb
 //
+// Without the official values (scripts/official.ts, docs/source-builds.md) it
+// makes a source build, "Eigener-Build-<version>-…": its own name, icon and
+// identity (src-tauri/tauri.conf.json), no update program and no blockmap. The
+// official build lays src-tauri/official/*.conf.json over that. Which one the
+// finished program is, is read from the program itself, and one of the other
+// kind fails the build.
+//
 // Steps: the category model (scripts/fetch-model.mjs), the page and its
 // runtime (scripts/build-desktop.mjs), then `tauri build` for the platform's
 // bundles, renamed; on Windows the installer's blockmap beside it.
@@ -13,6 +20,8 @@
 // Usage:
 //   node scripts/dist-desktop.mjs                     this machine's platform
 //   node scripts/dist-desktop.mjs --platform linux    win32 or linux
+//   node scripts/dist-desktop.mjs --debug             a debug program, no installer
+//   node scripts/dist-desktop.mjs --official          fails without the official values
 //
 // Windows, signed with the MT-Media certificate (docs/mt-media-code-signing.md,
 // scripts/sign-windows.mjs):
@@ -33,8 +42,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { editionOf, nameOf } from '../lib/edition.ts';
+import { SOURCE_NAME, editionOf, nameOf } from '../lib/edition.ts';
 import { fetchModel } from './fetch-model.mjs';
+import { officialOrExit } from './official.ts';
 import { LOG, readiness, record, verify } from './sign-windows.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,12 +57,17 @@ if (PLATFORM !== 'win32' && PLATFORM !== 'linux') {
 const SIGN = process.argv.includes('--sign') || process.env.GIROVO_SIGN === '1';
 const NO_BUNDLE = process.argv.includes('--no-bundle');
 const BUNDLE_ONLY = process.argv.includes('--bundle-only');
+const DEBUG = process.argv.includes('--debug');
 if ((SIGN || NO_BUNDLE || BUNDLE_ONLY) && PLATFORM !== 'win32') {
   console.error('✗ --sign, --no-bundle and --bundle-only are for the Windows build');
   process.exit(1);
 }
 if (NO_BUNDLE && (BUNDLE_ONLY || SIGN)) {
   console.error('✗ --no-bundle builds the programs only: nothing to sign or bundle');
+  process.exit(1);
+}
+if (DEBUG && (SIGN || NO_BUNDLE || BUNDLE_ONLY)) {
+  console.error('✗ --debug builds a debug program: nothing to sign or bundle');
   process.exit(1);
 }
 if (SIGN) {
@@ -82,6 +97,23 @@ function tauri(args) {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 
+/**
+ * Whether the built program is the official Girovo: src-tauri/src/edition.rs
+ * leaves a mark in it. The signing job, which never sees the official values,
+ * has nothing else to go by.
+ */
+function programIsOfficial(file) {
+  const bytes = fs.readFileSync(file);
+  const has = (kind) => bytes.includes(`girovo-build:${kind}`);
+  if (has('official') === has('source')) {
+    console.error(`✗ ${path.relative(ROOT, file)} does not say whether it is the official Girovo`);
+    process.exit(1);
+  }
+  return has('official');
+}
+const RELEASE_DIR = path.join(ROOT, 'src-tauri', 'target', DEBUG ? 'debug' : 'release');
+const programFile = (official) => path.join(RELEASE_DIR, `${official ? 'Girovo' : 'eigener-build'}${PLATFORM === 'win32' ? '.exe' : ''}`);
+
 if (BUNDLE_ONLY) {
   // The programs, the model and ONNX Runtime come from the build job.
   for (const p of [path.join('src-tauri', 'target', 'release', 'Girovo.exe'), path.join('src-tauri', 'onnxruntime'), path.join('models', 'category-model')]) {
@@ -90,9 +122,15 @@ if (BUNDLE_ONLY) {
       process.exit(1);
     }
   }
-} else {
+}
+const OFFICIAL = BUNDLE_ONLY ? programIsOfficial(programFile(true)) : officialOrExit() !== null;
+if (!OFFICIAL && (SIGN || BUNDLE_ONLY)) {
+  console.error('✗ this is a source build: only the official Girovo is signed');
+  process.exit(1);
+}
+if (!BUNDLE_ONLY) {
   await fetchModel();
-  run(process.execPath, [path.join(ROOT, 'scripts', 'build-desktop.mjs')]);
+  run(process.execPath, [path.join(ROOT, 'scripts', 'build-desktop.mjs'), ...(DEBUG ? ['--dev'] : [])]);
 }
 
 // Girovo Nightly and Girovo Next (pre-release versions, by the rule in
@@ -103,8 +141,9 @@ if (BUNDLE_ONLY) {
 // build ends: Ctrl+C or a closed terminal included, which Node would
 // otherwise end without its exit handlers. src-tauri/build.rs reruns when the
 // icons change, so the program never keeps the other set.
-const EDITION = editionOf(VERSION);
-if (EDITION !== 'release') {
+// A source build has its own set in any version (src-tauri/tauri.conf.json).
+const EDITION = OFFICIAL ? editionOf(VERSION) : 'source';
+if (EDITION !== 'release' && EDITION !== 'source') {
   const icons = path.join(ROOT, 'src-tauri', 'icons');
   const set = `icons-${EDITION}`;
   const edition = path.join(ROOT, 'src-tauri', set);
@@ -139,8 +178,29 @@ if (SIGN) {
   console.log('✓ signing with the MT-Media certificate');
 }
 
+// Girovo's identity over the source build's in tauri.conf.json.
+const identity = OFFICIAL
+  ? ['tauri', PLATFORM === 'win32' ? 'windows' : 'linux'].flatMap((f) => ['--config', `src-tauri/official/${f}.conf.json`])
+  : [];
+
+/** The program just built must be the kind asked for: a page of one kind in a program of the other is neither. */
+function checkProgram() {
+  const file = programFile(OFFICIAL);
+  if (!fs.existsSync(file) || programIsOfficial(file) !== OFFICIAL) {
+    console.error(`✗ ${path.relative(ROOT, file)} is not the ${OFFICIAL ? 'official' : 'source'} build this was meant to be`);
+    process.exit(1);
+  }
+}
+
+if (DEBUG) {
+  tauri(['build', '--debug', '--no-bundle', ...identity]);
+  checkProgram();
+  process.exit(0);
+}
+
 if (NO_BUNDLE) {
-  tauri(['build', '--no-bundle']);
+  tauri(['build', '--no-bundle', ...identity]);
+  checkProgram();
   console.log('✓ the programs, without an installer (src-tauri/target/release)');
   process.exit(0);
 }
@@ -148,8 +208,9 @@ if (NO_BUNDLE) {
 const bundles = PLATFORM === 'win32' ? 'nsis' : 'appimage,deb';
 // Bundles of earlier builds stay in the folder otherwise; only this one's should be found.
 fs.rmSync(BUNDLE, { recursive: true, force: true });
-if (BUNDLE_ONLY) tauri(['bundle', '--bundles', bundles, ...signConfig]);
-else tauri(['build', '--bundles', bundles, ...signConfig]);
+if (BUNDLE_ONLY) tauri(['bundle', '--bundles', bundles, ...identity, ...signConfig]);
+else tauri(['build', '--bundles', bundles, ...identity, ...signConfig]);
+checkProgram();
 
 /** The one file in `dir` of this version whose name ends with `suffix`. */
 function single(dir, suffix) {
@@ -161,12 +222,14 @@ function single(dir, suffix) {
   return path.join(dir, found[0]);
 }
 
+// No file of a source build is ever called Girovo, so none can pass for a release's.
+const FILE = OFFICIAL ? 'Girovo' : SOURCE_NAME.replaceAll(' ', '-');
 fs.mkdirSync(DIST, { recursive: true });
 const outputs = PLATFORM === 'win32'
-  ? [[single(path.join(BUNDLE, 'nsis'), '-setup.exe'), `Girovo-${VERSION}-Setup.exe`]]
+  ? [[single(path.join(BUNDLE, 'nsis'), '-setup.exe'), `${FILE}-${VERSION}-Setup.exe`]]
   : [
-      [single(path.join(BUNDLE, 'appimage'), '.AppImage'), `Girovo-${VERSION}-x86_64.AppImage`],
-      [single(path.join(BUNDLE, 'deb'), '.deb'), `Girovo-${VERSION}-amd64.deb`],
+      [single(path.join(BUNDLE, 'appimage'), '.AppImage'), `${FILE}-${VERSION}-x86_64.AppImage`],
+      [single(path.join(BUNDLE, 'deb'), '.deb'), `${FILE}-${VERSION}-amd64.deb`],
     ];
 for (const [from, name] of outputs) {
   fs.copyFileSync(from, path.join(DIST, name));
@@ -177,7 +240,7 @@ for (const [from, name] of outputs) {
 // The installer's blockmap, for the updater's differential downloads
 // (scripts/blockmap.mjs, docs/tauri-updater.md): the installer is built
 // uncompressed (tauri.conf.json), so the next one shares most of its bytes.
-if (PLATFORM === 'win32') {
+if (PLATFORM === 'win32' && OFFICIAL) {
   run(process.execPath, [path.join(ROOT, 'scripts', 'blockmap.mjs'), path.join(DIST, `Girovo-${VERSION}-Setup.exe`)]);
 }
 

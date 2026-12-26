@@ -31,6 +31,8 @@
 //
 // Pure and node-test-safe.
 
+import { OFFICIAL } from './edition.ts';
+
 /** A negative observation is scoped to this read/query, never proof of a clean system. */
 export type RuntimeCheck = {
   id: string;
@@ -298,7 +300,8 @@ export type Integrity = {
 
 export function integrityOf(f: IntegrityFacts, allowedFor: DeviceVerdict | null = null): Integrity {
   const device = deviceVerdict(f);
-  const copy = copyVerdict(f);
+  // Whoever built it signed it, and the login says what it is: no "foreign copy" beside that (docs/source-builds.md).
+  const copy = OFFICIAL || f.debug ? copyVerdict(f) : 'unknown';
   return {
     device, copy, level: f.securityLevel ?? null, runtime: f.runtime ?? [],
     doubt: device === 'inconclusive' ? doubtSigns(f) : [],

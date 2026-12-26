@@ -21,6 +21,7 @@ import { useFints } from '../FintsProvider';
 import { ThemeToggle } from '../ThemeToggle';
 import { LanguageSwitch } from '../LanguageToggle';
 import { CheckIcon, EyeOffIcon, HeartIcon, LandmarkIcon, LockIcon, ShieldIcon } from '../icons';
+import { OFFICIAL } from '@/lib/edition';
 import { SPONSOR_URL } from '@/lib/links';
 import { PrivacyPolicyLink } from '../PrivacyPolicyLink';
 import { cx } from '../ui';
@@ -70,9 +71,12 @@ export function AuthCard({
           {/* By night the field is a deep blue too: a hairline of its ink keeps the navy plate's edge. */}
           <BrandPlate size={48} className="dark:shadow-[0_0_0_1.5px_color-mix(in_srgb,var(--stage-ink)_45%,transparent)]" />
           <BrandName className="mt-5 flex text-[28px] leading-9 font-medium" />
-          {direct && <p className="mt-3 max-w-[24ch] text-lg leading-[26px]">{t.auth.brandLine}</p>}
+          {/* A source build says so in Girovo's line's place. */}
+          {!OFFICIAL
+            ? <p className="mt-3 max-w-[24ch] text-lg leading-[26px] text-balance">{t.source.label}</p>
+            : direct && <p className="mt-3 max-w-[24ch] text-lg leading-[26px]">{t.auth.brandLine}</p>}
         </div>
-        <SponsorLink className="mb-3 self-start text-stage-ink-2 hover:text-stage-ink" />
+        {OFFICIAL && <SponsorLink className="mb-3 self-start text-stage-ink-2 hover:text-stage-ink" />}
         {/* For support questions, development builds included ("3.1.3-dev.123"). */}
         {APP_VERSION && (
           <p title={`Version ${APP_VERSION}`} className="tnum truncate pb-6 text-[12px] leading-4 text-stage-ink-2">
@@ -138,16 +142,19 @@ function PhoneAuth({ step, compact = false, children }: { step?: AuthStep; compa
             <BrandPlate size={first ? 48 : 36} className="dark:shadow-[0_0_0_1.5px_color-mix(in_srgb,var(--stage-ink)_45%,transparent)]" />
             <BrandName className={cx('font-medium', first ? 'text-[28px] leading-9' : 'text-[22px] leading-7')} />
           </div>
-          {first && <p className="mt-3 max-w-[30ch] text-lg leading-[26px]">{t.auth.brandLine}</p>}
+          {first && OFFICIAL && <p className="mt-3 max-w-[30ch] text-lg leading-[26px]">{t.auth.brandLine}</p>}
+          {!OFFICIAL && <p className="mt-3 max-w-[30ch] text-[16px] leading-6 text-balance">{t.source.label}</p>}
         </header>
         <main className="@container/auth relative -mt-7 flex-1 rounded-t-[28px] bg-paper px-4 pt-3 pb-12 text-ink shadow-[0_-2px_12px_rgb(0_0_0/0.08)]">
           {/* Material's bottom sheet carries a handle; this one is a page, so it only looks like one. */}
           <span aria-hidden className="mx-auto mb-4 block h-1 w-8 rounded-full bg-[color-mix(in_srgb,var(--ink-2)_40%,transparent)]" />
           {step && <StepIndicator current={step} />}
           <div className={step ? 'mt-5' : undefined}>{children}</div>
-          <div className="mt-10 flex justify-center">
-            <SponsorLink className="text-ink-3 hover:text-ink" />
-          </div>
+          {OFFICIAL && (
+            <div className="mt-10 flex justify-center">
+              <SponsorLink className="text-ink-3 hover:text-ink" />
+            </div>
+          )}
         </main>
       </div>
     </div>

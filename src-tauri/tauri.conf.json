@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Girovo",
+  "productName": "Eigener Build",
   "version": "../package.json",
-  "identifier": "de.elnino0916.sooskasse-fints",
+  "identifier": "local.eigenerbuild.fints",
   "build": {
     "frontendDist": "../out-desktop",
     "devUrl": "http://localhost:3000"
@@ -21,11 +21,11 @@
       "deb"
     ],
     "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.ico",
-      "icons/icon.png"
+      "icons-source/32x32.png",
+      "icons-source/128x128.png",
+      "icons-source/128x128@2x.png",
+      "icons-source/icon.ico",
+      "icons-source/icon.png"
     ],
     "resources": {
       "../models/category-model/": "models/category-model/",
@@ -33,7 +33,7 @@
     },
     "category": "Finance",
     "shortDescription": "Banking for German banks via FinTS",
-    "publisher": "MT-Media",
+    "publisher": "Eigener Build",
     "copyright": "elNino0916",
     "windows": {
       "nsis": {
@@ -43,7 +43,7 @@
           "German"
         ],
         "displayLanguageSelector": false,
-        "installerHooks": "./windows/installer-hooks.nsh",
+        "installerHooks": "./windows/installer-hooks-source.nsh",
         "compression": "none"
       }
     },
@@ -51,7 +51,10 @@
       "deb": {
         "section": "office"
       }
-    }
+    },
+    "externalBin": [
+      "binaries/eigener-build-mcp"
+    ]
   },
-  "mainBinaryName": "Girovo"
+  "mainBinaryName": "eigener-build"
 }

@@ -70,6 +70,7 @@ const PAGE_LOAD_LIMIT: Duration = Duration::from_secs(30);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+  edition::keep_build_mark();
   let builder = tauri::Builder::default().runtime(tauri_runtime_wry::Wry::default());
   // First: a second start (the Start menu, a click on a notice) brings the
   // running window forward instead. Not for a test run (GIROVO_DATA_DIR): a

@@ -12,6 +12,10 @@
 //   node scripts/build-android.mjs --release             signed release APK (github, fdroid) / AAB (play)
 //   node scripts/build-android.mjs --install             … and install it on the connected device
 //   node scripts/build-android.mjs --web-only            steps 1–3 only (Android Studio builds the rest)
+//   node scripts/build-android.mjs --official            fails without the official values (npm run android:release)
+//
+// Without the official values (scripts/official.ts, docs/source-builds.md) it
+// is a source build: an app of its own ID, name and icon, never called Girovo.
 //
 // Gradle runs on Android Studio's JDK unless JAVA_HOME says otherwise. A
 // release build is signed with the keystore android/keystore.properties names
@@ -25,6 +29,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { staleWarning } from './attestation-revoked.mjs';
 import { buildMobile } from './build-mobile.mjs';
+import { officialOrExit } from './official.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ANDROID = path.join(ROOT, 'android');
@@ -42,6 +47,7 @@ if (!['github', 'play', 'fdroid'].includes(FLAVOR)) {
   console.error(`✗ unknown flavour "${FLAVOR}" — github, play or fdroid`);
   process.exit(1);
 }
+const OFFICIAL = officialOrExit() !== null;
 // An unsigned release cannot be installed or uploaded: stop before the long build.
 if (RELEASE && !WEB_ONLY && !fs.existsSync(path.join(ANDROID, 'keystore.properties'))) {
   console.error('✗ a release build is signed with android/keystore.properties — see android/README.md');
@@ -137,8 +143,9 @@ if (RELEASE) {
     console.error('✗ no arm64-v8a APK among the outputs');
     process.exit(1);
   }
-  const name = kind === 'bundle' ? `Girovo-${version}-play.aab`
-    : FLAVOR === 'fdroid' ? `Girovo-${version}-fdroid.apk` : `Girovo-${version}-android.apk`;
+  const app = OFFICIAL ? 'Girovo' : 'Eigener-Build';
+  const name = kind === 'bundle' ? `${app}-${version}-play.aab`
+    : FLAVOR === 'fdroid' ? `${app}-${version}-fdroid.apk` : `${app}-${version}-android.apk`;
   fs.copyFileSync(pick, path.join(dist, name));
   const digest = crypto.createHash('sha256').update(fs.readFileSync(pick)).digest('hex');
   console.log(`› dist/${name}
@@ -153,5 +160,5 @@ if (has('--install') && kind === 'apk') {
   const adb = path.join(sdk, 'platform-tools', process.platform === 'win32' ? 'adb.exe' : 'adb');
   console.log('› adb install');
   run(adb, ['install', '-r', built[0]], { shell: false });
-  run(adb, ['shell', 'am', 'start', '-n', 'de.elnino0916.android.girovo/.MainActivity'], { shell: false });
+  run(adb, ['shell', 'am', 'start', '-n', `${OFFICIAL ? 'de.elnino0916.android.girovo' : 'local.eigenerbuild.android'}/de.elnino0916.android.girovo.MainActivity`], { shell: false });
 }

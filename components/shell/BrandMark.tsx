@@ -18,14 +18,17 @@
 // (--brand-nightly, --brand-next, --brand-numeral in app/globals.css): deep
 // by day, bright by night.
 //
+// A source build (docs/source-builds.md) is not Girovo and does not carry its
+// mark: a grey plate with code brackets, and its own plain name.
+//
 // The version stays legible for support questions, development builds
 // included ("3.1.3-dev.123"); `versionClassName` lets a caller hide it first
 // when room runs out (it truncates before the wordmark does, and its full
 // text stays in the tooltip).
 
 import { createContext, useContext } from 'react';
-import { MARK_ARC, MARK_ARC_WIDTH, MARK_BARS, MARK_BAR_WIDTH, MARK_GRID } from '@/lib/brand-mark';
-import { EDITION, NUMERAL, plateOf, type Edition } from '@/lib/edition';
+import { MARK_GRID, markStrokes } from '@/lib/brand-mark';
+import { EDITION, NUMERAL, OFFICIAL, SOURCE_NAME, plateOf, type Edition } from '@/lib/edition';
 import { cx } from '../ui';
 
 /** The edition the marks below draw: this build's, or the design preview's pick. */
@@ -46,7 +49,7 @@ const EDITION_WORD: Partial<Record<Edition, { word: string; fill: string }>> = {
 export function BrandPlate({ className, tone = 'standard', size }: { className?: string; tone?: 'standard' | 'plus'; size?: number }) {
   // Girovo Plus keeps its gold G€ on navy even on a nightly or Next: it is that icon's.
   const edition = useContext(EditionContext);
-  const plate = tone === 'plus' ? null : plateOf(edition);
+  const plate = tone === 'plus' && edition !== 'source' ? null : plateOf(edition);
   return (
     <span
       aria-hidden
@@ -57,7 +60,7 @@ export function BrandPlate({ className, tone = 'standard', size }: { className?:
       className={cx(
         'grid shrink-0 bg-[#0a2c5e]',
         !size && 'size-[var(--band-plate)] rounded-[8px]',
-        tone === 'plus' ? 'text-[#f2c14e]' : 'text-white',
+        tone === 'plus' && edition !== 'source' ? 'text-[#f2c14e]' : 'text-white',
         className,
       )}
     >
@@ -69,8 +72,7 @@ export function BrandPlate({ className, tone = 'standard', size }: { className?:
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <path d={MARK_ARC} strokeWidth={MARK_ARC_WIDTH} />
-        <path d={MARK_BARS} strokeWidth={MARK_BAR_WIDTH} />
+        {markStrokes(edition === 'source').map((s) => <path key={s.d} d={s.d} strokeWidth={s.width} />)}
       </svg>
     </span>
   );
@@ -84,7 +86,9 @@ export function BrandPlate({ className, tone = 'standard', size }: { className?:
  * Only "Girovo" truncates.
  */
 export function BrandName({ className }: { className?: string }) {
-  const second = EDITION_WORD[useContext(EditionContext)];
+  const edition = useContext(EditionContext);
+  const second = EDITION_WORD[edition];
+  if (edition === 'source') return <span className={cx('min-w-0 truncate', className)}>{SOURCE_NAME}</span>;
   return (
     <span className={cx('inline-flex min-w-0 items-baseline whitespace-nowrap', className)}>
       <span className="truncate">Girovo</span>
@@ -152,6 +156,7 @@ const AI_RAMP = [330, 380, 430, 480, 530, 580] as const;
  * in a sentence. A screen reader hears one name, not single letters.
  */
 export function AiWordmark({ className }: { className?: string }) {
+  if (!OFFICIAL) return <span className={cx('whitespace-nowrap', className)}>{SOURCE_NAME} AI</span>;
   return (
     <span className={cx('whitespace-nowrap', className)}>
       <span aria-hidden>
@@ -177,7 +182,7 @@ export function AiWordmark({ className }: { className?: string }) {
 export function ApiWordmark({ className }: { className?: string }) {
   return (
     <span className={cx('whitespace-nowrap', className)}>
-      Girovo{' '}
+      {OFFICIAL ? 'Girovo' : SOURCE_NAME}{' '}
       <span className="font-mono text-[0.94em] font-semibold tracking-[-0.01em] text-[var(--api-mark)]">API</span>
       <span aria-hidden className="ml-[0.08em] inline-block h-[0.92em] w-[0.42em] rounded-[0.08em] bg-[var(--api-mark)] align-[-0.12em] opacity-45" />
     </span>

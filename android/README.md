@@ -258,6 +258,11 @@ can pass that one too.
 
 ## Release builds
 
+A release needs the official values ([docs/source-builds.md](../docs/source-builds.md)):
+`npm run android:release` stops without them. Any other build without them is
+a source build, `local.eigenerbuild.android`, called "Eigener Build", and
+installs beside Girovo.
+
 A release is signed with your own upload key. Create it once and keep it
 safe — Google Play and every installed GitHub APK are tied to it:
 

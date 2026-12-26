@@ -18,6 +18,9 @@ export const privacyUrl = (locale: Locale): string =>
 export const termsUrl = (locale: Locale): string =>
   locale === 'de' ? `${WEBSITE_URL}/nutzungsbedingungen` : `${WEBSITE_URL}/en/terms`;
 
+/** Where a FinTS product ID is requested, for a source build (docs/source-builds.md). */
+export const PRODUCT_ID_URL = 'https://www.fints.org/de/hersteller/produktregistrierung';
+
 /** The Impressum. */
 export const imprintUrl = (locale: Locale): string =>
   locale === 'de' ? `${WEBSITE_URL}/impressum` : `${WEBSITE_URL}/en/legal-notice`;

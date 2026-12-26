@@ -21,6 +21,17 @@ use serde_json::{Map, Value, json};
 use crate::tools::{DEFAULT_PERMISSIONS, Tool};
 
 /// Girovo's lines stay well under this (a notification may be 1 MiB); a longer one ends the connection.
+/// Set by src-tauri/build.rs; unset (a build of this crate alone) it is Girovo's own.
+const OFFICIAL: bool = match option_env!("GIROVO_BUILD") {
+  Some(build) => matches!(build.as_bytes(), b"official"),
+  None => true,
+};
+/// The pipe's or socket's name and the data folder, as the shell of the same
+/// build has them (src-tauri/src/edition.rs, paths.rs): a source build's helper never reaches Girovo.
+pub const API_NAME: &str = if OFFICIAL { "girovo-api" } else { "eigener-build-api" };
+/// The data folder, and the name an assistant sees.
+pub const DATA_FOLDER: &str = if OFFICIAL { "Girovo" } else { "Eigener Build" };
+
 const MAX_LINE: u64 = 32 * 1024 * 1024;
 /// The router's answer to a call before girovo.hello on its connection (lib/api/router.ts HELLO_FIRST).
 const HELLO_FIRST: &str = "Call girovo.hello first.";
@@ -294,7 +305,7 @@ mod os {
 
   /// `\\.\pipe\girovo-api-<SID>`, as Girovo's shell names it (src-tauri/src/api/transport.rs).
   pub fn default_address() -> io::Result<String> {
-    Ok(format!(r"\\.\pipe\girovo-api-{}", user_sid()?))
+    Ok(format!(r"\\.\pipe\{}-{}", super::API_NAME, user_sid()?))
   }
 
   /// An anonymous pipe is a named pipe too: its server end belongs to the
@@ -428,10 +439,10 @@ mod os {
       .filter(|d| d.is_dir())
       .or_else(|| {
         let config = std::env::var_os("XDG_CONFIG_HOME").filter(|d| !d.is_empty()).map(PathBuf::from);
-        config.or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))).map(|c| c.join("Girovo"))
+        config.or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))).map(|c| c.join(super::DATA_FOLDER))
       })
       .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no runtime or home folder"))?;
-    Ok(dir.join("girovo-api.sock").to_string_lossy().into_owned())
+    Ok(dir.join(format!("{}.sock", super::API_NAME)).to_string_lossy().into_owned())
   }
 
   pub fn connect(address: &str) -> io::Result<Stream> {

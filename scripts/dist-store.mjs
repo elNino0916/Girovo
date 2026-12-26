@@ -26,6 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { officialOrExit } from './official.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TAURI = path.join(ROOT, 'src-tauri');
@@ -75,17 +76,21 @@ function sdkTool(exe) {
 
 // ---- the program ---------------------------------------------------------------
 
+// The Store takes the official Girovo only (docs/source-builds.md).
+process.env.GIROVO_REQUIRE_OFFICIAL = '1';
+officialOrExit();
 if (!SKIP_BUILD) {
   const { fetchModel } = await import('./fetch-model.mjs');
   await fetchModel();
   run(process.execPath, [path.join(ROOT, 'scripts', 'build-desktop.mjs')]);
-  run('npx', ['tauri', 'build', '--no-bundle']);
+  run('npx', ['tauri', 'build', '--no-bundle', '--config', 'src-tauri/official/tauri.conf.json', '--config', 'src-tauri/official/windows.conf.json']);
 }
 
 const conf = JSON.parse(fs.readFileSync(path.join(TAURI, 'tauri.conf.json'), 'utf8'));
-const exeName = `${conf.mainBinaryName || conf.productName}.exe`;
+const exeName = `${JSON.parse(fs.readFileSync(path.join(TAURI, 'official', 'tauri.conf.json'), 'utf8')).mainBinaryName}.exe`;
 const exe = path.join(RELEASE, exeName);
 if (!fs.existsSync(exe)) fail(`no ${path.relative(ROOT, exe)}: build first (without --skip-build)`);
+if (!fs.readFileSync(exe).includes('girovo-build:official')) fail(`${path.relative(ROOT, exe)} is not the official Girovo`);
 
 fs.rmSync(STAGE, { recursive: true, force: true });
 fs.mkdirSync(STAGE, { recursive: true });

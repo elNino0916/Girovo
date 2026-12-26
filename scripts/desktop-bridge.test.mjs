@@ -9,12 +9,12 @@ import vm from 'node:vm';
 const source = fs.readFileSync(new URL('../src-tauri/src/bridge.js', import.meta.url), 'utf8');
 
 /** The window the bridge leaves behind, and the commands it sent. */
-function load() {
+function load({ official = true } = {}) {
   const calls = [];
   const noop = () => {};
   const element = { addEventListener: noop, removeEventListener: noop, setAttribute: noop, style: {}, classList: { add: noop, remove: noop, toggle: noop } };
   const window = {
-    __GIROVO_BOOT__: {},
+    __GIROVO_BOOT__: { official },
     __TAURI_INTERNALS__: {
       invoke: (cmd, args) => {
         calls.push([cmd, args]);
@@ -40,6 +40,13 @@ test('a channel of girovo.de’s list reaches the updater as it is (Girovo Next 
   await window.electronUpdater.setChannel(42);
   const sent = calls.filter(([cmd]) => cmd === 'updater_set_channel').map(([, args]) => args.channel);
   assert.deepEqual(sent, ['next', 'preview', 'stable', 'stable']);
+});
+
+test('a source build gets no bridge to updates, reports or the certificate, and every other one', () => {
+  const names = ({ window }) => Object.getOwnPropertyNames(window).filter((n) => /^electron/.test(n));
+  const kept = names(load({ official: false }));
+  const gone = names(load()).filter((n) => !kept.includes(n));
+  assert.deepEqual(gone.sort(), ['electronPublisherCert', 'electronTelemetry', 'electronUpdater']);
 });
 
 test('the Girovo API: a reply goes to api_reply as a result or an error, never both', async () => {

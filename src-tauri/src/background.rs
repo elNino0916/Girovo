@@ -44,7 +44,7 @@ const CHECK_LIMIT: Duration = Duration::from_secs(5 * 60);
 const TRAY_ID: &str = "girovo";
 /// The Run entry's name: the one Electron's setLoginItemSettings used (migrate.rs).
 #[cfg(windows)]
-const RUN_NAME: &str = "de.elnino0916.sooskasse-fints";
+use crate::edition::RUN_NAME;
 
 #[derive(Default)]
 pub struct Background {

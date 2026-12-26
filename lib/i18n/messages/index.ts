@@ -29,15 +29,18 @@ import * as returns from './returns.ts';
 import * as session from './session.ts';
 import * as settings from './settings.ts';
 import * as shell from './shell.ts';
+import * as source from './source.ts';
 import * as sync from './sync.ts';
 import * as tax from './tax.ts';
 import * as transactions from './transactions.ts';
 import * as transfer from './transfer.ts';
 import type { Locale } from '../locale.ts';
 import { IS_ANDROID } from '../../platform.ts';
+import { OFFICIAL, SOURCE_NAME } from '../../edition.ts';
 import { onPhone } from './phone.ts';
+import { renamed } from './source-name.ts';
 
-const de = {
+const deTexts = {
   common: common.de,
   format: format.de,
   categories: categories.de,
@@ -68,9 +71,9 @@ const de = {
   profile: profile.de,
 };
 
-export type Messages = typeof de;
+type Texts = typeof deTexts;
 
-const en: Messages = {
+const enTexts: Texts = {
   common: common.en,
   format: format.en,
   categories: categories.en,
@@ -100,6 +103,13 @@ const en: Messages = {
   api: api.en,
   profile: profile.en,
 };
+
+/** What a source build says about itself stays as written: it names Girovo to say it is not Girovo. */
+const de = { ...(OFFICIAL ? deTexts : renamed(deTexts, SOURCE_NAME)), source: source.de };
+
+export type Messages = typeof de;
+
+const en: Messages = { ...(OFFICIAL ? enTexts : renamed(enTexts, SOURCE_NAME)), source: source.en };
 
 // The Android app says "Telefon" where the desktop says "Rechner" (phone.ts).
 export const MESSAGES: Record<Locale, Messages> = IS_ANDROID

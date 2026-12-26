@@ -7,7 +7,7 @@ publish = false
 
 # Its own crate, not a member of the app's: no Tauri, no WebView2, a few
 # hundred kilobytes. src-tauri/build.rs builds it and hands it to the bundle
-# (tauri.windows.conf.json externalBin), beside Girovo.exe.
+# (official/windows.conf.json externalBin), beside Girovo.exe.
 
 [[bin]]
 name = "girovo-update"

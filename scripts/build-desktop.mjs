@@ -27,12 +27,14 @@ import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { ALIASES, noStrayBuiltins, serverOnly, virtual } from './build-mobile.mjs';
 import { fetchModel } from './fetch-model.mjs';
+import { officialOrExit } from './official.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXPORT = path.join(ROOT, '.next-desktop');
 const DIST = path.join(ROOT, 'out-desktop');
 const DEV = process.argv.includes('--dev');
 const RUNTIME_ONLY = process.argv.includes('--runtime-only');
+const official = officialOrExit();
 const desktop = (rel) => path.join(ROOT, 'desktop', rel);
 
 if (!RUNTIME_ONLY) {
@@ -97,6 +99,7 @@ for (const [entry, file, guard] of [
       global: 'globalThis',
       'process.env.NEXT_PUBLIC_GIROVO_PLATFORM': JSON.stringify('desktop'),
       'process.env.NEXT_PUBLIC_APP_VERSION': JSON.stringify(version),
+      'process.env.NEXT_PUBLIC_GIROVO_OFFICIAL': JSON.stringify(official ? '1' : '0'),
     },
     plugins: [virtual, noStrayBuiltins, desktopNative, ...guard],
     minify: !DEV,

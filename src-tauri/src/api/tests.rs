@@ -217,7 +217,7 @@ fn this_test_process_is_an_unknown_publisher() {
   // test program too, whose FileDescription is the name; elsewhere the file's.
   assert_eq!(me.publisher, identify::Publisher::unknown());
   let file = exe.file_name().unwrap().to_string_lossy();
-  assert_eq!(me.name, if cfg!(windows) { "Girovo" } else { &*file });
+  assert_eq!(me.name, if cfg!(windows) { crate::paths::NAME } else { &*file });
   // Started by cargo (or a shell): a parent, itself without one.
   let parent = me.parent.as_ref().expect("a parent process");
   assert_ne!(parent.pid, me.pid);
@@ -780,7 +780,7 @@ fn a_second_server_cannot_take_the_same_pipe() {
 #[test]
 fn the_pipe_is_named_after_this_user() {
   let address = super::transport::default_address().unwrap();
-  assert!(address.starts_with(r"\\.\pipe\girovo-api-S-1-5-"), "{address}");
+  assert!(address.starts_with(&format!(r"\\.\pipe\{}-S-1-5-", crate::edition::API_NAME)), "{address}");
 }
 
 // --- notifications from the page ---

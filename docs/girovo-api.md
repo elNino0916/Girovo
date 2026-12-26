@@ -244,8 +244,8 @@ starting point, not news. A permission taken back stops its events at once.
 `girovo-mcp` (src-tauri/mcp-helper/, its own crate like cert-helper/: no
 Tauri, no async runtime, serde_json and on Windows the windows crate for the
 user's SID). src-tauri/build.rs builds it on Windows and Linux into
-`binaries/`; the bundle puts it beside Girovo.exe (tauri.windows.conf.json)
-or in /usr/bin beside girovo (tauri.linux.conf.json); sign-windows.mjs and
+`binaries/`; the bundle puts it beside Girovo.exe (official/windows.conf.json)
+or in /usr/bin beside girovo (official/linux.conf.json); sign-windows.mjs and
 dist-desktop.mjs sign and check it with the other helpers. The nightly
 workflow needs no change: the windows job already hands `src-tauri/binaries/`
 to the signing job.

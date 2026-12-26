@@ -28,6 +28,7 @@
 //   girovo:routes   every app/api/**/route.ts by its URL path
 //   girovo:assets   banks-data.json, config.json and the names in public/logos
 //                   — what the desktop server reads from its own folder
+//   girovo:config   that config.json, with the official values (scripts/official.ts), for the page
 //
 // Usage:
 //   node scripts/build-mobile.mjs [--out <dir>] [--dev]
@@ -37,6 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import { appConfig, officialValues } from './official.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name) => {
@@ -90,7 +92,7 @@ function assetsModule() {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const assets = {
     '/app/banks-data.json': read('banks-data.json'),
-    '/app/config.json': read('config.json'),
+    '/app/config.json': JSON.stringify(appConfig(officialValues())),
   };
   const listings = {
     '/app/public/logos': fs.readdirSync(path.join(ROOT, 'public', 'logos')).sort(),
@@ -105,6 +107,10 @@ export const virtual = {
     build.onLoad({ filter: /.*/, namespace: 'girovo' }, (args) => {
       if (args.path === 'girovo:routes') return routesModule();
       if (args.path === 'girovo:assets') return assetsModule();
+      if (args.path === 'girovo:config') {
+        const { telemetry } = appConfig(officialValues());
+        return { contents: `export const CONFIG = ${JSON.stringify({ telemetry })};\n`, loader: 'js' };
+      }
       return null;
     });
   },
@@ -170,6 +176,7 @@ export async function buildMobile({ out = OUT, dev = DEV } = {}) {
       // lib/platform.ts: the route handlers' texts in the phone's words (lib/i18n/messages/phone.ts).
       'process.env.NEXT_PUBLIC_GIROVO_PLATFORM': JSON.stringify('android'),
       'process.env.NEXT_PUBLIC_APP_VERSION': JSON.stringify(version),
+      'process.env.NEXT_PUBLIC_GIROVO_OFFICIAL': JSON.stringify(officialValues() ? '1' : '0'),
     },
     minify: !dev,
     sourcemap: dev ? 'inline' : false,
@@ -234,6 +241,7 @@ export async function buildBackground({ out = OUT, dev = DEV } = {}) {
       global: 'globalThis',
       'process.env.NEXT_PUBLIC_GIROVO_PLATFORM': JSON.stringify('android'),
       'process.env.NEXT_PUBLIC_APP_VERSION': JSON.stringify(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version),
+      'process.env.NEXT_PUBLIC_GIROVO_OFFICIAL': JSON.stringify(officialValues() ? '1' : '0'),
     },
     plugins: [virtual, noStrayBuiltins, noCapacitor],
     minify: !dev,

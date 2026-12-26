@@ -42,6 +42,7 @@
 import { createElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LOCALE_NAMES } from '@/lib/i18n/locale';
 import { rich, useLocale, useT } from '@/lib/i18n/react';
+import { OFFICIAL } from '@/lib/edition';
 import { SPONSOR_URL, SUPPORT_URL, WEBSITE_URL, imprintUrl, privacyUrl, termsUrl } from '@/lib/links';
 import { IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
 import { PAGE_CLUSTERS, PAGE_ORDER, hasUpdateRows, type SettingsPage } from '@/lib/settings-pages';
@@ -711,18 +712,21 @@ function AboutPage() {
 
       {/* Girovo's own site, and where to ask or report: GitHub's issue forms, no mail address (owner, 2026-12-13). */}
       {/* What 7 brought, as pages again (components/NewInSeven.tsx). */}
-      <SettingsGroup>
-        <ActionItem icon={<StarIcon />} title={t.shell.newInSeven.row} summary={t.shell.newInSeven.rowHint} onClick={openNewInSeven} />
-      </SettingsGroup>
+      {OFFICIAL && (
+        <SettingsGroup>
+          <ActionItem icon={<StarIcon />} title={t.shell.newInSeven.row} summary={t.shell.newInSeven.rowHint} onClick={openNewInSeven} />
+        </SettingsGroup>
+      )}
 
-      <SettingsGroup title={t.settings.contact}>
-        <LinkItem icon={<GlobeIcon />} title={t.settings.website} summary="girovo.de" href={WEBSITE_URL} opensExternally={t.shell.opensExternally} />
-        <LinkItem icon={<HelpIcon />} title={t.settings.help} summary={t.settings.helpOn} href={SUPPORT_URL} opensExternally={t.shell.opensExternally} />
+      {/* A source build (docs/source-builds.md) points nobody at Girovo's site, help or donations: only at the source it was made from. */}
+      <SettingsGroup title={OFFICIAL ? t.settings.contact : undefined}>
+        {OFFICIAL && <LinkItem icon={<GlobeIcon />} title={t.settings.website} summary="girovo.de" href={WEBSITE_URL} opensExternally={t.shell.opensExternally} />}
+        {OFFICIAL && <LinkItem icon={<HelpIcon />} title={t.settings.help} summary={t.settings.helpOn} href={SUPPORT_URL} opensExternally={t.shell.opensExternally} />}
         <LinkItem icon={<CodeIcon />} title={t.settings.source} href={SOURCE_URL} opensExternally={t.shell.opensExternally} />
       </SettingsGroup>
 
       {/* A quiet donation link, only here (owner, 2026-12-20). Play sells Plus: there it does not say "kostenlos". */}
-      <SettingsGroup>
+      {OFFICIAL && <SettingsGroup>
         <LinkItem
           icon={<HeartIcon />}
           title={t.settings.support}
@@ -730,13 +734,14 @@ function AboutPage() {
           href={SPONSOR_URL}
           opensExternally={t.shell.opensExternally}
         />
-      </SettingsGroup>
+      </SettingsGroup>}
 
       <AboutFooter
         legal={[
           { label: t.settings.terms, href: termsUrl(locale) },
           { label: t.settings.privacyPolicy, short: t.settings.privacyShort, href: privacyUrl(locale) },
-          { label: t.settings.imprint, href: imprintUrl(locale) },
+          // Not a source build's: whoever built it answers for it.
+          ...(OFFICIAL ? [{ label: t.settings.imprint, href: imprintUrl(locale) }] : []),
         ]}
       />
     </>
@@ -776,6 +781,7 @@ function AboutHead() {
         <BrandName />
       </h2>
       {version && <p className="tnum mt-1 text-[14px] leading-5 text-ink-2">{t.shell.version(version)}</p>}
+      {!OFFICIAL && <p className="mt-3 text-[16px] leading-6 text-ink">{t.source.label}</p>}
       {state && (
         <>
           {status && (
@@ -828,13 +834,17 @@ function AboutFooter({ legal }: { legal: { label: string; short?: string; href: 
           {'© 2026 '}
           <a href={AUTHOR_URL} target="_blank" rel="noopener noreferrer" className={link}>elNino0916{external}</a>
         </span>
-        <span aria-hidden className="mx-2 max-sm:hidden">·</span>
-        <br className="sm:hidden" />
-        <span className="whitespace-nowrap">
-          {rich(t.shell.about.publishedBy(
-            <a key="pub" href={PUBLISHER_URL} target="_blank" rel="noopener noreferrer" className={link}>MT-Media{external}</a>,
-          ))}
-        </span>
+        {OFFICIAL && (
+          <>
+            <span aria-hidden className="mx-2 max-sm:hidden">·</span>
+            <br className="sm:hidden" />
+            <span className="whitespace-nowrap">
+              {rich(t.shell.about.publishedBy(
+                <a key="pub" href={PUBLISHER_URL} target="_blank" rel="noopener noreferrer" className={link}>MT-Media{external}</a>,
+              ))}
+            </span>
+          </>
+        )}
       </p>
       <p className="max-w-[40ch] text-[12px] leading-4 text-ink-2 sm:max-w-none">{t.settings.licence}</p>
     </footer>

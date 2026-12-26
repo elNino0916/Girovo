@@ -30,6 +30,8 @@ test('each edition has its name and plate', () => {
   assert.equal(nameOf('release'), 'Girovo');
   assert.equal(nameOf('nightly'), 'Girovo Nightly');
   assert.equal(nameOf('next'), 'Girovo Next');
+  assert.equal(nameOf('source'), 'Eigener Build', 'a source build is not called Girovo');
+  assert.deepEqual(plateOf('source'), { plate: '#5f6368', ink: '#ffffff' });
   assert.equal(plateOf('release'), null);
   assert.deepEqual(plateOf('nightly'), { plate: '#f5a623', ink: '#0a2c5e' });
   assert.deepEqual(plateOf('next'), { plate: '#7b4fe0', ink: '#ffffff' });

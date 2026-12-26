@@ -18,7 +18,8 @@ use zbus::blocking::Proxy;
 use super::Unreadable;
 use super::os_crypt::{APPS, KWallet, Keyring, Lookups, kwallet_names};
 
-const SERVICE: &str = "Girovo";
+/// A source build keeps a secret of its own: under one name the two would overwrite each other's.
+const SERVICE: &str = crate::paths::NAME;
 const USER: &str = "shell-secret";
 /// Who asks KWallet: any name, the same one from a wallet's opening to its closing.
 const APP: &str = "Girovo";

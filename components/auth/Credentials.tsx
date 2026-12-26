@@ -509,12 +509,6 @@ export function Credentials({
       <h1 className="text-[28px] leading-tight font-medium text-headline sm:text-[32px]">{words.title}</h1>
       {!returning && <p className="mt-1.5 text-[15px] leading-snug text-ink-2">{connect ? words.connect.intro : words.intro}</p>}
 
-      {meta && !meta.productRegistered && (
-        <Alert tone="warn" className="mt-5">
-          {rich(words.noProductId(<span className="num">config.json</span>))}
-        </Alert>
-      )}
-
       {/* Before the PIN is typed: a modified phone, or a copy of Girovo
           someone else signed (Android only). */}
       <IntegrityNotice className="mt-5" />

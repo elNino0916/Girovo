@@ -141,11 +141,6 @@ export const de = {
     /** The heading and the submit button. */
     title: 'Anmelden',
     intro: 'Mit den Zugangsdaten deines Online-Bankings.',
-    noProductId: (file: ReactNode): ReactNode[] => [
-      'Keine FinTS-Produkt-ID eingetragen. Banken lehnen die Anmeldung dann meist ab (Code 9078). Trag sie in ',
-      file,
-      ' ein.',
-    ],
     /** Picks another bank; the screen reader also hears changeBank. */
     change: 'Ändern',
     changeBank: (bank: string) => `andere Bank statt ${bank} wählen`,
@@ -563,11 +558,6 @@ export const en: typeof de = {
   credentials: {
     title: 'Log in',
     intro: 'With your online banking login details.',
-    noProductId: (file) => [
-      'No FinTS product ID set. Banks then usually decline the login (code 9078). Add it in ',
-      file,
-      '.',
-    ],
     change: 'Change',
     changeBank: (bank) => `choose a different bank instead of ${bank}`,
     loginLabels: {

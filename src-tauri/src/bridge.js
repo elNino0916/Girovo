@@ -129,7 +129,7 @@
   // MT-Media as the publisher (src/publisher_cert.rs, Windows only): the
   // certificate's state in the machine's trust stores, and putting it in or
   // taking it out through girovo-cert.exe (UAC asks). Each answers with the state.
-  define('electronPublisherCert', {
+  if (boot.official) define('electronPublisherCert', {
     status: function () { return invoke('publisher_cert_status'); },
     install: function () { return invoke('publisher_cert_install'); },
     remove: function () { return invoke('publisher_cert_remove'); },
@@ -138,7 +138,7 @@
   // In-app updates (src/updater). Every call answers with the updater's
   // state; onState hears every change, download progress included, and
   // returns its own unsubscribe.
-  define('electronUpdater', {
+  if (boot.official) define('electronUpdater', {
     getState: function () { return invoke('updater_get'); },
     check: function () { return invoke('updater_check'); },
     download: function () { return invoke('updater_download'); },
@@ -299,7 +299,7 @@
   // from the snapshot so the Übersicht knows at first paint whether to ask,
   // and kept in step with the hub's answer to setConsent.
   var short = function (value, max) { return typeof value === 'string' ? value.slice(0, max) : ''; };
-  define('electronTelemetry', {
+  if (boot.official) define('electronTelemetry', {
     consent: function () {
       var v = prefs['fints.telemetry'];
       return v === 'on' || v === 'off' ? v : 'unasked';

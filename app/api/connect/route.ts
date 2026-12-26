@@ -23,7 +23,7 @@ import { msgs } from '@/lib/i18n';
 import { UNREGISTERED, restorePlan, withProductFallback } from '@/lib/product-fallback';
 import { accountsFor, bankAnswerCodes, bankAnswerText, logResp, serializeTanMethod } from '@/lib/serialize';
 import {
-  DEBUG, FALLBACK_PRODUCT_ID, PRODUCT_ID, PRODUCT_VERSION, asClientEx, getSession, newSession, restoredClient,
+  DEBUG, FALLBACK_PRODUCT_ID, PRODUCT_ID, PRODUCT_VERSION, asClientEx, bankLoginAllowed, getSession, newSession, restoredClient,
   type Session, saveSessionProfile,
 } from '@/lib/session';
 import {
@@ -42,6 +42,9 @@ const cancelled = () => fail(msgs().auth.api.cancelled, 409);
 
 export const POST = wrap(async (req: Request) => {
   const { blz, userId, pin, attemptId, kept } = await body<ConnectBody>(req);
+
+  // A source build has no product ID until its builder registers one (docs/source-builds.md).
+  if (!bankLoginAllowed) return fail(msgs().source.noId, 403);
 
   const bankId = String(blz || '').trim();
   if (!/^\d{8}$/.test(bankId)) return fail(msgs().auth.api.invalidBlz);

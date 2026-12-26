@@ -67,6 +67,8 @@ pub fn boot_script(prefs: &BTreeMap<String, String>, version: &str) -> String {
   let boot = serde_json::json!({
     "prefs": prefs,
     "platform": std::env::consts::OS,
+    // A source build has no updates, no reports and no publisher certificate: bridge.js leaves their bridges out.
+    "official": crate::edition::OFFICIAL,
     // The app's version as package.json has it — a nightly's with its stamp — not Cargo's.
     "version": version,
   });

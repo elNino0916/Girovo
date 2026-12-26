@@ -1,4 +1,4 @@
-// Telemetry to the developer's own server (config.json → telemetry), from the
+// Telemetry to the developer's own server (the official build's values, build.rs), from the
 // shell — the Electron shell's telemetry.cjs and its vendored SDK (the Electron shell's telemetry-sdk.mjs),
 // in Rust. Same endpoint, same batches, same rules.
 //
@@ -465,7 +465,7 @@ impl Sdk for Shared {
 // The shell's telemetry: managed state, its commands, its own reports
 
 /// The hub, managed state: without a client until start() (and for good in a
-/// debug build, or one without config.json's telemetry block).
+/// debug build, or a source build).
 pub struct Telemetry {
   hub: RwLock<Hub>,
   started: Instant,
@@ -498,10 +498,10 @@ impl Default for Telemetry {
   }
 }
 
-/// config.json's telemetry block, built in.
+/// The official build's telemetry block, built in (build.rs); null in a source build.
 fn config() -> Option<(String, String)> {
-  let config: Value = serde_json::from_str(include_str!("../../config.json")).ok()?;
-  let t = config.get("telemetry")?;
+  // build.rs: the official build's address and key; null in a source build, which reports to nobody.
+  let t: Value = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/telemetry.json"))).ok()?;
   Some((t.get("endpoint")?.as_str()?.to_string(), t.get("key")?.as_str()?.to_string()))
 }
 

@@ -19,15 +19,27 @@ export const MARK_ARC_WIDTH = 46;
 export const MARK_BARS = 'M100 222H244M100 292H208';
 export const MARK_BAR_WIDTH = 40;
 
+/**
+ * A source build's sign (lib/edition.ts), in place of the G€, which is
+ * Girovo's logo: a pair of code brackets in the same round strokes.
+ */
+export const SOURCE_BRACKETS = 'M204 152L100 256L204 360M308 152L412 256L308 360';
+
+/** The mark's strokes, for an SVG on the 512 grid: the G€, or a source build's brackets. */
+export function markStrokes(source = false): { d: string; width: number }[] {
+  return source
+    ? [{ d: SOURCE_BRACKETS, width: MARK_ARC_WIDTH }]
+    : [{ d: MARK_ARC, width: MARK_ARC_WIDTH }, { d: MARK_BARS, width: MARK_BAR_WIDTH }];
+}
+
 /** The mark as a standalone SVG document: `ink` on a `plate`-coloured rounded square. */
-export function markSvg({ plate, ink, size }: { plate: string; ink: string; size?: number }): string {
+export function markSvg({ plate, ink, size, source = false }: { plate: string; ink: string; size?: number; source?: boolean }): string {
   const dims = size ? ` width="${size}" height="${size}"` : '';
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${MARK_GRID} ${MARK_GRID}"${dims}>` +
     `<rect width="${MARK_GRID}" height="${MARK_GRID}" rx="${MARK_PLATE_RADIUS}" fill="${plate}"/>` +
     `<g fill="none" stroke="${ink}" stroke-linecap="round" stroke-linejoin="round">` +
-    `<path d="${MARK_ARC}" stroke-width="${MARK_ARC_WIDTH}"/>` +
-    `<path d="${MARK_BARS}" stroke-width="${MARK_BAR_WIDTH}"/>` +
+    markStrokes(source).map((s) => `<path d="${s.d}" stroke-width="${s.width}"/>`).join('') +
     `</g></svg>`
   );
 }

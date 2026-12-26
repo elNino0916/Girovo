@@ -52,7 +52,7 @@ mod win {
   /// `\\.\pipe\girovo-api-<SID>`: one name per Windows user, so two people
   /// logged in at once each reach their own Girovo.
   pub fn default_address() -> io::Result<String> {
-    Ok(format!(r"\\.\pipe\girovo-api-{}", user_sid()?))
+    Ok(format!(r"\\.\pipe\{}-{}", crate::edition::API_NAME, user_sid()?))
   }
 
   /// This process's user as a SID string ("S-1-5-21-…").
@@ -198,7 +198,7 @@ mod unix {
       .map(PathBuf::from)
       .filter(|d| d.is_dir())
       .unwrap_or_else(|| crate::paths::data_root().to_path_buf());
-    Ok(dir.join("girovo-api.sock").to_string_lossy().into_owned())
+    Ok(dir.join(format!("{}.sock", crate::edition::API_NAME)).to_string_lossy().into_owned())
   }
 
   pub struct Listener {
@@ -215,7 +215,7 @@ mod unix {
     pub fn bind(path: &str) -> io::Result<Listener> {
       let path = PathBuf::from(path);
       let dir = path.parent().unwrap_or(Path::new("."));
-      let temp = dir.join(format!(".girovo-api.{}.tmp", std::process::id()));
+      let temp = dir.join(format!(".{}.{}.tmp", crate::edition::API_NAME, std::process::id()));
       let _ = std::fs::remove_file(&temp);
       let inner = UnixListener::bind(&temp)?;
       let placed = std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o600)).and_then(|_| std::fs::rename(&temp, &path));

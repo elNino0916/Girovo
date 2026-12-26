@@ -281,6 +281,7 @@ Material's colour roles carry surfaces, ink, lines and the one interactive colou
 
 ### Brand and Partner Colours (literal)
 - **Brand Navy** (`brand-plate`): the G€ plate only.
+- **Source grey** (`SOURCE_PLATE`, `lib/edition.ts`): the plate of a build somebody made from the source (`docs/source-builds.md`), with code brackets in the G€'s stroke and never the G€. Beside its name, "Eigener Build", stands "Selbst gebaut. Kein offizielles Girovo."
 - **Plus Gold** (`plus-gold`): the G€ in gold on the navy plate, Girovo Plus's mark and every door to Plus.
 - **Girovo's AI** (`ai-mark`, `ai-mark-dark` by night; `--ai-mark`, `--ai-wash` in `app/material.css`): the mark's one colour, Girovo Next's violet, and a thin 115° wash over Container (the violet at 22%, a lighter violet at 12%, Girovo's Tanne at 10%) under everything Girovo's AI wrote. Text on it keeps the row's ink. Not Gemini's colours or spark (owner, 2026-11-11): Girovo never borrows a provider's branding.
 
