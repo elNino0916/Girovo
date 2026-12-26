@@ -1,6 +1,6 @@
 [package]
 name = "girovo"
-version = "7.1.0"
+version = "7.2.0"
 description = "Girovo: German online banking over FinTS, on your own machine"
 authors = ["elNino0916"]
 license-file = "../LICENSE"
