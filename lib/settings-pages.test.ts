@@ -7,7 +7,7 @@ import { PAGE_CLUSTERS, PAGE_OF, PAGE_ORDER, hasUpdateRows, isSettingsPage, page
 // Every setting the search can open (lib/app-types.ts SettingsTarget), spelled
 // out: a new target without a page fails to compile in PAGE_OF, one missing here fails below.
 const TARGETS: readonly SettingsTarget[] = [
-  'language', 'theme', 'black', 'idle', 'categories', 'logos', 'usage', 'device', 'data', 'keep', 'backup', 'updates',
+  'language', 'theme', 'color', 'black', 'idle', 'categories', 'logos', 'usage', 'device', 'data', 'keep', 'backup', 'updates',
   'channel', 'early', 'fromFile', 'loginBalances', 'loginBookings', 'keepBalances', 'alerts', 'ask', 'publisher',
   'askTone', 'askLength', 'askName', 'lastBooking',
 ];

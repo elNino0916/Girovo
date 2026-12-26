@@ -13,14 +13,13 @@
    TypeScaleTokens, NavigationBarTokens, Button*Tokens, …). What they become
    here:
 
-   - Colour: Material's colour roles (--md-*). By default Girovo's own: the
-     Tanne scheme of Girovo 7 (#006b59): Girovo's own recipe in HCT,
-     measured from 6.x's blue scheme (primary at the seed's hue, secondary
-     +16° at C24, tertiary +30° at C32, neutrals C5), below. On an Android phone with
-     Material You the wallpaper's roles take their place
-     (mobile/bridges/material-you.ts). The colours that carry a value never
-     follow either: a credit is green, a negative balance red, vorgemerkt
-     amber, everywhere.
+   - Colour: Material's colour roles (--md-*), written by
+     scripts/build-colors.mjs into app/colors.css. By default the version's
+     own, Girovo 7's green (Tanne, #006b59), or the colour picked in
+     Einstellungen (lib/theme-color.ts). On an Android phone with Material You
+     the wallpaper's roles are the default (mobile/bridges/material-you.ts).
+     The colours that carry a value never follow any of them: a credit is
+     green, a negative balance red, vorgemerkt amber, everywhere.
    - Motion: springs (generated below by scripts/build-m3e-css.mjs). Spatial
      ones — position, size, shape — overshoot a little; effects ones —
      colour, opacity — never do.
@@ -88,69 +87,8 @@
     font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
   }
 
-  /* ---- Girovo's colour roles (the defaults; Material You overrides them) ---
-     Zero specificity, so the wallpaper's roles — a plain :root rule added at
-     run time — always win where the phone has them. */
-  :where(:root[data-look='material']) {
-    --md-primary: #006b59;
-    --md-on-primary: #ffffff;
-    --md-primary-container: #c6eade;
-    --md-on-primary-container: #005143;
-    --md-inverse-primary: #8fd4c1;
-    --md-secondary: #386664;
-    --md-on-secondary: #ffffff;
-    --md-secondary-container: #d9e8e1;
-    --md-on-secondary-container: #123f35;
-    --md-tertiary: #1a6871;
-    --md-on-tertiary: #ffffff;
-    --md-tertiary-container: #a9eef8;
-    --md-on-tertiary-container: #004f57;
-    --md-surface: #f9f9f7;
-    --md-surface-dim: #d7dbd8;
-    --md-surface-bright: #f9f9f7;
-    --md-surface-container-lowest: #ffffff;
-    --md-surface-container-low: #f0f5f1;
-    --md-surface-container: #ebefec;
-    --md-surface-container-high: #e5e9e6;
-    --md-surface-container-highest: #dfe3e0;
-    --md-on-surface: #181d1b;
-    --md-on-surface-variant: #404845;
-    --md-outline: #717975;
-    --md-outline-variant: #c0c8c4;
-    --md-inverse-surface: #2c312f;
-    --md-inverse-on-surface: #edf2ee;
-    --md-scrim: #000000;
-  }
-  :where(:root[data-look='material'][data-theme='dark']) {
-    --md-primary: #8fd4c1;
-    --md-on-primary: #00382d;
-    --md-primary-container: #005143;
-    --md-on-primary-container: #c6eade;
-    --md-inverse-primary: #006b59;
-    --md-secondary: #a0cfcd;
-    --md-on-secondary: #003736;
-    --md-secondary-container: #22433b;
-    --md-on-secondary-container: #cbe9de;
-    --md-tertiary: #8dd2dc;
-    --md-on-tertiary: #00363c;
-    --md-tertiary-container: #004f57;
-    --md-on-tertiary-container: #a9eef8;
-    --md-surface: #101413;
-    --md-surface-dim: #101413;
-    --md-surface-bright: #353a38;
-    --md-surface-container-lowest: #0a0f0e;
-    --md-surface-container-low: #181d1b;
-    --md-surface-container: #1c211f;
-    --md-surface-container-high: #262b29;
-    --md-surface-container-highest: #313634;
-    --md-on-surface: #dfe3e0;
-    --md-on-surface-variant: #c0c8c4;
-    --md-outline: #8a938f;
-    --md-outline-variant: #404845;
-    --md-inverse-surface: #dfe3e0;
-    --md-inverse-on-surface: #2c312f;
-    --md-scrim: #000000;
-  }
+  /* Girovo's colour roles (--md-*) are app/colors.css: every colour the user
+     can pick, and the version's own as the default. */
 
   /* ---- M3E's colour tokens, read from Girovo's roles -----------------------
      The controls are M3E's own web components (@m3e/web, components/ui/),
@@ -500,6 +438,75 @@
   :root[data-look='material'][data-theme='dark'][data-black] [data-frame-sheet] {
     outline: 1px solid var(--md-outline-variant);
     outline-offset: -1px;
+  }
+
+  /* ---- Einstellungen → Farbe (components/settings/ColorItem.tsx) ----------
+     40px targets, 32px discs. The one picked closes to a rounded square, as
+     M3E's selected buttons change shape, and carries the check. */
+  :root[data-look='material'] .swatches {
+    display: flex;
+    margin-inline: -4px;
+  }
+  :root[data-look='material'] .swatches label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    cursor: pointer;
+  }
+  :root[data-look='material'] .swatches input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+  :root[data-look='material'] .swatches label > span {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background-color: var(--swatch);
+    color: var(--on-swatch);
+    pointer-events: none;
+    transition:
+      border-radius var(--m3e-spatial-fast-ms) var(--m3e-spatial-fast),
+      scale var(--m3e-spatial-fast-ms) var(--m3e-spatial-fast);
+  }
+  :root[data-look='material'] .swatches label:hover > span {
+    scale: 1.08;
+  }
+  :root[data-look='material'] .swatches input:checked + span {
+    border-radius: 10px;
+    scale: 1.125;
+  }
+  :root[data-look='material'] .swatches label:active > span {
+    scale: 0.94;
+  }
+  :root[data-look='material'] .swatches input:focus-visible + span {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-look='material'] .swatches label > span {
+      transition: none;
+    }
+  }
+  @media (max-width: 639.98px) {
+    :root[data-look='material'] .swatches {
+      justify-content: space-between;
+      max-width: 340px;
+    }
+    /* A thumb's height. */
+    :root[data-look='material'] .swatches label {
+      height: 48px;
+    }
+    /* Seven with the wallpaper's: they start under the glyph, or the last one would not fit a 360px phone. */
+    :root[data-look='material'] :has(> .swatches) {
+      margin-left: 0;
+    }
   }
 
   /* The sidebar open: M3E's navigation drawer items, 40px pills the

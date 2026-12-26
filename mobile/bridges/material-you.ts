@@ -113,10 +113,21 @@ export function schemeCss(palette: DynamicPalette, dark: boolean, published: Rec
     .join(' ');
 }
 
-/** A stylesheet for both themes, scoped to the Android page. */
+/**
+ * A stylesheet for both themes, scoped to the Android page while no colour is
+ * picked in Einstellungen (<html data-color>, app/colors.css). :where, so the
+ * exception adds no weight: "Schwarzer Hintergrund" still holds over it. The
+ * wallpaper's swatch there always shows the wallpaper's own colour.
+ */
 export function materialYouCss(palette: DynamicPalette, roles?: DynamicRoles): string {
+  const swatch = (css: string) => ['primary', 'on-primary']
+    .map((role) => `--${role === 'primary' ? 'swatch' : 'on-swatch'}-wallpaper: ${css.match(new RegExp(`--md-${role}: (#[0-9a-f]{6});`, 'i'))![1]};`).join(' ');
+  const day = schemeCss(palette, false, roles?.light);
+  const night = schemeCss(palette, true, roles?.dark);
   return [
-    `:root[data-platform='android'] { ${schemeCss(palette, false, roles?.light)} }`,
-    `:root[data-platform='android'][data-theme='dark'] { ${schemeCss(palette, true, roles?.dark)} }`,
+    `:root[data-platform='android']:where(:not([data-color])) { ${day} }`,
+    `:root[data-platform='android'][data-theme='dark']:where(:not([data-color])) { ${night} }`,
+    `:root[data-platform='android'] { ${swatch(day)} }`,
+    `:root[data-platform='android'][data-theme='dark'] { ${swatch(night)} }`,
   ].join('\n');
 }

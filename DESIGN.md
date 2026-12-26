@@ -293,7 +293,9 @@ Categories take `rank-1` to `rank-6` **by rank** within a chart: the primary in 
 ### Named Rules
 **The Owned Colours Rule.** Green is a credit or a confirmation. Red is a negative balance or an error, never a debit: a debit is ink. A Depot's loss is variant ink with its minus. A credit card's balance stays ink (a card is known by its Kontoart, `isCardAccount`). Amber means Vorgemerkt and nothing else; a warning is an orange glyph. Orange is never text.
 
-**The Fixed Values Rule.** The value colours (including `chart-in` and `chart-out`), the brand plate, Plus Gold and the AI mark's violet never take a wallpaper colour. Surfaces, ink, lines, the brand field, the interactive colour with the rank ramp and, on Android only, the six chart slots and the rest follow Material You.
+**Farbe (Einstellungen → Darstellung, owner 2026-12-26; `lib/theme-color.ts`, `app/colors.css`):** the user picks the app's one colour: Grün, Türkis, Blau, Violett, Pink or Grau, on Android first the wallpaper's. Every major version has one default (6 blue, 7 green), stored as `auto`, so whoever never picked moves on with the next version. On a phone with Material You the wallpaper stays the default. The green is the drawn scheme; `scripts/build-colors.mjs` turns it around the wheel in HCT, each role at its own tone, so contrast is the same in every colour. No red, orange, yellow or leaf green to pick: they carry values. The picker is a row of 32px discs in 40px targets (48px high on a phone); the picked one closes to a 10px-cornered square with the check. The wordmark's numeral, the G€ plate, Girovo API's mark, the start window and the update window keep their brand colours.
+
+**The Fixed Values Rule.** The value colours (including `chart-in` and `chart-out`), the brand plate, Plus Gold and the AI mark's violet never take a wallpaper colour or a picked one. Surfaces, ink, lines, the brand field, the interactive colour with the rank ramp and, on Android only, the six chart slots and the rest follow Material You.
 
 **The Tokens Only Rule.** Tailwind's default palette is switched off; every colour is a token. Literal colours exist only for literal things: the plates, a QR or TAN plate, the chipTAN flicker field.
 
@@ -301,7 +303,7 @@ Categories take `rank-1` to `rank-6` **by rank** within a chart: the primary in 
 
 **Interface Font:** Google Sans Flex (with Segoe UI, system-ui, sans-serif)
 **Mono Font:** IBM Plex Mono (with Cascadia Mono, Consolas, ui-monospace)
-**Icon Font:** Material Symbols Rounded, a self-hosted 15 KB subset of 161 glyphs (fetched from Google Fonts' `icon_names` subsetting; a new icon means a new subset with every old name plus the new one) (`public/fonts/material-symbols-rounded.woff2`, `font-display: block`, declared in `app/material.css`). It sets icons only, never words.
+**Icon Font:** Material Symbols Rounded, a self-hosted 15 KB subset of 164 glyphs (fetched from Google Fonts' `icon_names` subsetting; a new icon means a new subset with every old name plus the new one) (`public/fonts/material-symbols-rounded.woff2`, `font-display: block`, declared in `app/material.css`). It sets icons only, never words.
 
 **Character:** Google Sans Flex is round, calm and Material's own face; its optical-size axis draws a 48px balance and 8pt paper from one file. Plex Mono appears only where someone checks characters against another document.
 

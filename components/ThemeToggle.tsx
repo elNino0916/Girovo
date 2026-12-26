@@ -13,8 +13,9 @@
 
 import { useSyncExternalStore } from 'react';
 import { useT } from '@/lib/i18n/react';
+import type { ColorPref } from '@/lib/theme-color';
 import {
-  appliedBlack, appliedTheme, appliedThemePref, setThemePref, subscribeTheme, type Theme, type ThemePref,
+  appliedBlack, appliedColorPref, appliedTheme, appliedThemePref, setThemePref, subscribeTheme, type Theme, type ThemePref,
 } from '@/lib/theme';
 import { MonitorIcon, MoonIcon, SunIcon } from './icons';
 import { Button, IconButton, Menu, MenuGroup, MenuItemRadio, type Placement } from './ui';
@@ -32,6 +33,11 @@ export function useResolvedTheme(): Theme {
 /** "Schwarzer Hintergrund", live. Off on the server. */
 export function useBlackBackground(): boolean {
   return useSyncExternalStore(subscribeTheme, appliedBlack, () => false);
+}
+
+/** The colour picked, live. 'auto' on the server. */
+export function useColorPref(): ColorPref {
+  return useSyncExternalStore(subscribeTheme, appliedColorPref, () => 'auto' as const);
 }
 
 /** Sun, moon or screen — whichever the CHOSEN setting is. */

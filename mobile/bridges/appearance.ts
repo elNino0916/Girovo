@@ -4,11 +4,12 @@
 //    has them (Android 12 and later); Girovo's own Material colours — made
 //    from its Tanne, as on the desktop — before that.
 //    <html data-palette="dynamic" | "girovo">; app/material.css does the rest.
+//    A colour picked in Einstellungen takes the wallpaper's place
+//    (lib/theme-color.ts).
 //  - the system bars' icons, light or dark, so they stay readable on whatever
 //    the app draws under them (the bars are transparent — edge to edge).
 //
-// Neither is a setting: like light and dark (lib/theme.ts), the colours are
-// the phone's.
+// Light and dark are the phone's (lib/theme.ts).
 
 import { SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 import { GirovoDevice, type DynamicPalette, type DynamicRoles } from '../native';

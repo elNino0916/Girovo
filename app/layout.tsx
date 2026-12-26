@@ -7,12 +7,15 @@ import { DEFAULT_LOCALE, LOCALE_COOKIE, resolveLocale, type Locale } from '@/lib
 import { MESSAGES } from '@/lib/i18n/messages';
 import { LocaleProvider } from '@/lib/i18n/react';
 import { IN_PAGE_SERVER, IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
+import { COLOR_KEY, THEME_COLORS } from '@/lib/theme-color';
 import { CaptionButtons } from '@/components/shell/CaptionButtons';
 import { DragRegions } from '@/components/shell/DragRegions';
 import './globals.css';
 // Girovo's look, Material 3 Expressive, on every platform — after the tokens
 // it remaps; its rules are scoped to <html data-look="material">.
 import './material.css';
+// Its colour roles: the version's own colour and the ones to pick from.
+import './colors.css';
 // What only a phone adds to it, scoped to <html data-platform="android">.
 import './android.css';
 // "Neu in Girovo 7" (components/NewInSeven.tsx).
@@ -114,8 +117,8 @@ export const viewport: Viewport = {
 // lib/theme.ts takes over from here and keeps both current. The Android app
 // has no choice of its own: it always follows the phone.
 // "Schwarzer Hintergrund" (fints.black) is read the same way, on Android
-// too, and goes on data-black.
-const THEME_SCRIPT = `(function(){var d=document.documentElement,g=function(k){var v=null;try{var s=window.electronStore;if(s&&typeof s.get==='function')v=s.get(k);}catch(e){}if(v==null){try{v=localStorage.getItem(k);}catch(e){}}return v;},p=${IS_ANDROID ? "'system'" : "g('fints.theme')"};if(p!=='light'&&p!=='dark')p='system';var dark=p==='dark';if(p==='system'){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){dark=false;}}d.dataset.theme=dark?'dark':'light';d.dataset.themePref=p;if(g('fints.black')==='1')d.dataset.black='';try{if(window.electronTitleBar)window.electronTitleBar.setTheme(dark);}catch(e){}try{if(window.electronCaption)d.dataset.caption='page';}catch(e){}})();`;
+// too, and goes on data-black; a picked "Farbe" (fints.color) on data-color.
+const THEME_SCRIPT = `(function(){var d=document.documentElement,g=function(k){var v=null;try{var s=window.electronStore;if(s&&typeof s.get==='function')v=s.get(k);}catch(e){}if(v==null){try{v=localStorage.getItem(k);}catch(e){}}return v;},p=${IS_ANDROID ? "'system'" : "g('fints.theme')"};if(p!=='light'&&p!=='dark')p='system';var dark=p==='dark';if(p==='system'){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){dark=false;}}d.dataset.theme=dark?'dark':'light';d.dataset.themePref=p;if(g('fints.black')==='1')d.dataset.black='';var c=g('${COLOR_KEY}');if(${JSON.stringify(THEME_COLORS)}.indexOf(c)>=0)d.dataset.color=c;try{if(window.electronTitleBar)window.electronTitleBar.setTheme(dark);}catch(e){}try{if(window.electronCaption)d.dataset.caption='page';}catch(e){}})();`;
 
 // The phone's font scale reaches the page as WebView text zoom: every
 // computed font size (and line height) is multiplied by it, no px or em

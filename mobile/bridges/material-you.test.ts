@@ -54,3 +54,11 @@ test('a role Android published (14+) is used as published, the rest is made', ()
   // Something that is no colour is not passed into the stylesheet.
   assert.doesNotMatch(materialYouCss(palette, { light: { primary: 'red; } body { x' }, dark: {} }), /body/);
 });
+
+test('a colour picked in Einstellungen puts the wallpaper aside, its swatch stays', () => {
+  const palette = { primary: NEUTRAL, secondary: NEUTRAL, tertiary: NEUTRAL, neutral: NEUTRAL, neutralVariant: NEUTRAL };
+  const lines = materialYouCss(palette, { light: { primary: '#123456' }, dark: {} }).split(/\r?\n/);
+  assert.equal(lines.length, 4);
+  for (const l of lines.slice(0, 2)) assert.match(l, /:where\(:not\(\[data-color\]\)\) \{/);
+  assert.match(lines[2], /^:root\[data-platform='android'\] \{ --swatch-wallpaper: #123456; --on-swatch-wallpaper: #[0-9a-f]{6}; \}$/);
+});

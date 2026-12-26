@@ -529,6 +529,21 @@ export function MonitorIcon(p: IconProps) {
   return <Icon ms="desktop_windows" {...p}><rect x="3" y="4" width="18" height="12.5" rx="2" /><path d="M8.5 20.5h7M12 16.5v4" /></Icon>;
 }
 
+/** Farbe: a painter's palette. */
+export function PaletteIcon(p: IconProps) {
+  return (
+    <Icon ms="palette" {...p}>
+      <path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.9-.9 1.9-1.9 0-1.3-1-1.5-1-2.6 0-.9.7-1.6 1.7-1.6h2a3.9 3.9 0 0 0 3.9-3.9C20.5 6.6 16.7 3.5 12 3.5z" />
+      <path d="M7.5 12h.01M9.5 8.2h.01M14.5 8.2h.01" />
+    </Icon>
+  );
+}
+
+/** The phone's wallpaper, as the source of the app's colours. */
+export function WallpaperIcon(p: IconProps) {
+  return <Icon ms="wallpaper" {...p}><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M7 16.5l3.2-4 2.3 2.8 1.7-2 2.8 3.2" /></Icon>;
+}
+
 /** The interface language. */
 export function GlobeIcon(p: IconProps) {
   return (

@@ -30,6 +30,13 @@ export const de = {
     /** The dark theme's page on true black (lib/theme.ts). */
     black: 'Schwarzer Hintergrund',
     blackHint: 'Nur bei dunkler Darstellung.',
+    /** The app's one colour (lib/theme-color.ts). */
+    color: 'Farbe',
+    colors: { green: 'Grün', cyan: 'Türkis', blue: 'Blau', violet: 'Violett', pink: 'Pink', grey: 'Grau' },
+    /** The phone's own colours, made from its wallpaper. */
+    wallpaper: 'Wie dein Hintergrundbild',
+    /** Beside the version's own colour. */
+    colorDefault: (name: string, major: number) => `${name}, Standard in Girovo ${major}`,
   },
   /** The app's places, as the navigation names them. */
   nav: {
@@ -100,6 +107,10 @@ export const en: typeof de = {
     system: 'System',
     black: 'Black background',
     blackHint: 'Only in the dark appearance.',
+    color: 'Colour',
+    colors: { green: 'Green', cyan: 'Turquoise', blue: 'Blue', violet: 'Violet', pink: 'Pink', grey: 'Grey' },
+    wallpaper: 'Matches your wallpaper',
+    colorDefault: (name: string, major: number) => `${name}, the default in Girovo ${major}`,
   },
   nav: {
     overview: 'Overview',

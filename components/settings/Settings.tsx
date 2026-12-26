@@ -52,6 +52,7 @@ import { IDLE_MINUTE_CHOICES, useFints, type IdleMinutes } from '../FintsProvide
 import { LanguageSegmented } from '../LanguageToggle';
 import { openNewInSeven } from '../NewInSeven';
 import { useBlackBackground, useThemePref } from '../ThemeToggle';
+import { ColorItem } from './ColorItem';
 import { channelInfo, channelName } from '../updates/channels';
 import { setLastBookingShown, useLastBookingShown } from '../overview/row-prefs';
 import { hasNewer, isReady, updates, useUpdates } from '../updates/store';
@@ -594,6 +595,9 @@ function AppearancePage() {
           />
         </SegmentedItem>
       )}
+
+      {/* The app's one colour (lib/theme-color.ts). */}
+      <ColorItem />
 
       {/* The dark theme's page on true black. Nothing to switch while the choice is Hell. */}
       <SwitchItem

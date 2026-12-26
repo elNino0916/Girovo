@@ -33,7 +33,7 @@ export type DashboardTab = 'overview' | 'analysis' | 'contracts' | 'settings';
 
 /** A setting the search can bring the user to on the Einstellungen page (components/settings). */
 export type SettingsTarget =
-  | 'language' | 'theme' | 'black' | 'idle' | 'categories' | 'logos' | 'usage' | 'device' | 'data' | 'keep' | 'backup' | 'updates'
+  | 'language' | 'theme' | 'color' | 'black' | 'idle' | 'categories' | 'logos' | 'usage' | 'device' | 'data' | 'keep' | 'backup' | 'updates'
   | 'channel' | 'early' | 'fromFile' | 'loginBalances' | 'loginBookings' | 'keepBalances' | 'alerts' | 'ask' | 'publisher'
   | 'askTone' | 'askLength' | 'askName' | 'lastBooking';
 

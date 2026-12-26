@@ -16,6 +16,10 @@
 // are the phone's: app/material.css changes the page's ground and nothing
 // that stands on it.
 //
+// "Farbe" likewise (<html data-color>, lib/theme-color.ts): the roles it
+// brings are app/colors.css. Without the attribute the page has the version's
+// own colour, on a phone with Material You the wallpaper's.
+//
 // The desktop app draws its caption buttons next to the masthead in colours
 // it is told about (components/shell/CaptionButtons.tsx); every path that
 // changes the theme tells it too, or the buttons would sit in a navy block
@@ -26,6 +30,7 @@
 
 import { store } from './client-api';
 import { IS_ANDROID } from './platform';
+import { COLOR_KEY, colorPrefOf, isThemeColor, type ColorPref } from './theme-color';
 
 export type ThemePref = 'light' | 'dark' | 'system';
 export type Theme = 'light' | 'dark';
@@ -151,6 +156,39 @@ export function setBlack(on: boolean): void {
   applyBlack(on);
 }
 
+/** The colour chosen; 'auto' until someone picks one. */
+export const getColorPref = (): ColorPref => colorPrefOf(store.get(COLOR_KEY));
+
+/** The colour the page has right now (cheap; for render). */
+export function appliedColorPref(): ColorPref {
+  if (typeof document === 'undefined') return 'auto';
+  return colorPrefOf(document.documentElement.dataset.color);
+}
+
+/** Whether 'auto' is the wallpaper's colours here (mobile/bridges/appearance.ts). */
+export function hasWallpaperColors(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.dataset.palette === 'dynamic';
+}
+
+/** Puts it on the page and tells subscribers. */
+export function applyColor(pref: ColorPref = getColorPref()): void {
+  if (typeof document === 'undefined' || appliedColorPref() === pref) return;
+  const root = document.documentElement;
+  // As with the theme: no cross-fade of every surface at once.
+  root.dataset.themeSwitching = '';
+  requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.themeSwitching));
+  if (isThemeColor(pref)) root.dataset.color = pref;
+  else delete root.dataset.color;
+  window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+}
+
+/** Stores it and applies it. */
+export function setColorPref(pref: ColorPref): void {
+  // 'auto' is stored, for the reason 'system' is (setThemePref).
+  store.set(COLOR_KEY, pref);
+  applyColor(pref);
+}
+
 /** The choice as currently applied to the page (cheap; for render). */
 export function appliedThemePref(): ThemePref {
   if (typeof document === 'undefined') return 'system';
@@ -197,6 +235,7 @@ function installListeners(): void {
   window.addEventListener('storage', (e) => {
     if (e.key === THEME_KEY) applyTheme(isThemePref(e.newValue) ? e.newValue : 'system');
     if (e.key === BLACK_KEY) applyBlack(e.newValue === '1');
+    if (e.key === COLOR_KEY) applyColor(colorPrefOf(e.newValue));
   });
 }
 

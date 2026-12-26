@@ -696,7 +696,8 @@ each other.
 On the phone the app looks the way Android apps look now: Material 3
 Expressive, with springy motion, shape-morphing buttons and Material Symbols,
 in the wallpaper's colours (Material You), the very colours the phone's own
-apps use, in the phone's light or dark; the desktop keeps Girovo's blue. The
+apps use, in the phone's light or dark; the desktop has Girovo's green. Either
+can be another colour (Einstellungen → Sprache & Darstellung → Farbe). The
 colours that carry meaning (credit, negative balance, vorgemerkt) stay
 Girovo's on every phone. The layout is the phone's own (since 5.11):
 

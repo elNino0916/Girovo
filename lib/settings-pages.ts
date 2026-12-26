@@ -69,6 +69,7 @@ export const PAGE_OF: Record<SettingsTarget, SettingsPage> = {
   backup: 'devices',
   language: 'appearance',
   theme: 'appearance',
+  color: 'appearance',
   black: 'appearance',
   lastBooking: 'appearance',
   ask: 'ask',
