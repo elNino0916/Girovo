@@ -256,6 +256,9 @@ pub fn reaches(rollout: f64, bucket: u8, early: bool) -> bool {
   early || rollout >= 100.0 || f64::from(bucket) < rollout
 }
 
+/// What a release's girovo-update.exe may weigh; it has a few hundred kilobytes.
+pub const MAX_UPDATER_BYTES: u64 = 8 * 1024 * 1024;
+
 // ---- the manifest ----------------------------------------------------------------
 
 /// girovo-update.json as a Release, its files' hashes from the manifest, or
@@ -285,6 +288,10 @@ pub fn release_of(bytes: &[u8], origin: &Origin) -> Option<Release> {
       assets.push(as_asset(map)?);
     }
   }
+  // The release's update program: a field of its own, which 7.1 and older do
+  // not read (every one of `files` they must know). Only a help, so one that
+  // does not add up is none, and the release stays as it is.
+  let updater = m.get("updater").and_then(as_asset).filter(|a| a.size <= MAX_UPDATER_BYTES && a.name.to_ascii_lowercase().ends_with(".exe"));
   let str_of = |key: &str| m.get(key).and_then(Value::as_str);
   Some(Release {
     name: format!("Girovo {version}"),
@@ -292,6 +299,7 @@ pub fn release_of(bytes: &[u8], origin: &Origin) -> Option<Release> {
     url: logic::release_page_or(str_of("page"), &origin.releases_page),
     published_at: str_of("published").and_then(logic::iso_instant),
     assets,
+    updater,
     version,
   })
 }
@@ -860,6 +868,37 @@ mod tests {
     assert_eq!(r.assets.len(), 2);
     assert_eq!(r.assets[0].sha256.as_deref(), Some("ab".repeat(32).as_str()));
     assert_eq!(r.assets[1].name, "Girovo-6.0.2-Setup.exe.blockmap");
+  }
+
+  #[test]
+  fn the_update_program_is_read_and_a_bad_one_is_none() {
+    let with = |updater: Value| {
+      let mut m: Value = serde_json::from_str(&manifest("7.2.0")).unwrap();
+      m["updater"] = updater;
+      release_of(m.to_string().as_bytes(), &origin()).expect("the release itself is never refused for it")
+    };
+    let good = json!({
+      "name": "Girovo-7.2.0-Updater.exe", "size": 338888, "sha256": "EF".repeat(32),
+      "url": "https://github.com/elNino0916/Girovo/releases/download/7.2.0/Girovo-7.2.0-Updater.exe",
+    });
+    let release = with(good.clone());
+    let updater = release.updater.unwrap();
+    assert_eq!((updater.name.as_str(), updater.size, updater.sha256.unwrap()), ("Girovo-7.2.0-Updater.exe", 338888, "ef".repeat(32)));
+    assert_eq!(release.assets.len(), 2, "not among the files");
+    let but = |key: &str, value: Value| {
+      let mut u = good.clone();
+      u[key] = value;
+      with(u).updater
+    };
+    assert_eq!(but("url", json!("https://example.com/Girovo-7.2.0-Updater.exe")), None);
+    assert_eq!(but("name", json!("..\\x.exe")), None);
+    assert_eq!(but("name", json!("installing.json")), None);
+    assert_eq!(but("size", json!(MAX_UPDATER_BYTES + 1)), None);
+    assert_eq!(but("sha256", Value::Null), None);
+    for odd in [Value::Null, json!("x"), json!([]), json!({})] {
+      assert_eq!(with(odd).updater, None);
+    }
+    assert_eq!(release_of(manifest("7.1.0").as_bytes(), &origin()).unwrap().updater, None);
   }
 
   #[test]

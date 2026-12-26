@@ -248,6 +248,10 @@ test('a manifest that does not add up is refused', () => {
   assert.equal(releaseOf(manifestText('6.0.2').replace('github.com/elNino0916/Girovo/releases/download', 'example.com/x')), null, 'a file outside the downloads');
   assert.equal(releaseOf(manifestText('6.0.2').replace(sha('a'), 'nope')), null, 'a file without a hash');
   assert.equal(releaseOf(manifestText('6.0.2', { format: 'other' })), null);
+  // The desktop's update program: passed over here, whatever it says.
+  for (const updater of [{ name: 'Girovo-6.0.2-Updater.exe', size: 5, sha256: sha('a'), url: 'https://example.com/x' }, null, 'x']) {
+    assert.deepEqual(releaseOf(manifestText('6.0.2', { updater })), releaseOf(manifestText('6.0.2')));
+  }
   assert.equal(releaseOf('not json'), null);
 });
 

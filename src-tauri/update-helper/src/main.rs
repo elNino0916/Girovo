@@ -6,15 +6,24 @@
 //
 //   1. waits for Girovo to end (--wait-pid),
 //   2. checks the installer once more against the signed hash (--sha256) —
-//      a file changed after Girovo checked it is never run,
-//   3. runs the installer (the arguments after `--`) and waits for it,
+//      a file changed after Girovo checked it is never run — and holds the
+//      file from that check until it has started (shared.rs, LockedFile),
+//   3. runs the installer (the arguments after `--`) and waits for it, however
+//      long it takes; after 15 minutes the window says so and can be closed,
 //   4. starts the new version (--app-exe) once its window has closed — the
 //      installer is told not to, so Girovo never opens beside this window,
 //
 // in a plain Windows window: no WebView2, no Tauri, so an update still
 // installs when the app itself is what is broken. A failure says what went
-// wrong and offers Girovo (while it is still there) or the download page.
+// wrong and offers Girovo (while it is still there) or the download page, and
+// the update log (--log), where every step is noted.
 // `--quiet` does the same without a window (the tests).
+//
+// The arguments are a contract with every Girovo since 7.1: from 7.2 on an
+// older Girovo starts the newer version's copy of this program, which it
+// downloads with the update. So an argument is never renamed, dropped or given
+// another meaning, a new one always takes a value and is optional, and one
+// this copy does not know is passed over (the tests hold 7.1's exact list).
 
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
@@ -22,18 +31,19 @@
 mod card;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod motion;
+#[path = "../../src/updater/shared.rs"]
+mod shared;
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use sha2::{Digest, Sha256};
+use shared::LockedFile;
 
 /// How long Girovo may take to end after it handed over.
 const QUIT_LIMIT: Duration = Duration::from_secs(90);
-/// How long an installer may run.
-const INSTALL_LIMIT: Duration = Duration::from_secs(15 * 60);
+/// How long an installer runs before the window says that it takes longer.
+const SLOW_AFTER: Duration = Duration::from_secs(15 * 60);
 /// How long the window stays at least, its finished moment included, so a quick update is still seen (owner, 2026-11-07).
 const MIN_SHOWN: Duration = Duration::from_secs(10);
 
@@ -55,14 +65,19 @@ pub struct Plan {
   /// "Girovo", "Girovo Nightly" or "Girovo Next".
   pub name: String,
   pub quiet: bool,
+  /// The update log to write to (shared::note).
+  pub log: Option<PathBuf>,
   pub installer_args: Vec<String>,
 }
+
+/// The arguments that make no sense without a value.
+const KNOWN: [&str; 9] = ["--installer", "--sha256", "--version", "--wait-pid", "--app-exe", "--releases-url", "--lang", "--name", "--log"];
 
 impl Plan {
   /// The arguments Girovo starts this with (src-tauri/src/updater/helper.rs writes them).
   pub fn parse(args: &[String]) -> Result<Plan, String> {
     let mut plan = Plan { name: "Girovo".into(), ..Plan::default() };
-    let mut it = args.iter();
+    let mut it = args.iter().peekable();
     while let Some(a) = it.next() {
       if a == "--" {
         plan.installer_args = it.cloned().collect();
@@ -72,7 +87,14 @@ impl Plan {
         plan.quiet = true;
         continue;
       }
-      let value = it.next().cloned().ok_or_else(|| format!("{a} needs a value"))?;
+      // A value never begins with "--": one a newer Girovo might add without
+      // a value must not swallow what comes after it.
+      let Some(value) = it.next_if(|v| !v.starts_with("--")).cloned() else {
+        if KNOWN.contains(&a.as_str()) {
+          return Err(format!("{a} needs a value"));
+        }
+        continue;
+      };
       match a.as_str() {
         "--installer" => plan.installer = PathBuf::from(value),
         "--sha256" => plan.sha256 = value.to_ascii_lowercase(),
@@ -82,7 +104,9 @@ impl Plan {
         "--releases-url" => plan.releases_url = value,
         "--lang" => plan.english = value == "en",
         "--name" => plan.name = value,
-        other => return Err(format!("unknown argument {other}")),
+        "--log" => plan.log = Some(PathBuf::from(value)),
+        // From a Girovo this copy does not know: nothing it needs.
+        _ => {}
       }
     }
     if plan.installer.as_os_str().is_empty() {
@@ -93,6 +117,17 @@ impl Plan {
     }
     Ok(plan)
   }
+
+  fn note(&self, line: &str) {
+    if let Some(log) = &self.log {
+      shared::note(log, &format!("{}: {line}", self.version));
+    }
+  }
+
+  /// The update log, once there is something in it.
+  pub fn log_there(&self) -> Option<&Path> {
+    self.log.as_deref().filter(|p| p.is_file())
+  }
 }
 
 // ---- the words ---------------------------------------------------------------------
@@ -102,6 +137,8 @@ pub struct Words {
   pub open: &'static str,
   pub download: &'static str,
   pub close: &'static str,
+  /// Opens the update log.
+  pub details: &'static str,
   /// Round the step's number: "Schritt" 3 "von 4".
   pub count: (&'static str, &'static str),
 }
@@ -111,6 +148,7 @@ const DE: Words = Words {
   open: "Girovo öffnen",
   download: "Zur Download-Seite",
   close: "Schließen",
+  details: "Details",
   count: ("Schritt", "von 4"),
 };
 
@@ -119,6 +157,7 @@ const EN: Words = Words {
   open: "Open Girovo",
   download: "Go to the download page",
   close: "Close",
+  details: "Details",
   count: ("Step", "of 4"),
 };
 
@@ -151,6 +190,8 @@ impl Plan {
       (Stage::Checking, true) => "Checking the update …".into(),
       (Stage::Installing, false) => "Update installieren …".into(),
       (Stage::Installing, true) => "Installing the update …".into(),
+      (Stage::StillInstalling, false) => "Die Installation läuft noch …".into(),
+      (Stage::StillInstalling, true) => "Still installing the update …".into(),
       (Stage::Starting, false) => "Update abschließen …".into(),
       (Stage::Starting, true) => "Finishing the update …".into(),
     }
@@ -203,8 +244,6 @@ impl Plan {
       (Failure::NoInstaller, true) => "The update couldn’t start.".into(),
       (Failure::InstallerFailed(code), false) => format!("Die Installation ist fehlgeschlagen (Code {code})."),
       (Failure::InstallerFailed(code), true) => format!("The installation failed (code {code})."),
-      (Failure::TooLong, false) => "Die Installation ist nach 15 Minuten noch nicht fertig.".into(),
-      (Failure::TooLong, true) => "The installation still hasn’t finished after 15 minutes.".into(),
     }
   }
 }
@@ -217,6 +256,8 @@ pub enum Stage {
   Checking,
   Installing,
   Starting,
+  /// Not a step of its own: Installing has taken longer than SLOW_AFTER.
+  StillInstalling,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -225,7 +266,6 @@ pub enum Failure {
   Changed,
   NoInstaller,
   InstallerFailed(i32),
-  TooLong,
 }
 
 /// The plate drawn in place of a missing app icon, in 0xRRGGBB: the colour of
@@ -241,41 +281,53 @@ pub fn plate_of(name: &str) -> u32 {
   }
 }
 
-pub fn sha256_of(path: &Path) -> Option<String> {
-  let mut file = std::fs::File::open(path).ok()?;
-  let mut hasher = Sha256::new();
-  let mut buf = vec![0u8; 1 << 20];
-  loop {
-    let n = file.read(&mut buf).ok()?;
-    if n == 0 {
-      break;
-    }
-    hasher.update(&buf[..n]);
+/// Steps 1 to 4, telling `report` each stage as it begins and the log how it went.
+pub fn run(plan: &Plan, report: &dyn Fn(Stage)) -> Result<(), Failure> {
+  plan.note("update program started");
+  let done = steps(plan, report, SLOW_AFTER);
+  match &done {
+    Ok(()) => plan.note("installed"),
+    Err(failure) => plan.note(&format!("failed: {failure:?}")),
   }
-  Some(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+  done
 }
 
-/// Steps 1 to 4, telling `report` each stage as it begins.
-pub fn run(plan: &Plan, report: &dyn Fn(Stage)) -> Result<(), Failure> {
+fn steps(plan: &Plan, report: &dyn Fn(Stage), slow_after: Duration) -> Result<(), Failure> {
   report(Stage::Waiting);
   if plan.wait_pid != 0 && !os::wait_for_exit(plan.wait_pid, QUIT_LIMIT) {
     return Err(Failure::StillRunning);
   }
   report(Stage::Checking);
-  if sha256_of(&plan.installer).as_deref() != Some(plan.sha256.as_str()) {
+  let not_started = |e: std::io::Error| {
+    plan.note(&format!("the installer could not be started (Windows code {})", e.raw_os_error().unwrap_or(0)));
+    Failure::NoInstaller
+  };
+  let mut installer = LockedFile::open(&plan.installer).map_err(not_started)?;
+  if installer.sha256().map_err(not_started)? != plan.sha256 {
     return Err(Failure::Changed);
   }
   report(Stage::Installing);
-  let mut child = Command::new(&plan.installer).args(plan.install_args()).spawn().map_err(|_| Failure::NoInstaller)?;
+  let mut child = Command::new(&plan.installer).args(plan.install_args()).spawn().map_err(not_started)?;
+  // It runs: Windows itself keeps a running program from being changed.
+  drop(installer);
+  plan.note("installer started");
   let started = Instant::now();
+  let mut slow = false;
   let code = loop {
     match child.try_wait() {
       Ok(Some(status)) => break status.code().unwrap_or(-1),
-      Ok(None) if started.elapsed() > INSTALL_LIMIT => return Err(Failure::TooLong),
-      Ok(None) => std::thread::sleep(Duration::from_millis(200)),
-      Err(_) => return Err(Failure::NoInstaller),
+      Ok(None) => {
+        if !slow && started.elapsed() > slow_after {
+          slow = true;
+          plan.note("the installer is still running, waiting for it");
+          report(Stage::StillInstalling);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+      }
+      Err(e) => return Err(not_started(e)),
     }
   };
+  plan.note(&format!("installer ended after {} s with code {code}", started.elapsed().as_secs()));
   if code != 0 {
     return Err(Failure::InstallerFailed(code));
   }
@@ -294,7 +346,9 @@ pub fn start_app(plan: &Plan) {
   if let Some(dir) = app.parent() {
     command.current_dir(dir);
   }
-  let _ = command.spawn();
+  if let Err(e) = command.spawn() {
+    plan.note(&format!("Girovo could not be started (Windows code {})", e.raw_os_error().unwrap_or(0)));
+  }
 }
 
 /// The way on after a failure: Girovo while it is still there, else the download page.
@@ -317,6 +371,7 @@ pub fn way_on(plan: &Plan) -> WayOn {
 /// time, button or no button.
 pub const ID_PRIMARY: usize = 101;
 pub const ID_CLOSE: usize = 102;
+pub const ID_DETAILS: usize = 103;
 const ID_ENTER: usize = 1;
 const ID_ESC: usize = 2;
 
@@ -326,6 +381,8 @@ pub enum Pressed {
   /// The way on (way_on), then the window closes.
   Primary,
   Close,
+  /// The update log; the window stays.
+  Details,
 }
 
 /// What the command `id` means. Nothing while the update runs: the buttons
@@ -339,6 +396,7 @@ pub fn pressed(id: usize, failed: bool) -> Option<Pressed> {
   match id {
     ID_PRIMARY | ID_ENTER => Some(Pressed::Primary),
     ID_CLOSE | ID_ESC => Some(Pressed::Close),
+    ID_DETAILS => Some(Pressed::Details),
     _ => None,
   }
 }
@@ -495,8 +553,8 @@ mod ui {
   use windows::core::{BOOL, HSTRING, PCWSTR, w};
 
   use super::card::{Canvas, Card, Fonts, ICON, Icon, Place, RING, Say, Touch, WIDTH, colors};
-  use super::motion::{FADE, Timeline};
-  use super::{Failure, ID_CLOSE, ID_ENTER, ID_PRIMARY, Plan, Pressed, Stage, WayOn, plate_of};
+  use super::motion::{FADE, Timeline, part, spring};
+  use super::{Failure, ID_CLOSE, ID_DETAILS, ID_ENTER, ID_PRIMARY, Plan, Pressed, Stage, WayOn, plate_of};
 
   const WM_STAGE: u32 = WM_APP + 1;
   const WM_DONE: u32 = WM_APP + 2;
@@ -507,6 +565,8 @@ mod ui {
   const BUTTON: f32 = 36.0 + 2.0 * RING;
   /// When the drawn buttons have come to rest and the real ones take their place.
   const RISEN: f32 = 0.85;
+  /// "Details" stands at the sheet's left edge, where the bar begins.
+  const DETAILS_X: f32 = 28.0;
 
   /// 0xRRGGBB as GDI's COLORREF (0x00BBGGRR).
   fn cref(rgb: u32) -> COLORREF {
@@ -527,6 +587,11 @@ mod ui {
     height: i32,
     primary: isize,
     close: isize,
+    details: isize,
+    /// The card's words with "Details" for its plain button: how that third pill is measured and drawn.
+    details_say: Say,
+    /// The installer takes long: the window may be closed while it goes on.
+    slow: bool,
     /// The real buttons are there.
     ready: bool,
     /// The button the pointer is over.
@@ -573,6 +638,27 @@ mod ui {
         drop(canvas);
         let _ = DeleteDC(dc);
         measured
+      }
+    }
+
+    /// Where "Details" stands: none without a log, nor where the other two leave no room.
+    fn details_place(&self, cv: &Canvas) -> Option<Place> {
+      self.plan.log_there()?;
+      let (close, _) = self.card().buttons(cv);
+      let own = Card { say: &self.details_say, ..self.card() }.buttons(cv).0;
+      (DETAILS_X + own.w + 8.0 <= close.x).then_some(Place { x: DETAILS_X, y: close.y, w: own.w })
+    }
+
+    /// The whole client area at `t`: the card, and "Details" rising with its two buttons.
+    fn draw(&self, cv: &Canvas, t: f32) {
+      self.card().draw(cv, t);
+      if t < self.line.failed {
+        return;
+      }
+      if let Some(at) = self.details_place(cv) {
+        let from = self.line.failed + 0.26;
+        let y = at.y + if self.calm { 0.0 } else { (1.0 - spring(t, from, 0.45)) * 12.0 };
+        Card { say: &self.details_say, ..self.card() }.pill(cv, false, at.x, y, at.w, Touch::default(), part(t, from, 0.19));
       }
     }
 
@@ -669,7 +755,11 @@ mod ui {
 
   /// Puts the real buttons exactly where the card has drawn them.
   fn place_buttons() {
-    let Some((scale, close, primary, places)) = with(|ui| (ui.scale(), ui.close, ui.primary, ui.measure(|card, cv| card.buttons(cv)))) else { return };
+    let Some((scale, [close, primary, details], places, third)) =
+      with(|ui| (ui.scale(), [ui.close, ui.primary, ui.details], ui.measure(|card, cv| card.buttons(cv)), ui.measure(|_, cv| ui.details_place(cv))))
+    else {
+      return;
+    };
     let put = |button: isize, at: Place| unsafe {
       let p = |v: f32| (v * scale).round() as i32;
       let _ = MoveWindow(hwnd(button), p(at.x - RING), p(at.y - RING), p(at.w + 2.0 * RING), p(BUTTON), true);
@@ -678,6 +768,9 @@ mod ui {
     put(close, places.0);
     if let Some(at) = places.1 {
       put(primary, at);
+    }
+    if let Some(at) = third {
+      put(details, at);
     }
   }
 
@@ -711,6 +804,10 @@ mod ui {
       close: words.close,
       primary,
     }
+  }
+
+  fn details_say(plan: &Plan) -> Say {
+    Say { close: plan.words().details, primary: None, ..say(plan) }
   }
 
   fn start_gdiplus() -> usize {
@@ -776,6 +873,8 @@ mod ui {
       };
       made.map(|h| h.0 as isize).unwrap_or(0)
     };
+    // In this order for Tab, as they stand from left to right.
+    let details = button(plan.words().details, ID_DETAILS);
     let close = button(words.close, ID_CLOSE);
     let primary = button(words.primary.unwrap_or(""), ID_PRIMARY);
 
@@ -792,6 +891,9 @@ mod ui {
       height: 0,
       primary,
       close,
+      details,
+      details_say: details_say(&plan),
+      slow: false,
       ready: false,
       over: 0,
     };
@@ -818,7 +920,7 @@ mod ui {
     let after = plan.clone();
     let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done = finished.clone();
-    std::thread::spawn(move || {
+    let work = std::thread::spawn(move || {
       let post = |msg: u32, w: usize| unsafe {
         let _ = PostMessageW(Some(hwnd(raw)), msg, WPARAM(w), LPARAM(0));
       };
@@ -847,6 +949,8 @@ mod ui {
       drop(UI.take());
       GdiplusShutdown(token);
     }
+    // Closed while a slow installer still runs: this waits on without a window.
+    let _ = work.join();
     // Girovo only once the window has gone, never beside it (owner, 2026-11-07).
     if finished.load(std::sync::atomic::Ordering::SeqCst) {
       super::start_app(&after);
@@ -874,7 +978,7 @@ mod ui {
       let _ = GetClientRect(window, &mut client);
       let screen = BeginPaint(window, &mut ps);
       with(|ui| {
-        buffered(screen, client.right, client.bottom, |dc| ui.card().draw(&Canvas::new(dc, &ui.fonts, ui.scale()), ui.now()));
+        buffered(screen, client.right, client.bottom, |dc| ui.draw(&Canvas::new(dc, &ui.fonts, ui.scale()), ui.now()));
       });
       let _ = EndPaint(window, &ps);
     }
@@ -895,7 +999,8 @@ mod ui {
         let cv = Canvas::new(dc, &ui.fonts, ui.scale());
         let wide = w as f32 / ui.scale();
         cv.rect(-1.0, -1.0, wide + 2.0, BUTTON + 2.0, colors(ui.dark).sheet);
-        ui.card().pill(&cv, button == ui.primary, RING, RING, wide - 2.0 * RING, touch, 1.0);
+        let card = if button == ui.details { Card { say: &ui.details_say, ..ui.card() } } else { ui.card() };
+        card.pill(&cv, button == ui.primary, RING, RING, wide - 2.0 * RING, touch, 1.0);
       });
     });
   }
@@ -971,7 +1076,7 @@ mod ui {
       WindowFromPoint(at).0 as isize
     };
     let changed = with(|ui| {
-      let over = if ui.ready && (under == ui.primary || under == ui.close) { under } else { 0 };
+      let over = if ui.ready && [ui.primary, ui.close, ui.details].contains(&under) { under } else { 0 };
       let was = std::mem::replace(&mut ui.over, over);
       if was == over { [0, 0] } else { [was, over] }
     });
@@ -1006,6 +1111,7 @@ mod ui {
       say.why = plan.why(&if plan.wait_pid != 0 { Failure::StillRunning } else { Failure::InstallerFailed(2) });
     }
     let ui = Ui {
+      details: 0, details_say: details_say(&plan), slow: false,
       say, line, fonts: Fonts::load(), icon: icon_picture(&plan, shot.dpi), plan, dark: shot.dark, calm: shot.calm, dpi: shot.dpi,
       started: Instant::now(), height: 0, primary: 0, close: 0, ready: false, over: 0,
     };
@@ -1015,7 +1121,7 @@ mod ui {
       let dc = CreateCompatibleDC(Some(screen));
       let bitmap = CreateCompatibleBitmap(screen, w, h);
       let old = SelectObject(dc, HGDIOBJ(bitmap.0));
-      ui.card().draw(&Canvas::new(dc, &ui.fonts, ui.scale()), shot.at);
+      ui.draw(&Canvas::new(dc, &ui.fonts, ui.scale()), shot.at);
       // Top-down 32-bit pixels out of the bitmap, into a .bmp file.
       let mut pixels = vec![0u8; (w * h * 4) as usize];
       GetDIBits(dc, bitmap, 0, h as u32, Some(pixels.as_mut_ptr() as *mut _), &mut bitmap_info(w, h), DIB_RGB_COLORS);
@@ -1059,6 +1165,11 @@ mod ui {
       }
       WM_STAGE => {
         with(|ui| {
+          if wparam.0 == Stage::StillInstalling as usize {
+            ui.slow = true;
+            ui.say.steps[Stage::Installing as usize] = ui.plan.line(Stage::StillInstalling);
+            return;
+          }
           let now = ui.now();
           ui.line.stage(wparam.0, now);
         });
@@ -1126,12 +1237,23 @@ mod ui {
           return LRESULT(0);
         }
         let mut id = wparam.0 & 0xffff;
-        let (failed, close) = with(|ui| (ui.failed(), ui.close)).unwrap_or((false, 0));
-        // Enter on the close button closes.
-        if id == ID_ENTER && close != 0 && unsafe { GetFocus() } == hwnd(close) {
-          id = ID_CLOSE;
+        let (failed, close, details) = with(|ui| (ui.failed(), ui.close, ui.details)).unwrap_or((false, 0, 0));
+        // Enter presses the button that has the focus.
+        if id == ID_ENTER {
+          let focus = unsafe { GetFocus() };
+          if close != 0 && focus == hwnd(close) {
+            id = ID_CLOSE;
+          } else if details != 0 && focus == hwnd(details) {
+            id = ID_DETAILS;
+          }
         }
         let Some(pressed) = super::pressed(id, failed) else { return LRESULT(0) };
+        if pressed == Pressed::Details {
+          if let Some(Some(log)) = with(|ui| ui.plan.log_there().map(|p| HSTRING::from(p.as_os_str()))) {
+            unsafe { ShellExecuteW(None, w!("open"), PCWSTR(log.as_ptr()), None, None, SW_SHOWNORMAL) };
+          }
+          return LRESULT(0);
+        }
         if pressed == Pressed::Primary
           && let Some(way) = with(|ui| super::way_on(&ui.plan))
         {
@@ -1150,8 +1272,10 @@ mod ui {
         LRESULT(0)
       }
       WM_CLOSE => {
-        // While the installer works the window stays: closing it would only hide what is happening.
-        if with(|ui| ui.failed()).unwrap_or(false) {
+        // While the installer works the window stays: closing it would only
+        // hide what is happening. Not for ever, though: a slow one goes on
+        // without it (show() waits for it either way).
+        if with(|ui| ui.failed() || ui.slow).unwrap_or(false) {
           let _ = unsafe { DestroyWindow(window) };
         }
         LRESULT(0)
@@ -1175,6 +1299,10 @@ mod tests {
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();
     path
+  }
+
+  fn sha256_of(path: &Path) -> Option<String> {
+    LockedFile::open(path).ok()?.sha256().ok()
   }
 
   fn args(list: &[&str]) -> Vec<String> {
@@ -1222,8 +1350,44 @@ mod tests {
   fn arguments_without_an_installer_or_a_hash_are_refused() {
     assert!(Plan::parse(&args(&["--sha256", &"a".repeat(64)])).is_err());
     assert!(Plan::parse(&args(&["--installer", "x.exe", "--sha256", "nope"])).is_err());
-    assert!(Plan::parse(&args(&["--installer", "x.exe", "--sha256", &"a".repeat(64), "--bogus", "1"])).is_err());
     assert!(Plan::parse(&args(&["--installer", "x.exe", "--sha256", &"a".repeat(64), "--wait-pid"])).is_err());
+    assert!(Plan::parse(&args(&["--installer", "--sha256", &"a".repeat(64)])).is_err());
+  }
+
+  /// What Girovo 7.1.0 starts this with, word for word (its helper.rs args(),
+  /// mod.rs hand_over(), logic.rs install_args()). Never change this test:
+  /// every 7.1 still installed depends on it.
+  #[test]
+  fn girovo_7_1_can_start_every_later_copy() {
+    let sha = "ab".repeat(32);
+    let list = args(&[
+      "--installer", "C:\\Users\\me\\AppData\\Local\\sooskasse-fints-updater\\Girovo-7.2.0-Setup.exe", "--sha256", &sha,
+      "--version", "7.2.0", "--wait-pid", "4711", "--app-exe", "C:\\Users\\me\\AppData\\Local\\Programs\\Girovo\\Girovo.exe",
+      "--releases-url", "https://github.com/elNino0916/Girovo/releases", "--lang", "de", "--name", "Girovo",
+      "--", "/S", "/UPDATE", "/R", "/ARGS", "--updated", "--force-run",
+    ]);
+    let plan = Plan::parse(&list).unwrap();
+    assert_eq!(plan, Plan {
+      installer: PathBuf::from("C:\\Users\\me\\AppData\\Local\\sooskasse-fints-updater\\Girovo-7.2.0-Setup.exe"),
+      sha256: sha,
+      version: "7.2.0".into(),
+      wait_pid: 4711,
+      app_exe: Some(PathBuf::from("C:\\Users\\me\\AppData\\Local\\Programs\\Girovo\\Girovo.exe")),
+      releases_url: "https://github.com/elNino0916/Girovo/releases".into(),
+      english: false,
+      name: "Girovo".into(),
+      quiet: false,
+      log: None,
+      installer_args: args(&["/S", "/UPDATE", "/R", "/ARGS", "--updated", "--force-run"]),
+    });
+  }
+
+  #[test]
+  fn arguments_of_a_later_girovo_are_passed_over() {
+    let sha = "a".repeat(64);
+    let plan = Plan::parse(&args(&["--later", "1", "--installer", "x.exe", "--flag", "--sha256", &sha, "--last", "--", "/S", "--later"])).unwrap();
+    assert_eq!((plan.installer, plan.sha256), (PathBuf::from("x.exe"), sha));
+    assert_eq!(plan.installer_args, ["/S", "--later"]);
   }
 
   #[test]
@@ -1262,6 +1426,45 @@ mod tests {
 
   #[cfg(windows)]
   #[test]
+  fn a_slow_installer_is_waited_for_and_said_once() {
+    let installer = cmd();
+    let log = temp("slow-log.txt", b"");
+    let plan = Plan {
+      sha256: sha256_of(&installer).unwrap(),
+      installer,
+      version: "7.3.0".into(),
+      log: Some(log.clone()),
+      installer_args: args(&["/c", "ping", "-n", "3", "127.0.0.1", ">", "nul"]),
+      ..Plan::default()
+    };
+    let seen = std::cell::RefCell::new(Vec::new());
+    assert_eq!(steps(&plan, &|s| seen.borrow_mut().push(s), Duration::from_millis(300)), Ok(()));
+    assert_eq!(*seen.borrow(), [Stage::Waiting, Stage::Checking, Stage::Installing, Stage::StillInstalling, Stage::Starting]);
+    let text = std::fs::read_to_string(log).unwrap();
+    assert!(text.contains("7.3.0: the installer is still running") && text.contains("with code 0"), "{text}");
+  }
+
+  #[cfg(windows)]
+  #[test]
+  fn the_log_says_how_it_went() {
+    let installer = cmd();
+    let log = temp("log.txt", b"");
+    let failing = Plan {
+      sha256: sha256_of(&installer).unwrap(), installer, version: "7.3.0".into(), log: Some(log.clone()),
+      installer_args: args(&["/c", "exit", "5"]), ..Plan::default()
+    };
+    assert_eq!(run(&failing, &|_| {}), Err(Failure::InstallerFailed(5)));
+    let gone = Plan { installer: PathBuf::from("C:\\nowhere\\x.exe"), ..failing };
+    assert_eq!(run(&gone, &|_| {}), Err(Failure::NoInstaller));
+    let text = std::fs::read_to_string(log).unwrap();
+    for line in ["update program started", "installer started", "with code 5", "failed: InstallerFailed(5)", "could not be started (Windows code", "failed: NoInstaller"] {
+      assert!(text.contains(line), "{line} in {text}");
+    }
+    assert!(!text.contains("nowhere"), "no paths");
+  }
+
+  #[cfg(windows)]
+  #[test]
   fn it_waits_for_girovo_to_end_first() {
     let mut girovo = std::process::Command::new(cmd()).args(["/c", "ping", "-n", "2", "127.0.0.1", ">", "nul"]).spawn().unwrap();
     let installer = cmd();
@@ -1295,6 +1498,8 @@ mod tests {
     assert_eq!(pressed(ID_CLOSE, true), Some(Pressed::Close));
     assert_eq!(pressed(1, true), Some(Pressed::Primary));
     assert_eq!(pressed(2, true), Some(Pressed::Close));
+    assert_eq!(pressed(ID_DETAILS, true), Some(Pressed::Details));
+    assert_eq!(pressed(ID_DETAILS, false), None);
     assert_eq!(pressed(7, true), None);
   }
 
@@ -1329,7 +1534,7 @@ mod tests {
   fn every_failure_is_said_in_both_languages() {
     let de = Plan { name: "Girovo".into(), ..Plan::default() };
     let en = Plan { english: true, ..de.clone() };
-    for f in [Failure::StillRunning, Failure::Changed, Failure::NoInstaller, Failure::InstallerFailed(2), Failure::TooLong] {
+    for f in [Failure::StillRunning, Failure::Changed, Failure::NoInstaller, Failure::InstallerFailed(2)] {
       assert!(!de.why(&f).is_empty() && !en.why(&f).is_empty());
       assert_ne!(de.why(&f), en.why(&f));
     }

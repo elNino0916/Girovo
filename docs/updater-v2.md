@@ -49,6 +49,10 @@ with a detached Ed25519 signature `girovo-update.json.sig`:
   6.0.2-nightly > 6.0.1), `channel` (`stable` | `nightly`), `published`
 - `files`: for each file its name, kind (`setup` | `appimage` | `deb` |
   `apk`), size, SHA-256, URL, and the blockmap's URL and SHA-256
+- `updater` (from 7.2 on, optional): name, size, SHA-256 and URL of the
+  release's own update program (section 4). A field of its own, never one of
+  `files`: 7.1 and older refuse a manifest with a file they do not know there,
+  and pass over a field they do not know
 - `minimum`: the oldest Windows / Android version it runs on
 - `notes`: the release notes' first lines, German and English
 
@@ -111,6 +115,34 @@ its signed SHA-256 and the arguments, then quits; the helper waits for the
 exit, checks the file again, runs the installer with progress, and starts
 Girovo. It replaces today's install window (`install_window.rs`).
 
+**The new release's own program does the installing** (7.2). Girovo downloads
+`updater` along with the installer and starts it in place of the installed one,
+so a fix to the update program helps the very update that brings it. The order
+when Girovo quits (`updater/mod.rs` `hand_over`): the downloaded one, checked
+against its signed hash; the installed one; the installer without either. It
+moves on when one is missing, changed, does not start or ends at once. The way
+back to an older release and a `.girovoupdate` go with the installed one (for
+the bundle unless the download is there already).
+
+**The arguments are a contract.** An older Girovo starts a newer program, so
+`Plan::parse` in `update-helper/src/main.rs` must read what every Girovo since
+7.1 passes. Never rename, drop or repurpose an argument; a new one takes a
+value and is optional; an unknown one is passed over. The test
+`girovo_7_1_can_start_every_later_copy` holds 7.1's list and never changes.
+
+**The file is held.** From the hash check until the program has started, the
+installer and the downloaded update program stay open so that nobody can write
+to, move or delete them (`updater/shared.rs` `LockedFile`, used by both programs).
+
+**A slow installer is waited for.** After 15 minutes the window says "Die
+Installation läuft noch …" and can be closed; the program waits on either way,
+then starts Girovo.
+
+**The log** is `%LOCALAPPDATA%\sooskasse-fints-updater\update-log.txt`: download,
+handover, installer, result, with times in UTC, versions and codes. No paths,
+addresses or account data, 64 KB at most. "Details" in the update window opens
+it after a failure.
+
 ### 5. Install from a file (Windows)
 
 Einstellungen → Updates → "Update aus Datei installieren …" or dropping a
@@ -129,6 +161,17 @@ page: "Als Datei speichern" in the update dialog downloads the update and
 makes one. Opening one by double-click only checks it and shows the dialog;
 installing still takes a yes. Windows only: an APK is signed by its own key.
 
+### 6. Interrupted downloads
+
+When the connection goes during a download of the whole installer,
+`<name>.partial` stays, also across a restart, and the next try asks for the
+rest with a Range request, hashing what is there first. A server that sends the
+whole file, a wrong hash or a partial as long as the installer means starting
+over. Cancelling deletes it, a check deletes other versions' partials. A
+differential download is put together in `<name>.diff.partial`, which has its
+full length from the start: it is never continued, only planned anew. If going
+on with a partial costs less than the differential download, it goes on.
+
 ## Releasing with it
 
 - **Nightlies:** `nightly.yml` (on main) builds and signs the manifest in its
@@ -144,6 +187,12 @@ installing still takes a yes. Windows only: an APK is signed by its own key.
 
   The owner types the key's password. `girovo-update.json` and its `.sig` go
   into the release with the other files (and into SHA256SUMS.txt).
+- **The update program:** `update-manifest.mjs` cuts the signed
+  `girovo-update.exe` out of the Setup.exe and writes it beside it as
+  `Girovo-X-Updater.exe`, so it needs the final, signed installer in the folder.
+  Upload it with the release: nine files now. `nightly.yml` uploads all of
+  `out/`, so nothing changed there. When the script does not find it, it warns
+  and the manifest has no `updater`: the installed program does the update.
 - **Halting or staging a release:** edit the KV entry `update-controls` of
   girovo.de's Worker (Cloudflare dashboard → Storage & Databases → KV →
   `girovo-updates`), e.g. `{"halted": ["6.0.3"], "rollout": {"6.0.4": 20}}`.

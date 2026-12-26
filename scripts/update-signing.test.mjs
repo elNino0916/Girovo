@@ -7,9 +7,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ed25519 } from '@noble/curves/ed25519.js';
-import { buildManifest, channelFor, manifestText } from './update-manifest.mjs';
+import { buildManifest, channelFor, manifestText, updaterIn, updaterName, writeUpdater } from './update-manifest.mjs';
 import { channelsByPlatform, isEncrypted, makeKeyFile, openKeyFile, signChannels, verifyChannelsFile } from './sign-update.mjs';
-import { signManifest, toBase64, verifyChannels, verifyManifest } from '../mobile/updates/update-trust.ts';
+import { releaseOf, signManifest, toBase64, verifyChannels, verifyManifest } from '../mobile/updates/update-trust.ts';
 
 // The release side of docs/updater-v2.md: the manifest a release carries and
 // the key file that signs it.
@@ -70,6 +70,61 @@ test('the manifest refuses a version without a build number or a folder without 
   const dir = releaseFolder('6.0.2', ['Girovo-6.0.2-Setup.exe']);
   assert.throws(() => buildManifest({ dir, version: '6.0.2-rc.1' }), /no build number/);
   assert.throws(() => buildManifest({ dir: releaseFolder('6.0.3', ['readme.txt']), version: '6.0.3' }), /no release files/);
+});
+
+/** A stand-in for a Windows program: its two headers, then `words`. */
+function program(words, size = 5000) {
+  const exe = Buffer.alloc(size, 0x20);
+  exe.write('MZ', 0, 'latin1');
+  exe.writeUInt32LE(0x80, 0x3c);
+  exe.write('PE\0\0', 0x80, 'latin1');
+  exe.write(words, 0x100, 'latin1');
+  return exe;
+}
+
+/** `files` as NSIS stores them uncompressed: each after its length. */
+function installer(...files) {
+  const parts = [program('the installer itself')];
+  for (const f of files) {
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(f.length);
+    parts.push(length, f);
+  }
+  return Buffer.concat(parts);
+}
+
+const UPDATER_WORDS = 'girovo-update: --wait-pid is a number';
+
+test('the update program is cut out of the installer, exactly', () => {
+  const updater = program(UPDATER_WORDS);
+  const others = [program('Girovo.exe --wait-pid'), Buffer.from('no program MZ'), program('girovo-cert')];
+  assert.deepEqual(updaterIn(installer(others[0], updater, others[1], others[2])), updater);
+  assert.equal(updaterIn(installer(...others)), null, 'none in it');
+  assert.equal(updaterIn(installer(updater, updater)), null, 'two: which one?');
+  assert.equal(updaterIn(installer(updater).subarray(0, -10)), null, 'cut off');
+  assert.equal(updaterIn(Buffer.from('MZ')), null);
+});
+
+test('the manifest names the update program apart from the files, and only a found one', () => {
+  const v = '7.2.0';
+  const dir = releaseFolder(v, [`Girovo-${v}-android.apk`]);
+  const setup = path.join(dir, `Girovo-${v}-Setup.exe`);
+  const updater = program(UPDATER_WORDS);
+  fs.writeFileSync(setup, installer(program('Girovo.exe'), updater));
+  assert.equal(writeUpdater(dir, v), updaterName(v));
+  const m = buildManifest({ dir, version: v });
+  assert.deepEqual(m.files.map((f) => f.kind), ['setup', 'apk']);
+  assert.deepEqual(m.updater, {
+    name: 'Girovo-7.2.0-Updater.exe',
+    size: updater.length,
+    sha256: crypto.createHash('sha256').update(updater).digest('hex'),
+    url: 'https://github.com/elNino0916/Girovo/releases/download/7.2.0/Girovo-7.2.0-Updater.exe',
+  });
+  assert.equal(releaseOf(manifestText(m)).assets.length, 2, 'the app reads the release as ever');
+  // The next build's installer has none that can be found: the old one goes.
+  fs.writeFileSync(setup, installer(program('Girovo.exe')));
+  assert.equal(writeUpdater(dir, v), null);
+  assert.equal('updater' in buildManifest({ dir, version: v }), false);
 });
 
 test('the signed bytes are exactly the file written', () => {

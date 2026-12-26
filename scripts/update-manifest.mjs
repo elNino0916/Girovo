@@ -13,6 +13,12 @@
 // The folder holds the release's files as CI and the Android build name them:
 // Girovo-<version>-Setup.exe (+ .blockmap), -x86_64.AppImage, -amd64.deb,
 // -android.apk. Anything else in it is left out.
+//
+// The Setup.exe's own update program, girovo-update.exe, is written beside it
+// as Girovo-<version>-Updater.exe and named in the manifest's `updater`: from
+// 7.2 on Girovo downloads it with the update and lets it do the installing.
+// It is cut out of the finished installer, so it is the very program that was
+// packed and signed. Upload it with the release like the others.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -31,6 +37,41 @@ const KINDS = [
   ['deb', '-amd64.deb'],
   ['apk', '-android.apk'],
 ];
+
+/** How the update program is named in a release. */
+export const updaterName = (version) => `Girovo-${version}-Updater.exe`;
+
+/**
+ * girovo-update.exe out of the bytes of a Setup.exe, or null when it is not
+ * found exactly once. The installer is stored uncompressed (docs/tauri-updater.md,
+ * the differential downloads need that), so NSIS has each file in it as it is,
+ * after its length in four bytes. Among its programs this one is told by its
+ * own words.
+ */
+export function updaterIn(setup) {
+  const found = [];
+  for (let at = setup.indexOf('MZ', 1, 'latin1'); at !== -1; at = setup.indexOf('MZ', at + 2, 'latin1')) {
+    if (at < 4) continue;
+    const size = setup.readUInt32LE(at - 4);
+    if (size < 1024 || size > 8 * 1024 * 1024 || at + size > setup.length) continue;
+    const exe = setup.subarray(at, at + size);
+    const header = exe.readUInt32LE(0x3c);
+    if (header + 4 > size || exe.toString('latin1', header, header + 4) !== 'PE\0\0') continue;
+    if (exe.includes('girovo-update: ') && exe.includes('--wait-pid')) found.push(exe);
+  }
+  return found.length === 1 ? found[0] : null;
+}
+
+/** Writes the update program beside the Setup.exe in `dir`; its name, or null without one. */
+export function writeUpdater(dir, version) {
+  const setup = path.join(dir, `Girovo-${version}-Setup.exe`);
+  const out = path.join(dir, updaterName(version));
+  const exe = fs.existsSync(setup) ? updaterIn(fs.readFileSync(setup)) : null;
+  // One from an earlier run would be another build's.
+  if (!exe) fs.rmSync(out, { force: true });
+  else fs.writeFileSync(out, exe);
+  return exe ? updaterName(version) : null;
+}
 
 function describe(dir, name, url) {
   const bytes = fs.readFileSync(path.join(dir, name));
@@ -69,6 +110,8 @@ export function buildManifest({ dir, version, tag = version, notes = '', publish
     files.push(file);
   }
   if (!files.length) throw new Error(`no release files for ${version} in ${dir}`);
+  // Never among the files: 7.1 and older must know every one of those, and pass this over.
+  const updater = names.includes(updaterName(version)) ? describe(dir, updaterName(version), url) : undefined;
   return {
     format: MANIFEST_FORMAT,
     v: 1,
@@ -80,6 +123,7 @@ export function buildManifest({ dir, version, tag = version, notes = '', publish
     page: `https://github.com/${REPO}/releases/tag/${encodeURIComponent(tag)}`,
     minimum: { windows: '10', android: 30 },
     files,
+    ...(updater && { updater }),
     notes: String(notes).slice(0, MAX_NOTES_CHARS),
   };
 }
@@ -104,6 +148,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const channel = args.includes('--channel') ? arg(args, '--channel') : undefined;
   let manifest;
   try {
+    const updater = writeUpdater(dir, version);
+    if (!updater && fs.existsSync(path.join(dir, `Girovo-${version}-Setup.exe`))) {
+      const warning = 'girovo-update.exe was not found in the Setup.exe: this update is installed by the update program people already have, not by its own';
+      // On GitHub also as a warning on the run's page.
+      console.error(process.env.GITHUB_ACTIONS ? `::warning::${warning}` : `! ${warning}`);
+    }
     manifest = buildManifest({
       dir,
       version,
@@ -121,4 +171,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   console.log(`› ${out}`);
   console.log(`  ${manifest.version} (${manifest.channel}), build ${manifest.build}`);
   for (const f of manifest.files) console.log(`  ${f.kind.padEnd(8)} ${f.name}  ${f.sha256.slice(0, 16)}…${f.blockmap ? '  + blockmap' : ''}`);
+  if (manifest.updater) console.log(`  updater  ${manifest.updater.name}  ${manifest.updater.sha256.slice(0, 16)}…  (upload it too)`);
 }

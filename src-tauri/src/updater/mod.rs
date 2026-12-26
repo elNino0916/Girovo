@@ -6,6 +6,8 @@
 //   logic.rs   the decisions (the Electron shell's update-logic.cjs)
 //   engine.rs  check, download, install (the Electron shell's updater.cjs)
 //   chunks.rs  the chunks a differential download is made of
+//   helper.rs  the handover to girovo-update.exe
+//   shared.rs  what this and girovo-update.exe both use: the held file, the update log
 //   start.rs   the update at start, for the start window
 //   texts.rs   what it says, German and English
 //
@@ -21,6 +23,7 @@ mod engine;
 mod helper;
 mod logic;
 mod report;
+mod shared;
 mod start;
 mod texts;
 mod trust;
@@ -219,6 +222,7 @@ impl Shared {
       if self.hand_over(plan, exe, &cfg.origin.releases_page) {
         return;
       }
+      self.updater.note(&format!("{}: the installer starts without the update program", plan.version));
     }
     engine::run_at_exit(action, exe.as_deref(), spawn_detached, |pid, plan| {
       if let Some(show) = self.exit.install_window.lock().unwrap().as_ref() {
@@ -293,8 +297,25 @@ fn cache_dir(test: bool) -> PathBuf {
   }
 }
 
+/// Starts the update program and looks whether it stays. It waits for this
+/// process to end, so one that is gone right away has not taken over.
+fn start_and_watch(file: &Path, args: &[String]) -> std::io::Result<()> {
+  let mut child = spawn(file, args)?;
+  for _ in 0..5 {
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    if let Some(status) = child.try_wait()? {
+      return Err(std::io::Error::other(format!("ended at once with code {}", status.code().unwrap_or(-1))));
+    }
+  }
+  Ok(())
+}
+
 /// Starts `file` on its own, so it outlives this process; answers its pid.
 fn spawn_detached(file: &Path, args: &[String]) -> std::io::Result<u32> {
+  spawn(file, args).map(|child| child.id())
+}
+
+fn spawn(file: &Path, args: &[String]) -> std::io::Result<std::process::Child> {
   use std::process::{Command, Stdio};
   let mut command = Command::new(file);
   command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
@@ -311,24 +332,56 @@ fn spawn_detached(file: &Path, args: &[String]) -> std::io::Result<u32> {
     // the installer with the app; a job that allows no breakaway refuses it.
     command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB);
     if let Ok(child) = command.spawn() {
-      return Ok(child.id());
+      return Ok(child);
     }
     command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
   }
-  command.spawn().map(|child| child.id())
+  command.spawn()
+}
+
+#[cfg(all(test, windows))]
+mod start_tests {
+  use super::*;
+
+  #[test]
+  fn an_update_program_that_ends_at_once_has_not_taken_over() {
+    let cmd = PathBuf::from(std::env::var("ComSpec").unwrap());
+    let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert!(start_and_watch(&cmd, &args(&["/c", "exit", "2"])).is_err());
+    assert!(start_and_watch(Path::new("C:\\nowhere\\x.exe"), &[]).is_err());
+    assert!(start_and_watch(&cmd, &args(&["/c", "ping", "-n", "3", "127.0.0.1"])).is_ok());
+  }
 }
 
 impl Shared {
-  /// Starts girovo-update.exe for `plan`; false when it can't (no helper, no signed hash).
+  /// Starts girovo-update.exe for `plan`, the new release's own when it was
+  /// downloaded, else the installed one; false when neither can (no helper, no signed hash).
   fn hand_over(&self, plan: &InstallPlan, exe: &Path, releases_url: &str) -> bool {
     let english = self.host.lang() == crate::texts::Lang::En;
     let name = crate::edition::name();
-    let handover = helper::Handover { plan, pid: std::process::id(), app_exe: exe, releases_url, english, name: &name };
+    let handover = helper::Handover { plan, pid: std::process::id(), app_exe: exe, releases_url, english, name: &name, log: &self.updater.log_file() };
     let Some(args) = helper::args(&handover) else { return false };
-    match helper::stage(exe).and_then(|copy| spawn_detached(&copy, &args)) {
-      Ok(_) => true,
+    let note = |line: String| self.updater.note(&format!("{}: {line}", plan.version));
+    let why = |err: std::io::Error| match err.raw_os_error() {
+      Some(code) => format!("Windows code {code}"),
+      None => err.to_string(),
+    };
+    if let Some(new) = &plan.updater {
+      match helper::start_new(new, |file| start_and_watch(file, &args)) {
+        Ok(()) => {
+          note("handed over to the new update program".into());
+          return true;
+        }
+        Err(err) => note(format!("the new update program did not start ({}), the installed one does it", why(err))),
+      }
+    }
+    match helper::stage(exe).and_then(|copy| start_and_watch(&copy, &args)) {
+      Ok(()) => {
+        note("handed over to the installed update program".into());
+        true
+      }
       Err(err) => {
-        eprintln!("[updater] girovo-update.exe did not start ({err}); the installer starts from here");
+        note(format!("the installed update program did not start ({})", why(err)));
         false
       }
     }

@@ -630,6 +630,8 @@ pub struct Release {
   pub url: String,
   pub published_at: Option<String>,
   pub assets: Vec<Asset>,
+  /// The release's own girovo-update.exe, from its signed manifest (trust::release_of).
+  pub updater: Option<Asset>,
 }
 
 /// Where a release's links may point; the real repository's by default, a test server's in the tests.
@@ -734,6 +736,7 @@ pub fn parse_release(json: &Value, origin: &Origin, prerelease: bool) -> Option<
       .and_then(Value::as_array)
       .map(|list| list.iter().filter_map(|a| parse_asset(a, origin)).collect())
       .unwrap_or_default(),
+    updater: None,
     version,
   })
 }

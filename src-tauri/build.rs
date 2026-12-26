@@ -18,6 +18,8 @@ fn main() {
   // Linux: the MCP server an AI assistant starts, a client of the Girovo API.
   let os = std::env::var("CARGO_CFG_TARGET_OS");
   if os.as_deref() == Ok("windows") {
+    // The update program takes this one in as its own module.
+    println!("cargo:rerun-if-changed=src/updater/shared.rs");
     build_helper("update-helper", "girovo-update");
     build_helper("cert-helper", "girovo-cert");
   }

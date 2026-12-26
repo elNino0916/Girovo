@@ -214,6 +214,8 @@ impl TempDir {
   fn names(&self) -> Vec<String> {
     let mut names: Vec<String> =
       std::fs::read_dir(&self.0).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    // The update log stays through everything.
+    names.retain(|n| n != super::shared::LOG_NAME);
     names.sort();
     names
   }
@@ -462,7 +464,7 @@ async fn a_file_that_does_not_match_githubs_digest_is_thrown_away() {
 }
 
 #[tokio::test]
-async fn a_truncated_download_fails_and_leaves_nothing_behind() {
+async fn a_truncated_download_fails_and_keeps_its_beginning() {
   let body = payload();
   let srv = Server::start(move |req, conn, base| {
     if req.path == "/latest" {
@@ -479,7 +481,115 @@ async fn a_truncated_download_fails_and_leaves_nothing_behind() {
   let s = updater.download().await;
   assert_eq!(s.phase, Phase::Available);
   assert!(s.error.unwrap().message.contains("Verbindung ist abgebrochen"));
-  assert!(cache.names().is_empty());
+  assert_eq!(cache.names(), [format!("{SETUP}.partial")]);
+  assert_eq!(std::fs::read(cache.path().join(format!("{SETUP}.partial"))).unwrap(), &payload()[..100_000]);
+}
+
+// ---- a cut-off download goes on where it stopped --------------------------------------
+
+/// GitHub whose first download breaks off after 100,000 bytes. Later ones are
+/// whole, from the byte asked for on when `ranges`. `asked`: each download's Range.
+fn breaking_off(ranges: bool) -> (Server, Arc<Mutex<Vec<Option<String>>>>) {
+  let asked: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
+  let (log, body) = (asked.clone(), payload());
+  let srv = Server::start(move |req, conn, base| {
+    if req.path == "/latest" {
+      conn.json(&release_json(base, &rel("9.9.9")));
+      return;
+    }
+    let range = req.headers.get("range").cloned();
+    let first = {
+      let mut log = log.lock().unwrap();
+      log.push(range.clone());
+      log.len() == 1
+    };
+    let from = range.as_deref().and_then(|r| r.strip_prefix("bytes=")?.strip_suffix('-')?.parse::<usize>().ok());
+    match from {
+      _ if first => {
+        conn.head(200, &[("Content-Length", body.len().to_string())]);
+        conn.write(&body[..100_000]);
+      }
+      Some(from) if ranges => {
+        conn.head(206, &[
+          ("Content-Range", format!("bytes {from}-{}/{}", body.len() - 1, body.len())),
+          ("Content-Length", (body.len() - from).to_string()),
+        ]);
+        conn.write(&body[from..]);
+      }
+      _ => conn.send(200, &body),
+    }
+  });
+  (srv, asked)
+}
+
+#[tokio::test]
+async fn the_next_try_fetches_only_the_rest_after_a_restart_too() {
+  let (srv, asked) = breaking_off(true);
+  let cache = TempDir::new();
+  let updater = make(config(&srv.base, cache.path()), &Arc::new(FakeHost::default()));
+  updater.check(true).await;
+  assert_eq!(updater.download().await.phase, Phase::Available);
+  // Another version's half goes, this one's stays: through a start and a check.
+  std::fs::write(cache.path().join("Girovo-8.0.0-Setup.exe.partial"), b"old").unwrap();
+  let host = Arc::new(FakeHost::default());
+  let again = make(config(&srv.base, cache.path()), &host);
+  again.start();
+  again.check(true).await;
+  assert_eq!(cache.names(), [format!("{SETUP}.partial")]);
+  assert_eq!(again.download().await.phase, Phase::Ready);
+  assert_eq!(std::fs::read(cache.path().join(SETUP)).unwrap(), payload());
+  assert_eq!(cache.names(), [SETUP]);
+  assert_eq!(*asked.lock().unwrap(), [None, Some("bytes=100000-".to_string())]);
+  assert!(host.states.lock().unwrap().iter().any(|s| s.phase == Phase::Downloading && s.received >= 100_000), "counts what is there");
+  let log = std::fs::read_to_string(again.log_file()).unwrap();
+  for line in ["9.9.9: download started by 4.0.0", "download stopped: network", "download goes on", "download complete and checked"] {
+    assert!(log.contains(line), "{line} in {log}");
+  }
+  assert!(!log.contains("http"), "no addresses");
+  again.stop();
+}
+
+#[tokio::test]
+async fn a_server_that_answers_with_the_whole_file_gives_the_whole_file() {
+  let (srv, asked) = breaking_off(false);
+  let cache = TempDir::new();
+  let updater = make(config(&srv.base, cache.path()), &Arc::new(FakeHost::default()));
+  updater.check(true).await;
+  updater.download().await;
+  assert_eq!(updater.download().await.phase, Phase::Ready);
+  assert_eq!(std::fs::read(cache.path().join(SETUP)).unwrap(), payload());
+  assert_eq!(asked.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_beginning_that_does_not_fit_means_starting_over() {
+  let (srv, asked) = breaking_off(true);
+  let cache = TempDir::new();
+  let updater = make(config(&srv.base, cache.path()), &Arc::new(FakeHost::default()));
+  updater.check(true).await;
+  updater.download().await;
+  let partial = cache.path().join(format!("{SETUP}.partial"));
+  let mut bytes = std::fs::read(&partial).unwrap();
+  bytes[5] ^= 1;
+  std::fs::write(&partial, bytes).unwrap();
+  assert_eq!(updater.download().await.phase, Phase::Ready, "in the same try");
+  assert_eq!(std::fs::read(cache.path().join(SETUP)).unwrap(), payload());
+  assert_eq!(*asked.lock().unwrap(), [None, Some("bytes=100000-".to_string()), None]);
+}
+
+#[tokio::test]
+async fn a_file_as_long_as_the_whole_is_no_beginning() {
+  // What 7.1 and older leave of a differential download after a crash: full
+  // length, mostly zeros, under the name a cut-off download has now.
+  let (srv, asked) = breaking_off(true);
+  asked.lock().unwrap().push(None);
+  let cache = TempDir::new();
+  std::fs::write(cache.path().join(format!("{SETUP}.partial")), vec![0u8; payload().len()]).unwrap();
+  let updater = make(config(&srv.base, cache.path()), &Arc::new(FakeHost::default()));
+  updater.check(true).await;
+  assert_eq!(updater.download().await.phase, Phase::Ready);
+  assert_eq!(*asked.lock().unwrap(), [None, None], "no range asked for");
+  assert_eq!(cache.names(), [SETUP]);
 }
 
 #[tokio::test]
@@ -1009,7 +1119,7 @@ async fn a_restart_asked_for_while_quitting_for_an_install_does_not_take_its_pla
 
 #[test]
 fn at_exit_an_install_noted_is_not_replaced_by_a_restart() {
-  let plan = InstallPlan { file: PathBuf::from("C:/cache/Girovo-9.9.9-Setup.exe"), args: vec![], version: "9.9.9".into(), sha256: None };
+  let plan = InstallPlan { file: PathBuf::from("C:/cache/Girovo-9.9.9-Setup.exe"), args: vec![], version: "9.9.9".into(), sha256: None, updater: None };
   let restart = || AtExit::Relaunch(vec!["--update".into()]);
   let mut queued = None;
   assert!(queue_at_exit(&mut queued, restart()));
@@ -1065,7 +1175,7 @@ async fn restart_to_update_starts_again_with_update_only_the_installed_app() {
 
 #[test]
 fn at_exit_the_installer_starts_and_the_install_window_hears_of_it() {
-  let plan = InstallPlan { file: PathBuf::from("C:/cache/Girovo-9.9.9-Setup.exe"), args: vec!["/S".into()], version: "9.9.9".into(), sha256: None };
+  let plan = InstallPlan { file: PathBuf::from("C:/cache/Girovo-9.9.9-Setup.exe"), args: vec!["/S".into()], version: "9.9.9".into(), sha256: None, updater: None };
   let spawned = Mutex::new(Vec::new());
   let mut told = None;
   run_at_exit(
@@ -1083,7 +1193,7 @@ fn at_exit_the_installer_starts_and_the_install_window_hears_of_it() {
 
 #[test]
 fn at_exit_an_installer_that_does_not_start_brings_the_app_back() {
-  let plan = InstallPlan { file: PathBuf::from("C:/cache/Girovo-9.9.9-Setup.exe"), args: vec![], version: "9.9.9".into(), sha256: None };
+  let plan = InstallPlan { file: PathBuf::from("C:/cache/Girovo-9.9.9-Setup.exe"), args: vec![], version: "9.9.9".into(), sha256: None, updater: None };
   let spawned = Mutex::new(Vec::new());
   let mut told = false;
   run_at_exit(
@@ -1713,6 +1823,66 @@ mod signed {
   }
   fn by_stranger(b: &str) -> Vec<Value> {
     vec![listed(b, "9.9.9", 100, 9)]
+  }
+
+  /// girovo.de with a 9.9.9 whose manifest names an update program: the
+  /// stand-in serves `program` for it (None: 404).
+  fn with_program(program: Option<&'static [u8]>) -> Server {
+    let body = payload();
+    Server::start(move |req, conn, base| {
+      let mut m: Value = serde_json::from_str(&manifest(base, "9.9.9")).unwrap();
+      m["updater"] = json!({ "name": PROGRAM, "size": 11, "sha256": sha(b"new program"), "url": format!("{base}dl/{PROGRAM}") });
+      let m = m.to_string();
+      if req.path.starts_with("/updates/") {
+        let sig = testing::sign(m.as_bytes(), &testing::pair(1).0);
+        let one = json!({ "version": "9.9.9", "build": trust::build_number("9.9.9"), "rollout": 100, "sig": sig, "manifest": m });
+        conn.json(&json!({ "format": "girovo-updates", "v": 1, "releases": [one] }));
+      } else if req.path == format!("/dl/{PROGRAM}") {
+        match program {
+          Some(bytes) => conn.send(200, bytes),
+          None => conn.send(404, b""),
+        }
+      } else if req.path.starts_with("/dl/") {
+        conn.send(200, &body);
+      } else {
+        conn.send(404, b"");
+      }
+    })
+  }
+
+  const PROGRAM: &str = "Girovo-9.9.9-Updater.exe";
+
+  #[tokio::test]
+  async fn the_new_update_program_comes_with_the_download_and_installs_it() {
+    let srv = with_program(Some(b"new program"));
+    let cache = TempDir::new();
+    let host = host();
+    let updater = make(signed_config(&srv.base, cache.path()), &host);
+    updater.check(true).await;
+    assert_eq!(updater.download().await.phase, Phase::Ready);
+    assert_eq!(cache.names(), [SETUP, PROGRAM]);
+    // The next check keeps both.
+    assert_eq!(updater.check(true).await.phase, Phase::Ready);
+    assert_eq!(cache.names(), [SETUP, PROGRAM]);
+    updater.install().await;
+    let plan = &host.installs()[0];
+    assert_eq!(plan.updater, Some(NewUpdater { file: cache.path().join(PROGRAM), sha256: sha(b"new program") }));
+  }
+
+  #[tokio::test]
+  async fn without_a_good_update_program_the_update_goes_on_with_the_installed_one() {
+    for program in [None, Some(&b"bad program"[..]), Some(&b"longer than it should be"[..])] {
+      let srv = with_program(program);
+      let cache = TempDir::new();
+      let host = host();
+      let updater = make(signed_config(&srv.base, cache.path()), &host);
+      updater.check(true).await;
+      let s = updater.download().await;
+      assert_eq!((s.phase, s.error), (Phase::Ready, None));
+      assert_eq!(cache.names(), [SETUP]);
+      updater.install().await;
+      assert_eq!(host.installs()[0].updater, None);
+    }
   }
 
   #[tokio::test]

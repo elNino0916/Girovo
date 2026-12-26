@@ -45,6 +45,7 @@ use tokio::sync::{OwnedMutexGuard, watch};
 
 use super::bundle::{self, Bundle, Damaged};
 use super::chunks;
+use super::shared;
 use super::logic::{self, Asset, Channel, ChannelInfo, InstallKind, Origin, Plan, Release, Resolved};
 use super::texts::{Texts, texts};
 use super::trust;
@@ -110,6 +111,7 @@ const COPY_CHUNK_BYTES: usize = 1024 * 1024;
 // happen, which is worth saying. The Electron shell writes the same file in
 // the same folder, so the first Tauri start after an update from 5.x greets too.
 const MARKER: &str = "installing.json";
+const DIFF_PARTIAL: &str = ".diff.partial";
 const MARKER_MAX_AGE_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 // ---- the state the page sees ----------------------------------------------------
@@ -289,6 +291,16 @@ pub struct InstallPlan {
   /// The installer's SHA-256 as the signed manifest (or GitHub) gave it: what
   /// girovo-update.exe checks it against once more (helper.rs).
   pub sha256: Option<String>,
+  /// The new release's own girovo-update.exe, when it is there: it installs
+  /// the update in place of the installed one.
+  pub updater: Option<NewUpdater>,
+}
+
+/// A downloaded girovo-update.exe and the SHA-256 its signed manifest gave it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewUpdater {
+  pub file: PathBuf,
+  pub sha256: String,
 }
 
 /// The install about to start, for whoever must hear of it first.
@@ -373,6 +385,8 @@ enum Failure {
   Http(reqwest::Error),
   /// Nothing arrived for STALL.
   Stalled,
+  /// The body ended before the file did.
+  Interrupted,
   /// Cancelled — by the user, or by a switch of the channel.
   Aborted,
   /// girovo.de could not be asked, and GitHub's release is above what it
@@ -390,9 +404,30 @@ impl std::fmt::Display for Failure {
       Failure::Io(e) => write!(f, "{e}"),
       Failure::Http(e) => write!(f, "{e}"),
       Failure::Stalled => f.write_str("stalled"),
+      Failure::Interrupted => f.write_str("interrupted"),
       Failure::Aborted => f.write_str("aborted"),
       Failure::Withheld => f.write_str("withheld while girovo.de can't be asked"),
     }
+  }
+}
+
+impl Failure {
+  /// For the update log: what kind of failure, never an address (reqwest's text has the download's).
+  fn code(&self) -> String {
+    match self {
+      Failure::Io(e) => format!("disk, code {} ({:?})", e.raw_os_error().unwrap_or(0), e.kind()),
+      Failure::Http(e) if e.is_timeout() => "network, timeout".into(),
+      Failure::Http(e) if e.is_connect() => "network, no connection".into(),
+      Failure::Http(e) => format!("network, {}", if e.is_body() || e.is_decode() { "connection lost" } else { "request failed" }),
+      Failure::Stalled => "network, nothing arrived any more".into(),
+      other => other.to_string(),
+    }
+  }
+
+  /// Whether what has arrived of a download is still good: the connection
+  /// went, not the file.
+  fn connection(&self) -> bool {
+    matches!(self, Failure::Http(_) | Failure::Stalled | Failure::Interrupted)
   }
 }
 
@@ -481,6 +516,37 @@ async fn file_matches(file: &Path, asset: &Asset) -> bool {
   }
   let file = file.to_path_buf();
   async_runtime::spawn_blocking(move || sha256_file(&file)).await.ok().flatten() == Some(expected)
+}
+
+/// The hash of `file`'s first `len` bytes, to go on with; None when it has not got them.
+fn hash_start(file: &Path, len: u64) -> Option<Sha256> {
+  let mut left = File::open(file).ok()?.take(len);
+  let mut hash = Sha256::new();
+  let mut buf = vec![0u8; 1024 * 1024];
+  let mut read = 0u64;
+  loop {
+    match left.read(&mut buf) {
+      Ok(0) => break,
+      Ok(n) => {
+        hash.update(&buf[..n]);
+        read += n as u64;
+      }
+      Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+      Err(_) => return None,
+    }
+  }
+  (read == len).then_some(hash)
+}
+
+/// What a cut-off download of `name` is kept as, for the next try to go on from.
+fn partial_name(name: &str) -> String {
+  format!("{name}.partial")
+}
+
+/// What a differential download is put together in. Another name, since that
+/// file has its full length from the start and says nothing about how far it is.
+fn diff_name(name: &str) -> String {
+  format!("{name}{DIFF_PARTIAL}")
 }
 
 /// A file only this user may read, where the system has such a thing.
@@ -586,7 +652,10 @@ pub struct Updater {
 /// A download that has begun: the state says so already; run() does the rest.
 pub struct DownloadJob {
   updater: Arc<Updater>,
+  version: String,
   asset: Asset,
+  /// The new girovo-update.exe, fetched along with it (new_updater).
+  updater_file: Option<Asset>,
   plan: Option<Arc<DiffPlan>>,
   cancel: Cancel,
   _running: OwnedMutexGuard<()>,
@@ -772,6 +841,7 @@ impl Updater {
         }
       }
       Failure::Stalled => say.connection_lost,
+      Failure::Interrupted => say.interrupted,
       _ => general,
     };
     text.to_string()
@@ -1143,14 +1213,59 @@ impl Updater {
     file_matches(&file, asset?).await.then_some(file)
   }
 
+  /// Adds a line to the update log (shared::note).
+  pub fn note(&self, line: &str) {
+    if self.cfg.cache_dir.is_dir() {
+      shared::note(&self.log_file(), line);
+    }
+  }
+
+  /// The update log. Opened from the update window ("Details").
+  pub fn log_file(&self) -> PathBuf {
+    self.cfg.cache_dir.join(shared::LOG_NAME)
+  }
+
+  /// `release`'s own girovo-update.exe, for a newer release only: the way back
+  /// to an older one goes with the installed program, the newer of the two.
+  fn new_updater<'a>(&self, release: &'a Release) -> Option<&'a Asset> {
+    let newer = trust::build_number(&release.version) > trust::build_number(&self.cfg.current_version);
+    release.updater.as_ref().filter(|_| newer && self.cfg.kind == InstallKind::Nsis)
+  }
+
+  /// Fetches the new girovo-update.exe into the download folder. A help, no
+  /// more: whatever goes wrong, the installed one does the work.
+  async fn fetch_updater(&self, updater: &Asset, cancel: &Cancel) {
+    let file = self.cfg.cache_dir.join(&updater.name);
+    if file_matches(&file, updater).await {
+      return;
+    }
+    let fetched = abortable(cancel, async {
+      let bytes = self.fetch_small(updater, trust::MAX_UPDATER_BYTES as usize).await?;
+      create_private(&file)?.write_all(&bytes)?;
+      Ok(())
+    });
+    match fetched.await {
+      Ok(()) | Err(Failure::Aborted) => {}
+      Err(err) => {
+        warn("the new update program did not come, the installed one does it", &err);
+        self.note(&format!("the new update program could not be downloaded: {}", err.code()));
+      }
+    }
+  }
+
+  /// How much of `asset` an earlier, cut-off download has left.
+  fn already_there(&self, asset: &Asset) -> u64 {
+    fs::metadata(self.cfg.cache_dir.join(partial_name(&asset.name))).map(|m| m.len()).ok().filter(|&n| n < asset.size).unwrap_or(0)
+  }
+
   /// Empties the download folder of earlier rounds — installers that are
   /// installed or outdated, and halves of interrupted downloads.
-  fn clear_cache(&self, keep: Option<&str>) {
+  fn clear_cache(&self, keep: &[String]) {
     let Ok(entries) = fs::read_dir(&self.cfg.cache_dir) else { return };
     for entry in entries.flatten() {
       let name = entry.file_name().to_string_lossy().into_owned();
       let lower = name.to_ascii_lowercase();
-      if name != MARKER && Some(name.as_str()) != keep && (lower.ends_with(".exe") || lower.ends_with(".partial")) {
+      if name != MARKER && !keep.contains(&name) && (lower.ends_with(".exe") || lower.ends_with(".partial")) {
         let _ = fs::remove_file(entry.path());
       }
     }
@@ -1196,7 +1311,7 @@ impl Updater {
       // was this one before and is this one now, so nothing tells whether the
       // installer ran. No greeting, nothing for telemetry, and what is
       // remembered of another version's failed install stays.
-      self.clear_cache(None);
+      self.clear_cache(&[]);
     } else if to == current {
       self.host.set_pref(PREF_FAILED_INSTALL, "");
       let installed = Installed {
@@ -1205,8 +1320,9 @@ impl Updater {
         notes: field("notes").unwrap_or("").chars().take(logic::MAX_NOTES_CHARS).collect(),
         url: logic::release_page_or(field("url"), &self.cfg.origin.releases_page),
       };
+      self.note(&format!("{current}: running, updated from {}", installed.from));
       self.set(|s| s.installed = Some(installed));
-      self.clear_cache(None);
+      self.clear_cache(&[]);
     } else if logic::parse_version(to).is_some() {
       // Another version than the one the installer was started for: it did not
       // run — an update, or the way back from a preview to an older release.
@@ -1214,6 +1330,7 @@ impl Updater {
       // it again unasked when Girovo is next opened days later; said only
       // while it is news.
       self.host.set_pref(PREF_FAILED_INSTALL, to);
+      self.note(&format!("{to}: not installed, {current} is still here"));
       let recent = marker.get("at").and_then(Value::as_f64).is_some_and(|at| (now_ms() as f64) - at < MARKER_MAX_AGE_MS);
       if recent {
         let message = self.texts().not_completed(to);
@@ -1422,21 +1539,65 @@ impl Updater {
     }
   }
 
+  /// Asks for `asset`, from where an earlier try was cut off when `file` has
+  /// its beginning, and streams it there. Answers the digest of the whole and
+  /// whether it went on from that beginning.
+  async fn fetch_whole(&self, asset: &Asset, file: &Path, cancel: &Cancel, progress: &Progress<'_>) -> Result<(String, bool), Failure> {
+    let have = self.already_there(asset);
+    let begun = if have == 0 {
+      None
+    } else {
+      let file = file.to_path_buf();
+      async_runtime::spawn_blocking(move || hash_start(&file, have)).await.ok().flatten()
+    };
+    // No timeout on the request, which would count the body too: send() has the limit.
+    if let Some(hash) = begun {
+      let range = format!("bytes={have}-");
+      let res = abortable(cancel, self.get_retrying(&asset.url, |r| r.header("Range", &range), Some(cancel))).await?;
+      let got = res.headers().get("content-range").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+      if res.status().as_u16() == 206 && got == format!("bytes {have}-{}/{}", asset.size - 1, asset.size) {
+        self.note(&format!("download goes on at {} of {} MB", have / 1_000_000, asset.size / 1_000_000));
+        progress.report(have);
+        return Ok((self.save(res, file, asset.size, Some((hash, have)), cancel, progress).await?, true));
+      }
+      // The whole file after all.
+      if res.status().as_u16() == 200 {
+        return Ok((self.save(res, file, asset.size, None, cancel, progress).await?, false));
+      }
+      // No answer to this range (416, another file): the plain request below says what is wrong, if anything.
+    }
+    let res = abortable(cancel, self.get_retrying(&asset.url, |r| r, Some(cancel))).await?;
+    if !res.status().is_success() {
+      return Err(Failure::Said(self.texts().download_http(res.status().as_u16())));
+    }
+    Ok((self.save(res, file, asset.size, None, cancel, progress).await?, false))
+  }
+
   /// Streams the response into `file`, hashing on the way, and answers the
-  /// hex digest. Fails — leaving the cleanup to the caller — when the body is
-  /// longer or shorter than the release said, or the disk refuses it.
+  /// hex digest. `begun`: the hash and length of what `file` has already, and
+  /// the response goes on from there. Fails — leaving the cleanup to the
+  /// caller — when the body is longer or shorter than the release said, or
+  /// the disk refuses it.
   async fn save(
     &self,
     mut res: reqwest::Response,
     file: &Path,
     expected: u64,
+    begun: Option<(Sha256, u64)>,
     cancel: &Cancel,
     progress: &Progress<'_>,
   ) -> Result<String, Failure> {
     fs::create_dir_all(file.parent().unwrap_or(Path::new(".")))?;
-    let mut out = io::BufWriter::with_capacity(1024 * 1024, create_private(file)?);
-    let mut hash = Sha256::new();
-    let mut received = 0u64;
+    let (target, mut hash, mut received) = match begun {
+      Some((hash, have)) => {
+        let mut file = OpenOptions::new().write(true).open(file)?;
+        file.set_len(have)?;
+        file.seek(SeekFrom::End(0))?;
+        (file, hash, have)
+      }
+      None => (create_private(file)?, Sha256::new(), 0),
+    };
+    let mut out = io::BufWriter::with_capacity(1024 * 1024, target);
     loop {
       let next = abortable(cancel, async {
         tokio::time::timeout(self.cfg.stall, res.chunk()).await.map_err(|_| Failure::Stalled)?.map_err(Failure::Http)
@@ -1452,7 +1613,7 @@ impl Updater {
       progress.report(received);
     }
     if received != expected {
-      return Err(Failure::Said(self.texts().interrupted.to_string()));
+      return Err(Failure::Interrupted);
     }
     out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
     Ok(hex(&hash.finalize()))
@@ -1524,7 +1685,7 @@ impl Updater {
         inner.pending = None;
         inner.ready_file = None;
       }
-      self.clear_cache(None);
+      self.clear_cache(&[]);
       return self.set(|s| {
         s.phase = Phase::Current;
         s.checked_at = checked_at;
@@ -1557,13 +1718,24 @@ impl Updater {
     self.inner.lock().unwrap().ready_file = file.clone();
     if file.is_none() && plan.is_none() {
       plan = self.plan_differential(&release, usable.as_ref()).await;
+      // Less to fetch by going on with the download that was cut off.
+      if let Some(asset) = &usable {
+        let left = asset.size - self.already_there(asset);
+        plan = plan.filter(|p| p.plan.fetch_bytes <= left);
+      }
       if let Some(p) = self.inner.lock().unwrap().pending.as_mut() {
         p.plan = plan.clone();
       }
     }
-    // Installers of other versions are of no use any more.
-    let keep = file.as_deref().filter(|f| f.parent() == Some(self.cfg.cache_dir.as_path())).and_then(Path::file_name);
-    self.clear_cache(keep.map(|k| k.to_string_lossy()).as_deref());
+    // Installers of other versions are of no use any more. What stays: this
+    // one's, or what a cut-off download has of it, and its update program.
+    let mut keep: Vec<String> = self.new_updater(&release).map(|u| u.name.clone()).into_iter().collect();
+    match &file {
+      Some(f) if f.parent() == Some(self.cfg.cache_dir.as_path()) => keep.extend(f.file_name().map(|n| n.to_string_lossy().into_owned())),
+      Some(_) => {}
+      None => keep.extend(usable.as_ref().map(|a| partial_name(&a.name))),
+    }
+    self.clear_cache(&keep);
     let public = self.public_release(&release, usable.as_ref(), if file.is_some() { None } else { plan.as_deref() }, back);
     self.set(|s| {
       s.phase = if file.is_some() { Phase::Ready } else { Phase::Available };
@@ -1605,10 +1777,12 @@ impl Updater {
       let pending = inner.pending.as_ref()?;
       let asset = pending.asset.clone()?;
       let plan = pending.plan.clone();
+      let updater_file = self.new_updater(&pending.release).cloned();
+      let version = pending.release.version.clone();
       let running = self.download_lock.clone().try_lock_owned().ok()?;
       let cancel = Cancel::new();
       inner.abort = Some(cancel.clone());
-      DownloadJob { updater: self.arc(), asset, plan, cancel, _running: running }
+      DownloadJob { updater: self.arc(), version, asset, updater_file, plan, cancel, _running: running }
     };
     let total = job.plan.as_ref().map_or(job.asset.size, |p| p.plan.fetch_bytes);
     self.set(|s| {
@@ -1636,14 +1810,17 @@ impl Updater {
       return Err(Failure::Said(self.texts().no_folder.to_string()));
     }
     let file = dir.join(&asset.name);
-    let partial = dir.join(format!("{}.partial", asset.name));
+    let partial = dir.join(partial_name(&asset.name));
+    let built_in = dir.join(diff_name(&asset.name));
     let result = async {
       let built = match plan {
-        Some(plan) => self.build_differential(plan, asset, &partial, cancel, &progress).await?,
+        Some(plan) => self.build_differential(plan, asset, &built_in, cancel, &progress).await?,
         None => false,
       };
       if !built {
         if plan.is_some() {
+          // Its room first: both at once might not fit on the disk.
+          let _ = fs::remove_file(&built_in);
           // The whole file now, and on a retry; the next check plans afresh.
           if let Some(p) = self.inner.lock().unwrap().pending.as_mut().filter(|p| p.asset.as_ref() == Some(asset)) {
             p.plan = None;
@@ -1657,21 +1834,27 @@ impl Updater {
             }
           });
         }
-        // No timeout on the request, which would count the body too: send() has the limit.
-        let res = abortable(cancel, self.get_retrying(&asset.url, |r| r, Some(cancel))).await?;
-        if !res.status().is_success() {
-          return Err(Failure::Said(self.texts().download_http(res.status().as_u16())));
+        let (mut digest, went_on) = self.fetch_whole(asset, &partial, cancel, &progress).await?;
+        if went_on && asset.sha256.as_deref() != Some(digest.as_str()) {
+          // The beginning was of another file, or damaged: all of it once more.
+          self.note("the continued download was damaged, starting over");
+          fs::remove_file(&partial)?;
+          progress.reset();
+          digest = self.fetch_whole(asset, &partial, cancel, &progress).await?.0;
         }
-        let digest = self.save(res, &partial, asset.size, cancel, &progress).await?;
         if asset.sha256.as_deref() != Some(digest.as_str()) {
           return Err(Failure::Said(self.texts().digest_mismatch.to_string()));
         }
       }
-      rename_with_retry(&partial, &file).await?;
+      rename_with_retry(if built { &built_in } else { &partial }, &file).await?;
       Ok(file)
     }
     .await;
-    if result.is_err() {
+    let _ = fs::remove_file(&built_in);
+    // A connection that went leaves the beginning for the next try; anything
+    // else, the user's Cancel included, nothing.
+    let keep = result.as_ref().is_err_and(|e| e.connection()) && self.already_there(asset) > 0;
+    if !keep {
       let _ = fs::remove_file(&partial);
     }
     result
@@ -1750,7 +1933,11 @@ impl Updater {
     if let Some(hook) = self.before_install.lock().unwrap().as_ref() {
       hook(&notice);
     }
-    self.host.quit(AtExit::Install(InstallPlan { file, args, version: release.version, sha256: asset.sha256.clone() }));
+    let updater = self.new_updater(&release).and_then(|u| {
+      let file = self.cfg.cache_dir.join(&u.name);
+      file.is_file().then(|| NewUpdater { file, sha256: u.sha256.clone().unwrap_or_default() })
+    });
+    self.host.quit(AtExit::Install(InstallPlan { file, args, version: release.version, sha256: asset.sha256.clone(), updater }));
     self.state()
   }
 
@@ -2223,10 +2410,11 @@ impl Updater {
   /// Reads what the last start left (the marker), clears half downloads, and plans the first check.
   pub fn start(&self) {
     self.read_marker();
-    // Halves of downloads a crash or a quit cut off.
+    // What a crash or a quit left of a differential download. The beginning
+    // of a whole one stays: the next check knows whether it is of use (take_offer).
     if let Ok(entries) = fs::read_dir(&self.cfg.cache_dir) {
       for entry in entries.flatten() {
-        if entry.file_name().to_string_lossy().ends_with(".partial") {
+        if entry.file_name().to_string_lossy().ends_with(DIFF_PARTIAL) {
           let _ = fs::remove_file(entry.path());
         }
       }
@@ -2245,8 +2433,21 @@ impl Updater {
 
 impl DownloadJob {
   pub async fn run(self) -> UpdateState {
-    let DownloadJob { updater, asset, plan, cancel, _running } = self;
-    let outcome = updater.run_download(&asset, plan.as_deref(), &cancel).await;
+    let DownloadJob { updater, version, asset, updater_file, plan, cancel, _running } = self;
+    let _ = fs::create_dir_all(&updater.cfg.cache_dir);
+    updater.note(&format!("{version}: download started by {}", updater.cfg.current_version));
+    // Side by side; without the installer nobody waits for the update program.
+    let program = async {
+      if let Some(program) = &updater_file {
+        updater.fetch_updater(program, &cancel).await;
+      }
+      Ok(())
+    };
+    let outcome = tokio::try_join!(updater.run_download(&asset, plan.as_deref(), &cancel), program).map(|(file, ())| file);
+    updater.note(&match &outcome {
+      Ok(_) => format!("{version}: download complete and checked"),
+      Err(err) => format!("{version}: download stopped: {}", err.code()),
+    });
     let state = match outcome {
       Ok(file) => {
         updater.inner.lock().unwrap().ready_file = Some(file);
