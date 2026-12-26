@@ -10,8 +10,8 @@
 // privacy sentence, then "Modell", what answers: on a phone with Gemini Nano,
 // Nano and the state AICore reports; on the desktop the model's download, its
 // progress and its state; on a phone without Nano a row that says the model is
-// not loadable yet. Last, on the desktop with Gemma, "Funktionen": cleaned
-// names and Mit Girovo AI kategorisieren. No row carries the AI wash: the
+// not loadable yet. Last, where a model can run, "Funktionen": cleaned names,
+// and Mit Girovo AI kategorisieren except with Gemini Nano, which guesses by itself. No row carries the AI wash: the
 // violet is the main switch's and the mark's alone.
 // The answers come in the app's language (Sprache & Darstellung).
 //
@@ -30,7 +30,7 @@ import { CheckCircleIcon, DownloadIcon, InfoIcon, LockIcon } from '../icons';
 import { AiCategorizeRow } from '../insights/ai/AiCategorize';
 import { AiNamesRow } from '../insights/ai/AiNamesSetting';
 import { useModelReady } from '../insights/ask-gate';
-import { gemmaWorks, useGemma } from '../insights/gemma';
+import { gemmaCleansNames, useGemma } from '../insights/gemma';
 import { Button, Progress } from '../ui';
 import { MainSwitch, SettingItem, SettingsGroup } from './rows';
 import { AskStyleGroup } from './AskStyle';
@@ -78,11 +78,11 @@ export function AskPage() {
   const words = t.settings.ask;
   const { vault, updateVault, plus } = useFints();
   const id = useId();
-  // Names and categories need the shell's Gemma (as their rows check themselves): elsewhere no "Funktionen".
+  // Names and categories need a model (each row checks for itself which): elsewhere no "Funktionen".
   const gemma = useGemma();
   // In the Play build both rows need Plus, as asking does.
   const locked = IS_ANDROID && !askAllowed(plus.state);
-  const features = gemmaWorks(gemma) && !locked;
+  const features = gemmaCleansNames(gemma) && !locked;
   // On unless switched off (the field is there only while it is off), and only with the model here.
   const ready = useModelReady() === true;
   // Without Plus (the Play build) asking is locked everywhere: the switch says so too.
@@ -141,8 +141,8 @@ export function AskPage() {
         <ModelRow />
       </SettingsGroup>
 
-      {/* The desktop with Gemma: cleaned names, and the bookings in Sonstiges read once the user asks
-          (components/insights/ai/AiNamesSetting.tsx, AiCategorize.tsx). The phone shows Gemini Nano's brands as before. */}
+      {/* Cleaned names, and the bookings in Sonstiges read once the user asks
+          (components/insights/ai/AiNamesSetting.tsx, AiCategorize.tsx; the second not with Gemini Nano). */}
       {features && (
         <SettingsGroup title={words.features}>
           <AiNamesRow />

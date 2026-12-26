@@ -3,9 +3,10 @@
 // Tauri shell or a 3.4 GB download. ?gemma=<state> on any view. Laden counts
 // up to ready in a few seconds, Abbrechen keeps what came, Löschen empties it.
 // prompt() answers null, so asking falls back to the templates as it would
-// with a model that does not answer.
+// with a model that does not answer. "nano" is a phone with Gemini Nano 4
+// (with ?nano=available).
 
-export const GEMMA_STATES = ['absent', 'partial', 'downloading', 'ready', 'error'] as const;
+export const GEMMA_STATES = ['absent', 'partial', 'downloading', 'ready', 'error', 'nano'] as const;
 export type GemmaPreviewState = (typeof GEMMA_STATES)[number];
 
 export const isGemmaState = (s: string): s is GemmaPreviewState => (GEMMA_STATES as readonly string[]).includes(s);
@@ -27,6 +28,7 @@ export function installFakeGemma(start: GemmaPreviewState | null) {
     ...(start === 'partial' ? { partial: 1.2e9 } : {}),
     ...(start === 'downloading' ? { state: 'downloading' as const, phase: 'model' as const, received: 1.4e9 } : {}),
     ...(start === 'ready' ? { state: 'ready' as const } : {}),
+    ...(start === 'nano' ? { state: 'ready' as const, backend: 'nano' as const } : {}),
     ...(start === 'error' ? { state: 'error' as const, error: 'Auf dem Laufwerk ist nicht genug Platz.', partial: 0.8e9 } : {}),
   };
   const listeners = new Set<(s: GirovoGemmaState) => void>();

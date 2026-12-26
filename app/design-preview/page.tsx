@@ -21,7 +21,7 @@
 //                  &second=linked|loggedOut|remembered   a second bank in the view (Weitere Bank anmelden)
 //                  &update=available|ready|…  a fake desktop updater (./updater.ts)
 //                  &publisher=notInstalled|trusted|invalid|expired|mismatch  MT-Media als Herausgeber (./publisher.ts)
-//                  &gemma=absent|partial|downloading|ready|error  the desktop's model for Girovo AI (./gemma.ts)
+//                  &gemma=absent|partial|downloading|ready|error|nano  Girovo AI's model (./gemma.ts)
 //                  &api=consent|consent-unknown|consent-mcp|apps  the Girovo API's dialog or its apps (./api.ts);
 //                       with view=settings&page=api, Einstellungen → Girovo API
 //                  &terms=ask|changed         the login before the terms of use are agreed to, or after they changed (lib/terms.ts)
@@ -1741,12 +1741,12 @@ function preparePublisher(key: string, state: PublisherState | null) {
   installFakePublisherCert(state);
 }
 
-/** Likewise the fake desktop model (?gemma=…). */
+/** Likewise the fake model of Girovo AI (?gemma=…); on Android only when asked for. */
 let gemmaKey: string | null = null;
 function prepareGemma(key: string, state: GemmaPreviewState | null) {
   if (gemmaKey === key) return;
   gemmaKey = key;
-  if (!IS_ANDROID) installFakeGemma(state);
+  if (!IS_ANDROID || state) installFakeGemma(state);
 }
 
 /** Likewise the fake Girovo API bridge (?api=…). */

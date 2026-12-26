@@ -30,11 +30,14 @@ export function useGemma(): GemmaState | null {
 }
 
 /**
- * Whether this model also sorts Sonstiges and cleans names: the desktop's, and
- * a phone's own download. A phone with Gemini Nano keeps Nano's own category
- * guesses and brand names (mobile/server/categories.ts).
+ * Whether this model also sorts Sonstiges: the desktop's, and a phone's own
+ * download. A phone with Gemini Nano has Nano's own category guesses
+ * (mobile/server/categories.ts).
  */
 export const gemmaWorks = (s: GemmaState | null): boolean => !!s?.supported && s.backend !== 'nano' && !s.standIn;
+
+/** Whether this model cleans names: every one that answers, Gemini Nano 4 on a phone included. */
+export const gemmaCleansNames = (s: GemmaState | null): boolean => !!s?.supported;
 
 /** Whether Gemma can answer now: loaded, and not given up on for this run (it would not start here) unless Gemini Nano stands in. */
 export const gemmaUsable = (s: GemmaState | null): boolean => s?.state === 'ready' && (!s.unavailable || !!s.standIn);

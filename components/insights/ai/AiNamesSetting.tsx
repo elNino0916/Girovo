@@ -1,9 +1,9 @@
 'use client';
 
-// Einstellungen → Girovo AI on the desktop (components/settings/AskSettings.tsx):
+// Einstellungen → Girovo AI (components/settings/AskSettings.tsx), desktop and phone:
 // the switch "Namen mit Girovo AI aufräumen" (vault.aiNamesOn), off unless
 // switched on, usable once the model is downloaded and while Girovo AI is on,
-// shown only where the shell has Gemma. While names are cleaned
+// shown only where a model can answer (on a phone Gemini Nano 4 too). While names are cleaned
 // (components/insights/ai/useAiNames.ts), its line says how far.
 
 import { useT } from '@/lib/i18n/react';
@@ -13,7 +13,7 @@ import { useFints } from '../../FintsProvider';
 import { TagIcon } from '../../icons';
 import { SwitchItem } from '../../settings/rows';
 import { useModelReady } from '../ask-gate';
-import { gemmaWorks, useGemma } from '../gemma';
+import { gemmaCleansNames, useGemma } from '../gemma';
 import { useAiNamesProgress } from './useAiNames';
 
 export function AiNamesRow() {
@@ -24,8 +24,8 @@ export function AiNamesRow() {
   const off = !!vault?.askOff;
   const on = ready && !off && !!vault?.aiNamesOn;
   const progress = useAiNamesProgress();
-  // Only where the shell has Gemma for this system, as the categorize row: elsewhere nothing would clean the names.
-  if (!gemmaWorks(gemma) || (IS_ANDROID && !askAllowed(plus.state))) return null;
+  // Only where a model can run: elsewhere nothing would clean the names.
+  if (!gemmaCleansNames(gemma) || (IS_ANDROID && !askAllowed(plus.state))) return null;
   const setOn = (next: boolean) => updateVault((v) => {
     if (next) return v.aiNamesOn ? v : { ...v, aiNamesOn: true };
     if (!v.aiNamesOn) return v;

@@ -97,7 +97,7 @@ export function setBrandNames(next: ReadonlyMap<string, string>): void {
 }
 
 /**
- * Girovo AI's cleaned names on the desktop (lib/ai-names-store.ts), by
+ * Girovo AI's cleaned names (lib/ai-names-store.ts), by
  * aiNameKey: "Rewe" for "REWE MARKT GMBH-ZWNL 4711". Null while switched
  * off; set by the provider (components/insights/ai/useAiNames.ts).
  */
