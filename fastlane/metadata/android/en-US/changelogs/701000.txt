@@ -1,0 +1,1 @@
+Girovo 7.1: PayPal, Revolut, N26 and Austrian banks through FinTS/Connect (a paid service). Return direct debits, pause standing orders, see a depot's transactions and the bank's mailbox, if your bank offers it. Statements you have already opened load too. Plus a green frame and calmer lists.

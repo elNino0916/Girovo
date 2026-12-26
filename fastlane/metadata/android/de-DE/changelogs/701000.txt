@@ -1,0 +1,1 @@
+Girovo 7.1: PayPal, Revolut, N26 und Banken in Österreich über FinTS/Connect (kostenpflichtig). Lastschriften zurückgeben, Daueraufträge pausieren, Depotumsätze und das Postfach der Bank, wenn deine Bank das anbietet. Auch schon abgerufene Kontoauszüge werden geladen. Dazu ein grüner Rahmen und ruhigere Listen.

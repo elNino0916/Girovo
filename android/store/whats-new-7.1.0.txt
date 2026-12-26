@@ -1,0 +1,14 @@
+<en-US>
+• PayPal, Revolut, N26 and Austrian banks through FinTS/Connect (a paid service)
+• Return direct debits, pause standing orders, see a depot's transactions and the bank's mailbox, if your bank offers it
+• Statements you have already opened in online banking load too
+• Tidy names with Girovo AI now also works with Gemini Nano (with Girovo Plus)
+• A green frame and calmer lists
+</en-US>
+<de-DE>
+• PayPal, Revolut, N26 und Banken in Österreich über FinTS/Connect (kostenpflichtig)
+• Lastschriften zurückgeben, Daueraufträge pausieren, Depotumsätze und das Postfach der Bank ansehen, wenn deine Bank das anbietet
+• Auch schon abgerufene Kontoauszüge werden geladen
+• Namen mit Girovo AI aufräumen geht jetzt auch mit Gemini Nano (mit Girovo Plus)
+• Grüner Rahmen und ruhigere Listen
+</de-DE>
