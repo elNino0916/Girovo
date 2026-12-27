@@ -587,3 +587,28 @@ test('Girovo AI reads the kept Umsätze before a list, as far as they reach with
   assert.equal(h.withKeptBefore(list, '2026-02-10', history), null);
   assert.equal(h.withKeptBefore(list, '2026-08-01', undefined), null);
 });
+
+test('a history from before the key took this computer\'s secret opens, is sealed again bound, and then needs the secret', async () => {
+  const mk = await import('./machine-key.ts');
+  const s = () => fakeSession('12345', 'kunde-bound');
+  const first = s();
+  await vault.saveVault(first, { ...EMPTY_VAULT, keepBookings: true });
+  store.noteDelivery(first, '1234567', { from: '2026-07-08', to: TODAY }, ANSWER.txs, ANSWER.blocks);
+  await settle();
+  await store.loadHistory(first);
+  const file = fileOf('kunde-bound');
+  const marked = () => JSON.parse(fs.readFileSync(file, 'utf8')).m === 1;
+  assert.equal(marked(), false);
+  try {
+    mk.setMachineSecret(crypto.randomBytes(32).toString('base64'));
+    const res = await store.loadHistory(s());
+    assert.equal(res.status === 'ready' && h.sanitizeHistory(res.data, TODAY)!.accounts['1234567'].txs.length, 2);
+    assert.equal(marked(), true);
+    assert.equal((await store.loadHistory(s())).status, 'ready');
+    mk.setMachineSecret(null);
+    await assert.rejects(store.loadHistory(s()), (e: Error) => (e as InstanceType<typeof store.HistoryError>).status === 503);
+    assert.equal(fs.existsSync(file), true);
+  } finally {
+    mk.setMachineSecret(null);
+  }
+});

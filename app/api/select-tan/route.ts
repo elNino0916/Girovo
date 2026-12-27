@@ -33,7 +33,7 @@ export const POST = wrap(async (req: Request) => {
   } else if (method.tanMediaRequirement >= 2 && (!method.activeTanMedia || method.activeTanMedia.length === 0)) {
     // The bank wants a device name we don't have. Try to look it up via HKTAB…
     const names = await fetchTanMediaNames(s.client);
-    console.log(`[select-tan] HKTAB media names: ${JSON.stringify(names)}`);
+    console.log(`[select-tan] HKTAB media names: ${names.length}`);
     if (names.length === 1) {
       method.activeTanMedia = names;
       s.client.selectTanMedia(names[0]);

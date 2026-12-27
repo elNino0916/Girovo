@@ -43,7 +43,8 @@ import path from 'node:path';
 import type { SerializedTransaction, StatementBlock } from './fints-types';
 import type { SealedBox } from './crypto-box.ts';
 import type { Session } from './session';
-import { boxSalt, deriveKey, newSalt, openBox, parseBox, sealBox } from './crypto-box.ts';
+import { boxSalt, deriveKey, newSalt } from './crypto-box.ts';
+import { MachineKeyMissing, needsBinding, openBound, parseBound, sealBound } from './machine-key.ts';
 import { isoDate } from './format.ts';
 import {
   EMPTY_HISTORY, HISTORY_LIMITS, compactHistory, deliveredSpan, fillHistoryGaps, isDay, mergeIntoHistory, sanitizeBooking,
@@ -132,7 +133,7 @@ async function openHistoryFile(s: Session, id: Identity, file: string): Promise<
   }
   let box: SealedBox | null;
   try {
-    box = parseBox(JSON.parse(raw));
+    box = parseBound(JSON.parse(raw));
   } catch {
     box = null;
   }
@@ -142,8 +143,10 @@ async function openHistoryFile(s: Session, id: Identity, file: string): Promise<
   const key = cached && cached.file === file && cached.salt.equals(salt) ? cached.key : await deriveKey(id.pin, salt);
   let plaintext: Buffer;
   try {
-    plaintext = openBox(key, box, AAD);
-  } catch {
+    plaintext = openBound(key, box, AAD);
+  } catch (err) {
+    // This computer's secret is not there this run: not the PIN's fault, and nothing to start over.
+    if (err instanceof MachineKeyMissing) throw new HistoryError(msgs().history.server.read, 503);
     return { status: 'error', reason: 'decrypt' }; // another PIN, or the file was altered
   }
   let parsed: unknown;
@@ -154,7 +157,16 @@ async function openHistoryFile(s: Session, id: Identity, file: string): Promise<
     return { status: 'error', reason: 'corrupt' };
   }
   const data = sanitizeHistory(parsed, today());
-  return data ? { status: 'ready', data, entry: { file, salt, key } } : { status: 'error', reason: 'corrupt' };
+  if (!data) return { status: 'error', reason: 'corrupt' };
+  const entry = { file, salt, key };
+  // From before the key took this computer's secret: sealed again, bound (lib/machine-key.ts).
+  if (needsBinding(box)) await rebind(entry, plaintext).catch(() => { /* the next statement kept does it */ });
+  return { status: 'ready', data, entry };
+}
+
+/** The file as it is, under the bound key: its content untouched, no new updatedAt. */
+async function rebind(entry: Unlocked, plaintext: Buffer): Promise<void> {
+  await writeFileAtomic(entry.file, JSON.stringify(sealBound(entry.key, entry.salt, plaintext, AAD)));
 }
 
 async function freshKey(id: Identity, file: string): Promise<Unlocked> {
@@ -168,7 +180,7 @@ async function writeHistory(entry: Unlocked, data: HistoryData): Promise<History
   const plaintext = Buffer.from(JSON.stringify(compactHistory(stamped)), 'utf8');
   if (plaintext.length > HISTORY_LIMITS.bytes) throw new HistoryError(msgs().history.server.write, 413);
   try {
-    await writeFileAtomic(entry.file, JSON.stringify(sealBox(entry.key, entry.salt, plaintext, AAD)));
+    await writeFileAtomic(entry.file, JSON.stringify(sealBound(entry.key, entry.salt, plaintext, AAD)));
   } catch (err) {
     console.warn('[history] write failed:', (err as NodeJS.ErrnoException)?.code || 'unknown');
     throw new HistoryError(msgs().history.server.write, 500);

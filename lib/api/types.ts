@@ -42,7 +42,11 @@ export type ApiProcess = {
  * own MCP helper (girovo-mcp, signed by MT-Media), identified the same way;
  * the grant and the dialog are the parent's.
  */
-export type ApiClient = ApiProcess & { parent?: ApiProcess };
+export type ApiClient = ApiProcess & {
+  parent?: ApiProcess;
+  /** Girovo's own MCP helper, as the shell knows it (src-tauri/src/api/identify.rs). */
+  mcp?: boolean;
+};
 
 /** `api:call` as the shell emits it. */
 export type ApiCall = {

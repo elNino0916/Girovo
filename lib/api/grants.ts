@@ -6,8 +6,9 @@
 //     its executable's path, so an update by the same publisher keeps it;
 //   - an unknown publisher: the path and the file's SHA-256, so any change to
 //     the file asks again;
-//   - through Girovo's own MCP helper (girovo-mcp, signed by MT-Media, with a
-//     parent): the parent's identity, by the same two rules. A parent beside
+//   - through Girovo's own MCP helper (girovo-mcp, signed by MT-Media or, on
+//     Linux, told by the shell from the helper it carries; with a parent):
+//     the parent's identity, by the same two rules. A parent beside
 //     any other client is ignored, Girovo's other MT-Media programs included:
 //     only the helper may speak for another program.
 //
@@ -30,9 +31,13 @@ export const API_LIMITS = {
   method: 60,
 } as const;
 
-/** Girovo's MCP helper (src-tauri/mcp-helper) by its signature and its file, as the bundle names it: girovo-mcp(.exe). */
+/**
+ * Girovo's MCP helper (src-tauri/mcp-helper): the shell says so (`mcp`, on
+ * Linux from the file's content, where nothing is signed), or its signature
+ * and its file do, as the bundle names it: girovo-mcp(.exe).
+ */
 export const isMcpHelper = (p: ApiProcess): boolean =>
-  p.publisher.kind === 'mtmedia' && /^girovo-mcp(\.exe)?$/i.test(fileName(p.exe));
+  (p as ApiClient).mcp === true || (p.publisher.kind === 'mtmedia' && /^girovo-mcp(\.exe)?$/i.test(fileName(p.exe)));
 
 /** The process a grant is about: the parent behind Girovo's MCP helper, else the client itself. */
 export function grantSubject(client: ApiClient): { who: ApiProcess; viaMcp: boolean } {

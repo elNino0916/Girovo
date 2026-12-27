@@ -30,6 +30,10 @@ serve(async (boot) => {
     (globalThis as { __girovoShell?: Shell }).__girovoShell = relayed;
   }
   await import('../env');
+  // This computer's secret, before any sealed file is read: the PIN's keys take it (lib/machine-key.ts).
+  const { shell } = await import('../shell');
+  const { setMachineSecret } = await import('../../lib/machine-key');
+  setMachineSecret(await shell().invoke('linked_unlock_secret').catch(() => null));
   const server = await import('./index');
   // The worker's own fetch: the bank's traffic through the shell (src-tauri/src/http.rs).
   if (inWorker) (await import('../../mobile/server/fetch')).installFetch(server.handle);

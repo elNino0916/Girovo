@@ -3204,6 +3204,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     setProfileHello: async (on: boolean) => {
       setProfile((p) => ({ ...p, hello: on }));
       toast(on ? msgs().profile.settings.helloOn : msgs().profile.settings.helloOff, on ? 'success' : 'info');
+      return null;
     },
     deleteProfile: async () => {
       setProfile((p) => ({ ...p, exists: false, open: false, name: '', hello: false }));

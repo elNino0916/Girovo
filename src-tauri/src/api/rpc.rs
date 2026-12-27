@@ -130,7 +130,44 @@ pub const PARSE_ERROR: i64 = -32700;
 pub const INVALID_REQUEST: i64 = -32600;
 pub const INVALID_PARAMS: i64 = -32602;
 
+/// How deep a request's arrays and objects may nest. Girovo's own methods need four.
+pub const MAX_DEPTH: usize = 32;
+
+/// Whether `line` nests arrays and objects deeper than `max`, counted on the
+/// bytes before anything is parsed: brackets inside strings are text. A
+/// parser that recurses per level is never handed a line built to exhaust
+/// its stack (RUSTSEC-2026-0650), whatever its own limit does.
+pub fn too_deep(line: &[u8], max: usize) -> bool {
+  let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
+  for &b in line {
+    if in_string {
+      match b {
+        _ if escaped => escaped = false,
+        b'\\' => escaped = true,
+        b'"' => in_string = false,
+        _ => {}
+      }
+      continue;
+    }
+    match b {
+      b'"' => in_string = true,
+      b'[' | b'{' => {
+        depth += 1;
+        if depth > max {
+          return true;
+        }
+      }
+      b']' | b'}' => depth = depth.saturating_sub(1),
+      _ => {}
+    }
+  }
+  false
+}
+
 pub fn parse(line: &[u8]) -> Message {
+  if too_deep(line, MAX_DEPTH) {
+    return Message::Invalid { id: Value::Null, error: WireError::shape(INVALID_REQUEST, "Nested too deeply") };
+  }
   let value: Value = match serde_json::from_slice(line) {
     Ok(v) => v,
     Err(_) => return Message::Invalid { id: Value::Null, error: WireError::shape(PARSE_ERROR, "Parse error") },

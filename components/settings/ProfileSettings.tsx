@@ -42,7 +42,7 @@ export function ProfileGroup() {
   const words = t.profile.settings;
   const { profile, openProfileCreate, setProfileHello } = useFints();
   const hello = useHelloAvailable();
-  const [open, setOpen] = useState<'rename' | 'password' | 'delete' | null>(null);
+  const [open, setOpen] = useState<'rename' | 'password' | 'delete' | 'hello' | null>(null);
   const [switching, setSwitching] = useState(false);
   if (!profile.served) return null;
 
@@ -67,6 +67,8 @@ export function ProfileGroup() {
           checked={profile.hello}
           disabled={switching}
           onChange={(next) => {
+            // On needs the password first: the dialog asks for it.
+            if (next) { setOpen('hello'); return; }
             setSwitching(true);
             void setProfileHello(next).finally(() => setSwitching(false));
           }}
@@ -77,7 +79,56 @@ export function ProfileGroup() {
       {open === 'rename' && <RenameDialog onClose={() => setOpen(null)} />}
       {open === 'password' && <PasswordDialog onClose={() => setOpen(null)} />}
       {open === 'delete' && <DeleteDialog onClose={() => setOpen(null)} />}
+      {open === 'hello' && <HelloDialog onClose={() => setOpen(null)} />}
     </SettingsGroup>
+  );
+}
+
+/** Windows Hello or the fingerprint is a new way in: the password is asked before it is set up. */
+function HelloDialog({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const words = t.profile.settings;
+  const { setProfileHello } = useFints();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const first = useRef<HTMLInputElement>(null);
+  const run = async () => {
+    if (!password || busy) return;
+    setBusy(true);
+    const failed = await setProfileHello(true, password);
+    setBusy(false);
+    if (failed) { setError(failed); return; }
+    onClose();
+  };
+  return (
+    <Dialog
+      open
+      onClose={busy ? undefined : onClose}
+      title={IS_ANDROID ? words.fingerprint : words.hello}
+      icon={<FingerprintIcon size={20} />}
+      initialFocus={first}
+      actions={(
+        <>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>{t.common.cancel}</Button>
+          <Button variant="primary" busy={busy} disabled={!password} onClick={() => void run()}>{words.helloTurnOn}</Button>
+        </>
+      )}
+    >
+      <Field label={words.keyPassword} hint={words.helloPasswordHint} error={error ?? undefined} className="mb-1">
+        <PasswordInput
+          ref={first}
+          autoComplete="current-password"
+          value={password}
+          readOnly={busy}
+          concealed={busy}
+          onChange={(e) => { setPassword(e.target.value); setError(null); }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void run(); }
+          }}
+        />
+      </Field>
+    </Dialog>
   );
 }
 

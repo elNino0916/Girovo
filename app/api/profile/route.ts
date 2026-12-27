@@ -16,7 +16,8 @@
 //   keyRename {id, name}  keyRemove {id}     → { keys }
 //   unlock with {credential, key, secret} opens it with a security key's touch
 //   password {current, next, secret}         → { ok }
-//   hello   {key | null, secret}             → { hello }
+//   hello   {key, password, secret} | {key: null, secret}  → { hello }   on needs the password
+//   check   {password, secret}               → { ok }   asked before Windows shows its dialog
 //   aside                                    → { exists: false }   "Passwort vergessen": set aside as .bak
 //   delete  {sessionId, linked, password, secret}  → { removed }   with every bank's kept Umsätze and documents
 //
@@ -231,12 +232,19 @@ export const POST = wrap(async (req: Request) => {
         return json({ ok: true });
       }
 
+      case 'check': {
+        const secret = await secretOf(b.secret);
+        if (!secret) return fail(said.noKey, 400);
+        if (!(await checkProfilePassword(b.password, secret))) throw new ProfileError('wrong', 403);
+        return json({ ok: true });
+      }
+
       case 'hello': {
         const secret = await secretOf(b.secret);
         if (!secret) return fail(said.noKey, 400);
         const helloKey = b.key === null ? null : parseHelloKey(b.key);
         if (b.key !== null && !helloKey) return fail(said.noKey, 400);
-        return json({ hello: await setHello(helloKey, secret) });
+        return json({ hello: await setHello(helloKey, secret, b.password) });
       }
 
       case 'aside':

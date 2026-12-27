@@ -61,6 +61,10 @@ pub struct Client {
   /// itself anyway. The dialog says so.
   #[serde(skip_serializing_if = "std::ops::Not::not")]
   pub elevated: bool,
+  /// Girovo's own MCP helper, as the shell knows it (is_mcp_helper): the page
+  /// lets only such a client speak for its parent.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub mcp: bool,
   /// Only on the client itself; a parent carries no parent of its own.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub parent: Option<Box<Client>>,
@@ -75,6 +79,7 @@ const CACHE_MAX: usize = 64;
 /// (gone already, or not this user's).
 pub fn client(pid: u32) -> Option<Client> {
   let mut me = process(pid)?;
+  me.mcp = is_own_helper(&me, own_helper_sha256);
   me.parent = os::parent_of(pid).and_then(process).map(Box::new);
   Some(me)
 }
@@ -90,11 +95,41 @@ pub fn launcher(pid: u32, helper: u32) -> Option<Client> {
   os::started_before(pid, helper).then_some(who)
 }
 
-/// Girovo's MCP helper, as the page tells it (lib/api/grants.ts isMcpHelper):
-/// signed by MT-Media and named girovo-mcp(.exe). Only it may speak for another program.
+/// Girovo's MCP helper (lib/api/grants.ts isMcpHelper): signed by MT-Media
+/// and named girovo-mcp(.exe), or told by its own content where programs
+/// carry no signature (is_own_helper). Only it may speak for another program.
 pub fn is_mcp_helper(client: &Client) -> bool {
   let file = client.exe.rsplit(['\\', '/']).next().unwrap_or(&client.exe).to_ascii_lowercase();
-  client.publisher.kind == Kind::Mtmedia && (file == "girovo-mcp" || file == "girovo-mcp.exe")
+  client.mcp || (client.publisher.kind == Kind::Mtmedia && (file == "girovo-mcp" || file == "girovo-mcp.exe"))
+}
+
+/// Linux has no signatures, so there the helper is known by what it is: the
+/// running file has the helper's name and, byte for byte, the content of the
+/// helper this copy of Girovo carries (`own` hashes it, only when the name
+/// fits). An AppImage's copy in the data folder is that content too. Any
+/// other file, a changed helper included, is a program like every other.
+pub(super) fn is_own_helper(client: &Client, own: impl FnOnce() -> Option<String>) -> bool {
+  if !cfg!(target_os = "linux") && !cfg!(test) {
+    return false;
+  }
+  let file = client.exe.rsplit('/').next().unwrap_or(&client.exe);
+  if file != crate::mcp_path::NAME || client.sha256.len() != 64 {
+    return false;
+  }
+  own().is_some_and(|sha| sha == client.sha256)
+}
+
+/// The SHA-256 of the helper beside this program, read now: an update may have put another there.
+fn own_helper_sha256() -> Option<String> {
+  sha256_from(&mut std::fs::File::open(crate::mcp_path::beside_app()?).ok()?)
+}
+
+/// Whether Girovo's MCP helper may go on without a parent. Where a parent
+/// can't be made up (Linux) a helper without one was cut loose from whoever
+/// started it, and nobody is left to ask the user about: it is refused, never
+/// granted as itself, which every program that runs it would inherit.
+pub fn helper_needs_parent() -> bool {
+  !LAUNCHER_REQUIRED
 }
 
 /// Windows lets a program name another as its child's parent: there the
@@ -154,6 +189,7 @@ fn process(pid: u32) -> Option<Client> {
     name: facts.name,
     publisher: facts.publisher,
     elevated,
+    mcp: false,
     parent: None,
   })
 }
@@ -178,6 +214,7 @@ fn unidentified(pid: u32, exe: &Path, elevated: bool) -> Client {
     name: clean(&file_name),
     publisher: Publisher::unknown(),
     elevated,
+    mcp: false,
     parent: None,
   }
 }

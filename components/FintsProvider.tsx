@@ -3828,10 +3828,19 @@ function useFintsState() {
     }
   }, [setProfileBoth, startProfileLogins]);
 
-  /** Windows Hello opens the profile from now on: Windows asks for the gesture (and sets its key up the first time). */
-  const enrollProfileHello = useCallback(async (): Promise<boolean> => {
+  /**
+   * Windows Hello opens the profile from now on: Windows asks for the gesture
+   * (and sets its key up the first time). The profile's password comes with
+   * it, checked before Windows asks: 'wrong' costs no gesture.
+   */
+  const enrollProfileHello = useCallback(async (password: string): Promise<boolean | 'wrong'> => {
     const secret = await profileSecret();
     if (!secret) return false;
+    try {
+      await post('/api/profile', { op: 'check', password, secret });
+    } catch (err) {
+      return (err as { status?: number }).status === 403 ? 'wrong' : false;
+    }
     let key: string;
     if (IS_ANDROID) {
       // The phone: a new key behind the fingerprint (Android asks for it).
@@ -3846,7 +3855,7 @@ function useFintsState() {
       key = gesture.key;
     }
     try {
-      await post('/api/profile', { op: 'hello', key, secret });
+      await post('/api/profile', { op: 'hello', key, password, secret });
       setProfileBoth((p) => ({ ...p, hello: true }));
       return true;
     } catch {
@@ -3904,7 +3913,7 @@ function useFintsState() {
       // A PIN its bank had not taken yet was left out: each joins once it has.
       void keepInProfile(sid, own.name, primaryNumbers());
       for (const l of links) if (l.sessionId) void keepInProfile(l.sessionId, l.bank.name, []);
-      if (input.hello) toast((await enrollProfileHello()) ? said.create.done : IS_ANDROID ? said.create.fingerprintLater : said.create.helloLater, 'success');
+      if (input.hello) toast((await enrollProfileHello(input.password)) === true ? said.create.done : IS_ANDROID ? said.create.fingerprintLater : said.create.helloLater, 'success');
       else toast(said.create.done, 'success');
       return null;
     } catch (err) {
@@ -3934,16 +3943,21 @@ function useFintsState() {
     }
   }, []);
 
-  /** The switch in Einstellungen → Profil: on asks Windows for the gesture, off takes Windows Hello's way in away. */
-  const setProfileHello = useCallback(async (on: boolean) => {
+  /**
+   * The switch in Einstellungen → Profil: on asks for the profile's password
+   * and then Windows for the gesture, off takes Windows Hello's way in away.
+   * Resolves what to say under the password field, or null.
+   */
+  const setProfileHello = useCallback(async (on: boolean, password = ''): Promise<string | null> => {
     const said = msgs().profile.settings;
     if (on) {
-      const done = await enrollProfileHello();
+      const done = await enrollProfileHello(password);
+      if (done === 'wrong') return msgs().profile.server.wrong;
       toast(done ? (IS_ANDROID ? said.fingerprintOn : said.helloOn) : IS_ANDROID ? said.fingerprintFailed : said.helloFailed, done ? 'success' : 'error');
-      return;
+      return null;
     }
     const secret = await profileSecret();
-    if (!secret) return;
+    if (!secret) return null;
     try {
       await post('/api/profile', { op: 'hello', key: null, secret });
       if (IS_ANDROID) void window.girovoMobile?.biometric.profileForget();
@@ -3952,6 +3966,7 @@ function useFintsState() {
     } catch (err) {
       toast((err as Error).message, 'error');
     }
+    return null;
   }, [enrollProfileHello, setProfileBoth, toast]);
 
   /** "Profil löschen": gone from this computer, and the session with it. Resolves null when done. */
@@ -4958,7 +4973,7 @@ function useFintsState() {
         // With its session, while the server still has it: the PIN is noted as
         // refused there, for a copy of it kept beside some other login
         // (app/api/forget-device). Then the session goes; nothing here uses it any more.
-        void post('/api/forget-device', { ...login, sessionId: sid, refused: true })
+        void post('/api/forget-device', { sessionId: sid, refused: true })
           .catch(() => { /* asked again with the next refusal */ })
           .finally(() => dropSession(sid));
         if (IS_ANDROID && own) void window.girovoMobile?.biometric.forgetLinked(own.blz, userIdRef.current, login.blz, login.userId);

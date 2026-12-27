@@ -82,6 +82,15 @@ test('through Girovo MCP the grant is the parent\'s; a parent beside any other c
   }
   // The helper as the Linux packages name it, and in another case as Windows allows.
   assert.equal(grantSubject({ ...helper, exe: '/usr/bin/girovo-mcp' }).viaMcp, true);
+  // Linux signs nothing: there the shell says which client is its own helper, and the grant is the parent's.
+  const linux: ApiClient = { ...unknownApp, exe: '/usr/bin/girovo-mcp', mcp: true, parent: claude };
+  assert.deepEqual(grantSubject(linux), { who: claude, viaMcp: true });
+  assert.equal(clientKey(linux), clientKey(helper));
+  // Another program running that helper is asked about as itself, whatever the first one was allowed.
+  const other = { ...unknownApp, exe: '/usr/bin/other', sha256: 'f'.repeat(64) };
+  assert.equal(findGrant(withGrant([], linux, ['accounts.read'], '2026-11-14T10:00:00.000Z'), { ...linux, parent: other }), null);
+  // The helper's name alone, without the shell's word, speaks for nobody.
+  assert.equal(grantSubject({ ...linux, mcp: undefined }).viaMcp, false);
   assert.equal(grantSubject({ ...helper, exe: 'C:\\Program Files\\Girovo\\Girovo-MCP.EXE' }).viaMcp, true);
 });
 

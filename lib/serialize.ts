@@ -258,7 +258,7 @@ export function logStatementDates(accountNumber: string, statements: Statement[]
       : '-';
     return `#${i} close=${s.closingBalance ? iso(s.closingBalance.date) : '-'} txs=${(s.transactions || []).length} newestTx=${newestTx}`;
   });
-  console.log(`[stmt-dates] acct=${accountNumber} blocks=${statements?.length ?? 0} | ${blocks.join(' | ')}`);
+  console.log(`[stmt-dates] acct=...${String(accountNumber).slice(-4)} blocks=${statements?.length ?? 0} | ${blocks.join(' | ')}`);
 }
 
 /**

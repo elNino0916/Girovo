@@ -80,7 +80,11 @@ test('the password opens it again; a wrong password or another computer\'s secre
 test('Windows Hello opens it once turned on, and no longer once turned off', async () => {
   await make();
   await assert.rejects(p.unlockProfile({ helloKey }, secret));
-  assert.equal(await p.setHello(helloKey, secret), true);
+  // A new way in needs the password, even with the profile open.
+  await assert.rejects(p.setHello(helloKey, secret), (e: Error) => (e as InstanceType<typeof p.ProfileError>).code === 'wrong');
+  await assert.rejects(p.setHello(helloKey, secret, 'falsch falsch'), (e: Error) => (e as InstanceType<typeof p.ProfileError>).code === 'wrong');
+  assert.equal((await p.profileStatus() as { hello: boolean }).hello, false);
+  assert.equal(await p.setHello(helloKey, secret, 'richtig gutes Passwort'), true);
   assert.equal((await p.profileStatus() as { hello: boolean }).hello, true);
   p.lockProfile();
   await assert.rejects(p.unlockProfile({ helloKey: crypto.randomBytes(32) }, secret));
@@ -92,7 +96,7 @@ test('Windows Hello opens it once turned on, and no longer once turned off', asy
 
 test('changing the password needs the current one; Windows Hello keeps working', async () => {
   await make();
-  await p.setHello(helloKey, secret);
+  await p.setHello(helloKey, secret, 'richtig gutes Passwort');
   await assert.rejects(p.changePassword('falsch falsch', 'neues Passwort!', secret), (e: Error) => (e as InstanceType<typeof p.ProfileError>).code === 'wrong');
   await assert.rejects(p.changePassword('richtig gutes Passwort', 'kurz', secret), (e: Error) => (e as InstanceType<typeof p.ProfileError>).code === 'short');
   await p.changePassword('richtig gutes Passwort', 'neues Passwort!', secret);

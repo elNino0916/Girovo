@@ -394,6 +394,9 @@ For a production run:
 npm run build && npm start
 ```
 
+Both `npm run dev` and `npm start` listen on this computer only (127.0.0.1).
+Girovo has no login of its own, so do not put it on a network.
+
 > ⚠️ **Single process only.** Each login is a live `FinTSClient` with an open
 > FinTS dialog held in the server's memory, which cannot be serialised. Never
 > deploy this to a serverless/edge runtime or behind more than one worker — a

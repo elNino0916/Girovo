@@ -18,7 +18,8 @@
 //     secret (src-tauri/src/secret.rs), so a copy of the file taken off this
 //     computer cannot be tried against passwords elsewhere. The password's
 //     part goes through scrypt like every PIN here.
-//   - Changing the password or turning Windows Hello on or off reseals K,
+//   - Changing the password or turning Windows Hello on or off reseals K
+//     (a new way in is added only with the password typed again),
 //     never the content; a forgotten password cannot be helped, the file can
 //     only be set aside (`.bak`) and a new profile begun.
 //
@@ -574,9 +575,17 @@ export function changePassword(current: unknown, next: unknown, secret: Buffer):
   });
 }
 
-/** Windows Hello opens the profile from now on (`helloKey` from the shell's enroll), or no longer (null). */
-export function setHello(helloKey: Buffer | null, secret: Buffer): Promise<boolean> {
+/**
+ * Windows Hello opens the profile from now on (`helloKey` from the shell's
+ * enroll), or no longer (null). Turning it on needs the password, as a
+ * security key does: someone at an unlocked computer would otherwise leave
+ * with a way in that a new password does not close. Turning it off needs none.
+ */
+export function setHello(helloKey: Buffer | null, secret: Buffer, password?: unknown): Promise<boolean> {
   return change(async (o) => {
+    if (helloKey && (typeof password !== 'string' || !(await openLock(o.file.locks.password, { password }, secret)))) {
+      throw new ProfileError('wrong', 403);
+    }
     const { hello: _old, ...rest } = o.file.locks;
     const locks: Locks = helloKey ? { ...rest, hello: await sealLock(o.k, { helloKey }, secret) } : rest;
     return { next: { ...o, file: { ...o.file, locks } }, result: !!helloKey };

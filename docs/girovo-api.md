@@ -64,7 +64,9 @@ an app says about itself is trusted for this.
      Windows does it, a clear warning, the path of the file. The user may still
      allow it (like UAC).
 4. **Linux:** programs carry no signatures; every app is an unknown publisher,
-   shown by its path.
+   shown by its path. Girovo's own `girovo-mcp` is known there by its content:
+   the running file is, byte for byte, the helper this copy of Girovo carries.
+   Without a parent the helper is refused.
 5. The app's **display name**: the signature's program name, else the
    executable's FileDescription (Windows version info), else its file name.
    The name the app sends in `girovo.hello` is shown only as "says it is …".

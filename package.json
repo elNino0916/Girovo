@@ -6,9 +6,9 @@
 	"homepage": "https://github.com/elNino0916/Girovo",
 	"type": "module",
 	"scripts": {
-		"dev": "next dev -p 3000",
+		"dev": "next dev -p 3000 -H 127.0.0.1",
 		"build": "next build",
-		"start": "next start -p 3000",
+		"start": "next start -p 3000 -H 127.0.0.1",
 		"typecheck": "tsc --noEmit",
 		"update-banks": "node scripts/update-banks.mjs",
 		"desktop:page": "node scripts/build-desktop.mjs",

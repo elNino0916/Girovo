@@ -28,7 +28,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { BankingInformation } from 'lib-fints';
-import { openWithPin, parseBox, sealWithPin } from './crypto-box.ts';
+import { MachineKeyMissing, needsBinding, openWithPinBound, parseBound, sealWithPinBound } from './machine-key.ts';
 import { IN_PAGE_SERVER } from './platform.ts';
 
 // Defaults to .fints-state/ in the project root. The desktop build installs the
@@ -119,7 +119,7 @@ export function saveProfile(blz: string, userId: string, pin: string, data: Devi
     fs.mkdirSync(STATE_DIR, { recursive: true });
     const plaintext = Buffer.from(JSON.stringify({ savedAt: Date.now(), data }), 'utf8');
     // No AAD: the profile format predates it (see crypto-box.ts).
-    const blob = sealWithPin(String(pin), plaintext);
+    const blob = sealWithPinBound(String(pin), plaintext);
     writeWhole(profileFile(blz, userId), JSON.stringify(blob));
     forgetRefusedPin(blz, userId);
     return true;
@@ -161,22 +161,29 @@ function openWithAge(blz: string, userId: string, pin: string): OpenedProfile & 
   } catch {
     return no('none');
   }
-  let blob: ReturnType<typeof parseBox> = null;
+  let blob: ReturnType<typeof parseBound> = null;
   try {
-    blob = parseBox(JSON.parse(text));
+    blob = parseBound(JSON.parse(text));
   } catch { /* not JSON: cut short, or not ours */ }
   if (!blob) return no('damaged');
   if (!pin) return no('locked');
   let plaintext: Buffer;
   try {
-    plaintext = openWithPin(String(pin), blob); // throws if the PIN is wrong or the data was tampered
-  } catch {
-    return no('locked');
+    plaintext = openWithPinBound(String(pin), blob); // throws if the PIN is wrong or the data was tampered
+  } catch (err) {
+    // This computer's secret is not there this run: that says nothing about the PIN.
+    return no(err instanceof MachineKeyMissing ? 'damaged' : 'locked');
   }
   try {
     const parsed = JSON.parse(plaintext.toString('utf8')) as { savedAt?: unknown; data?: DeviceProfile } | null;
     if (!parsed || typeof parsed.savedAt !== 'number' || !parsed.data) return no('damaged');
     if (Date.now() - parsed.savedAt > PROFILE_MAX_AGE_MS) return no('expired');
+    // From before the key took this computer's secret: sealed again, bound, its age kept (lib/machine-key.ts).
+    if (needsBinding(blob)) {
+      try {
+        writeWhole(profileFile(blz, userId), JSON.stringify(sealWithPinBound(String(pin), plaintext)));
+      } catch { /* the next login saves it bound */ }
+    }
     return { state: 'opens', data: parsed.data, savedAt: parsed.savedAt };
   } catch {
     return no('damaged');
@@ -208,7 +215,7 @@ export function dropTanMedium(blz: string, userId: string, pin: string, name: st
   if (!changed) return false;
   try {
     const plaintext = Buffer.from(JSON.stringify({ savedAt, data }), 'utf8');
-    writeWhole(profileFile(blz, userId), JSON.stringify(sealWithPin(String(pin), plaintext)));
+    writeWhole(profileFile(blz, userId), JSON.stringify(sealWithPinBound(String(pin), plaintext)));
     return true;
   } catch (err) {
     console.warn('[state] could not update device profile:', (err as Error)?.message || err);
@@ -282,7 +289,7 @@ export function markPinRefused(blz: string, userId: string, pin: string): boolea
   if (!pin) return false;
   try {
     fs.mkdirSync(STATE_DIR, { recursive: true });
-    const blob = sealWithPin(String(pin), Buffer.from(JSON.stringify({ refusedAt: Date.now() }), 'utf8'), REFUSED_AAD);
+    const blob = sealWithPinBound(String(pin), Buffer.from(JSON.stringify({ refusedAt: Date.now() }), 'utf8'), REFUSED_AAD);
     writeWhole(refusedFile(blz, userId), JSON.stringify(blob));
     return true;
   } catch (err) {
@@ -305,9 +312,9 @@ export function pinWasRefused(blz: string, userId: string, pin: string): boolean
     return false;
   }
   try {
-    const blob = parseBox(JSON.parse(text));
+    const blob = parseBound(JSON.parse(text));
     if (!blob) return false;
-    openWithPin(String(pin), blob, REFUSED_AAD);
+    openWithPinBound(String(pin), blob, REFUSED_AAD);
     return true;
   } catch {
     return false;

@@ -56,7 +56,8 @@ import { EMPTY_VAULT } from './app-types.ts';
 import { OWN_PICTURE, isAvatarChoice, isAvatarImage } from './avatars.ts';
 import { sanitizeBudgets } from './budgets.ts';
 import { withoutMovedLegacy } from './booking-keys.ts';
-import { boxSalt, deriveKey, newSalt, openBox, parseBox, sealBox } from './crypto-box.ts';
+import { boxSalt, deriveKey, newSalt } from './crypto-box.ts';
+import { MachineKeyMissing, needsBinding, openBound, parseBound, sealBound } from './machine-key.ts';
 import { msgs } from './i18n/index.ts';
 import { sanitizeNotes } from './notes.ts';
 import { sanitizeLinkedBanks } from './linked-banks.ts';
@@ -400,7 +401,7 @@ function readSealed(file: string): Sealed {
   } catch {
     return { kind: 'corrupt' };
   }
-  const box = parseBox(parsed);
+  const box = parseBound(parsed);
   return box ? { kind: 'sealed', box } : { kind: 'corrupt' };
 }
 
@@ -418,8 +419,10 @@ async function openVaultFile(s: Session, id: Identity, file: string): Promise<Op
   const key = cached && cached.file === file && cached.salt.equals(salt) ? cached.key : await deriveKey(id.pin, salt);
   let plaintext: Buffer;
   try {
-    plaintext = openBox(key, sealed.box, AAD);
-  } catch {
+    plaintext = openBound(key, sealed.box, AAD);
+  } catch (err) {
+    // This computer's secret is not there this run: not the PIN's fault, and nothing to start over.
+    if (err instanceof MachineKeyMissing) throw new VaultError(msgs().provider.vault.read, 503);
     return { status: 'error', reason: 'decrypt' }; // other PIN, or the file was altered
   }
   let parsed: unknown;
@@ -430,7 +433,11 @@ async function openVaultFile(s: Session, id: Identity, file: string): Promise<Op
     return { status: 'error', reason: 'corrupt' };
   }
   const data = sanitizeVault(parsed);
-  return data ? { status: 'ready', data, entry: { file, salt, key } } : { status: 'error', reason: 'corrupt' };
+  if (!data) return { status: 'error', reason: 'corrupt' };
+  const entry = { file, salt, key };
+  // From before the key took this computer's secret: sealed again, bound (lib/machine-key.ts).
+  if (needsBinding(sealed.box)) await writeVault(entry, data).catch(() => { /* the next save does it */ });
+  return { status: 'ready', data, entry };
 }
 
 async function freshKey(id: Identity, file: string): Promise<Unlocked> {
@@ -442,7 +449,7 @@ async function writeVault(entry: Unlocked, data: VaultData): Promise<void> {
   const plaintext = Buffer.from(JSON.stringify(data), 'utf8');
   if (plaintext.length > VAULT_LIMITS.bytes) throw new VaultError(msgs().provider.vault.tooLarge, 413);
   try {
-    await writeFileAtomic(entry.file, JSON.stringify(sealBox(entry.key, entry.salt, plaintext, AAD)));
+    await writeFileAtomic(entry.file, JSON.stringify(sealBound(entry.key, entry.salt, plaintext, AAD)));
   } catch (err) {
     console.warn('[vault] write failed:', (err as NodeJS.ErrnoException)?.code || 'unknown');
     throw new VaultError(msgs().provider.vault.write, 500);

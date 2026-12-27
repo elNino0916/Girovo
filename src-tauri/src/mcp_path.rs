@@ -12,7 +12,7 @@
 use std::path::Path;
 use std::path::PathBuf;
 
-const NAME: &str = match (crate::edition::OFFICIAL, cfg!(windows)) {
+pub(crate) const NAME: &str = match (crate::edition::OFFICIAL, cfg!(windows)) {
   (true, true) => "girovo-mcp.exe",
   (true, false) => "girovo-mcp",
   (false, true) => "eigener-build-mcp.exe",
@@ -20,7 +20,7 @@ const NAME: &str = match (crate::edition::OFFICIAL, cfg!(windows)) {
 };
 
 /// The helper beside this program, or None (a build without it, or a platform without one).
-fn beside_app() -> Option<PathBuf> {
+pub(crate) fn beside_app() -> Option<PathBuf> {
   let exe = std::env::current_exe().ok()?;
   let helper = exe.parent()?.join(NAME);
   helper.is_file().then_some(helper)

@@ -524,7 +524,13 @@ where
   // (Windows), only once its hello has said who launched it; the page answers
   // nothing before a hello anyway.
   let helper = identify::is_mcp_helper(&client);
+  client.mcp = helper;
   let reported = client.parent.clone();
+  if helper && reported.is_none() && identify::helper_needs_parent() {
+    let _ = write.write_all(&refuse("denied", "Girovo could not tell which program started Girovo MCP")).await;
+    let _ = write.shutdown().await;
+    return;
+  }
   if helper && identify::LAUNCHER_REQUIRED {
     client.parent = None;
   }

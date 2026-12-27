@@ -9,6 +9,7 @@ import { bankErrorKind, describeError } from './bank-fetch.ts';
 import { reportError, withTelemetryContext } from './telemetry.ts';
 import { msgs } from './i18n/index.ts';
 import { withRequestLocale } from './i18n/server.ts';
+import { fromAnotherSite } from './same-site';
 
 export function json<T>(data: T, status = 200): NextResponse {
   return NextResponse.json(data, { status });
@@ -44,6 +45,7 @@ export function wrap<A extends unknown[]>(
 ): (...args: A) => Promise<NextResponse> {
   return (...args: A) => withRequestLocale(args[0], () => withTelemetryContext(async () => {
     try {
+      if (fromAnotherSite(args[0])) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       return await fn(...args);
     } catch (err) {
       const e = err as { message?: string; cause?: { code?: string } };

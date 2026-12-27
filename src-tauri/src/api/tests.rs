@@ -52,6 +52,7 @@ fn only_girovo_mcp_signed_by_mt_media_is_the_helper() {
     name: "Girovo MCP".into(),
     elevated: false,
     publisher: identify::Publisher { kind: Kind::Mtmedia, name: Some("MT-Media".into()), thumbprint: None },
+    mcp: false,
     parent: None,
   };
   assert!(identify::is_mcp_helper(&helper));
@@ -64,6 +65,32 @@ fn only_girovo_mcp_signed_by_mt_media_is_the_helper() {
   assert!(!identify::is_mcp_helper(&unsigned));
   let other = identify::Client { publisher: identify::Publisher { kind: Kind::Verified, name: Some("Andere AG".into()), thumbprint: None }, ..helper };
   assert!(!identify::is_mcp_helper(&other));
+}
+
+#[test]
+fn without_signatures_the_helper_is_known_by_the_content_girovo_carries() {
+  let sha = "b".repeat(64);
+  let unsigned = identify::Client {
+    pid: 31,
+    exe: format!("/usr/bin/{}", crate::mcp_path::NAME),
+    sha256: sha.clone(),
+    name: "girovo-mcp".into(),
+    elevated: false,
+    publisher: identify::Publisher::unknown(),
+    mcp: false,
+    parent: None,
+  };
+  assert!(!identify::is_mcp_helper(&unsigned));
+  assert!(identify::is_own_helper(&unsigned, || Some(sha.clone())));
+  // The shell's word is what counts from there on.
+  assert!(identify::is_mcp_helper(&identify::Client { mcp: true, ..unsigned.clone() }));
+  // Another file under the helper's name, a build without a helper, a file that could not be hashed.
+  assert!(!identify::is_own_helper(&unsigned, || Some("c".repeat(64))));
+  assert!(!identify::is_own_helper(&unsigned, || None));
+  assert!(!identify::is_own_helper(&identify::Client { sha256: String::new(), ..unsigned.clone() }, || Some(String::new())));
+  // The helper's content under another name is not hashed at all.
+  let renamed = identify::Client { exe: "/tmp/proxy".into(), ..unsigned };
+  assert!(!identify::is_own_helper(&renamed, || panic!("not asked")));
 }
 
 #[test]
@@ -975,4 +1002,17 @@ fn a_program_is_found_through_its_loaded_file() {
   let exe = std::env::current_exe().unwrap();
   assert!(me.exe.eq_ignore_ascii_case(&exe.to_string_lossy()), "{} vs {}", me.exe, exe.display());
   assert_eq!(me.sha256, identify::sha256_of(&exe).unwrap());
+}
+
+#[test]
+fn a_line_nested_too_deeply_is_refused_before_it_is_parsed() {
+  let deep = |n: usize| format!(r#"{{"jsonrpc":"2.0","id":1,"method":"girovo.ping","params":{}{}}}"#, "[".repeat(n), "]".repeat(n));
+  assert!(matches!(rpc::parse(deep(rpc::MAX_DEPTH - 1).as_bytes()), Message::Request { .. }));
+  assert!(matches!(rpc::parse(deep(rpc::MAX_DEPTH).as_bytes()), Message::Invalid { .. }));
+  // What overflowed the parser's stack (RUSTSEC-2026-0650): never reaches it.
+  assert!(matches!(rpc::parse("[".repeat(500_000).as_bytes()), Message::Invalid { .. }));
+  // Brackets in a string are text, an escaped quote does not end it.
+  let text = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"girovo.ping","params":{{"a":"{}\"{}"}}}}"#, "[".repeat(100), "{".repeat(100));
+  assert!(matches!(rpc::parse(text.as_bytes()), Message::Request { .. }));
+  assert!(!rpc::too_deep(br#"["\\"]"#, 1));
 }

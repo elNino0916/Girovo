@@ -85,6 +85,9 @@ export const de = {
     /** In the keys' dialog, before one is added. */
     keyPassword: 'Dein Passwort',
     keyPasswordHint: 'Zum Hinzufügen eines Schlüssels.',
+    /** In the dialog the Windows Hello or fingerprint switch opens. */
+    helloPasswordHint: 'Zum Einschalten.',
+    helloTurnOn: 'Einschalten',
     delete: 'Profil löschen',
     deleteHint: 'Mit allen Banken, PINs und gespeicherten Daten auf diesem Rechner',
     deleteTitle: 'Profil löschen?',
@@ -194,6 +197,8 @@ export const en: typeof de = {
     keyRemoved: 'Key removed.',
     keyPassword: 'Your password',
     keyPasswordHint: 'To add a key.',
+    helloPasswordHint: 'To turn it on.',
+    helloTurnOn: 'Turn on',
     delete: 'Delete profile',
     deleteHint: 'With all banks, PINs and saved data on this PC',
     deleteTitle: 'Delete profile?',

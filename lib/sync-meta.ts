@@ -12,7 +12,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { openBox, parseBox, sealBox } from './crypto-box.ts';
+import { needsBinding, openBound, parseBound, sealBound } from './machine-key.ts';
 import type { Session } from './session';
 import { readPlace, type SyncDevice, type SyncLocal, type SyncPlace } from './sync.ts';
 import { removeFamily, serialized, writeFileAtomic } from './sealed-file.ts';
@@ -82,9 +82,13 @@ export async function readMeta(s: Session): Promise<SyncMeta | null> {
       return null;
     }
     try {
-      const box = parseBox(JSON.parse(raw));
+      const box = parseBound(JSON.parse(raw));
       if (!box) return null;
-      return sanitize(JSON.parse(openBox(vk.key, box, Buffer.from(`${AAD}|${vk.base}`)).toString('utf8')));
+      const aad = Buffer.from(`${AAD}|${vk.base}`);
+      const plain = openBound(vk.key, box, aad);
+      // From before the key took this computer's secret: sealed again, bound (lib/machine-key.ts).
+      if (needsBinding(box)) await writeFileAtomic(file, JSON.stringify(sealBound(vk.key, vk.salt, plain, aad))).catch(() => {});
+      return sanitize(JSON.parse(plain.toString('utf8')));
     } catch {
       return null;
     }
@@ -96,7 +100,7 @@ export async function writeMeta(s: Session, meta: SyncMeta): Promise<void> {
   if (!vk) throw new Error('sync: the vault is not open');
   const file = syncMetaFile(vk.base);
   const plain = Buffer.from(JSON.stringify({ ...meta, key: meta.key.toString('base64') }), 'utf8');
-  await serialized(file, () => writeFileAtomic(file, JSON.stringify(sealBox(vk.key, vk.salt, plain, Buffer.from(`${AAD}|${vk.base}`)))));
+  await serialized(file, () => writeFileAtomic(file, JSON.stringify(sealBound(vk.key, vk.salt, plain, Buffer.from(`${AAD}|${vk.base}`)))));
 }
 
 /**

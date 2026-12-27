@@ -322,7 +322,7 @@ async function resolveOne(rawName: string, purpose: string | undefined, business
   // it was how the Sparkassen card processor got the Hessian state crest.
   const institution = knownInstitution(rawName);
   if (institution) {
-    console.log(`[merchants] "${rawName}" → ${institution.label} (${institution.domain}, known institution)`);
+    console.log('[merchants] resolved (known institution)');
     return { id: institution.domain, label: institution.label, logo: registerLogo(institution.domain) };
   }
 
@@ -331,7 +331,7 @@ async function resolveOne(rawName: string, purpose: string | undefined, business
   for (const rung of candidates(rawName, purpose, { towns: townSet() })) {
     const known = KNOWN_DOMAINS[rung.core.toLowerCase()];
     if (known) {
-      console.log(`[merchants] "${rung.core}" → ${known.label} (${known.domain}, direct match)`);
+      console.log('[merchants] resolved (direct match)');
       return {
         id: known.domain,
         label: known.label,
@@ -347,7 +347,7 @@ async function resolveOne(rawName: string, purpose: string | undefined, business
     if (/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(rung.query)) {
       const domain = rung.query.toLowerCase();
       const label = domain.split('.')[0].toUpperCase();
-      console.log(`[merchants] "${rung.core}" → ${label} (${domain}, direct domain)`);
+      console.log('[merchants] resolved (direct domain)');
       return {
         id: domain,
         label,
@@ -378,11 +378,11 @@ async function resolveOne(rawName: string, purpose: string | undefined, business
 
     const winner = unambiguous(plausible, rung.core);
     if (!winner) {
-      console.log(`[merchants] "${rung.core}" → ambiguous (${plausible.slice(0, 4).map((c) => c.hit.domain).join(', ')})`);
+      console.log(`[merchants] ambiguous (${plausible.length} candidates)`);
       continue;
     }
     const { hit, score } = winner;
-    console.log(`[merchants] "${rung.core}" → ${hit.name} (${hit.domain}, score ${score.toFixed(2)})`);
+    console.log(`[merchants] resolved (search, score ${score.toFixed(2)})`);
     return {
       id: hit.brandId,
       label: hit.name,

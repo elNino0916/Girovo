@@ -41,7 +41,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ElectronicStatement } from 'lib-fints';
 import type { Session } from './session';
-import { boxSalt, deriveKey, newSalt, openBox, parseBox, sealBox } from './crypto-box.ts';
+import { boxSalt, deriveKey, newSalt } from './crypto-box.ts';
+import { MachineKeyMissing, needsBinding, openBound, parseBound, sealBound } from './machine-key.ts';
 import {
   DOC_LIMITS, safeDocName, sanitizeDoc, sniffMime, type AwaitedBooking, type DocMime, type DocsListResponse, type DocsResetResponse,
   type KeptDoc,
@@ -109,7 +110,7 @@ async function openIndex(s: Session, id: Identity, file: string): Promise<Opened
   }
   let box;
   try {
-    box = parseBox(JSON.parse(raw));
+    box = parseBound(JSON.parse(raw));
   } catch {
     box = null;
   }
@@ -119,19 +120,45 @@ async function openIndex(s: Session, id: Identity, file: string): Promise<Opened
   const key = cached && cached.file === file && cached.salt.equals(salt) ? cached.key : await deriveKey(id.pin, salt);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(openBox(key, box, INDEX_AAD).toString('utf8'));
-  } catch {
+    parsed = JSON.parse(openBound(key, box, INDEX_AAD).toString('utf8'));
+  } catch (err) {
+    // This computer's secret is not there this run: not the PIN's fault, and nothing to start over.
+    if (err instanceof MachineKeyMissing) throw new DocError(msgs().docs.server.read, 503);
     return { status: 'error' }; // another PIN, or an altered file
   }
   const list = Array.isArray((parsed as { docs?: unknown })?.docs) ? (parsed as { docs: unknown[] }).docs : [];
   const docs = list.map(sanitizeDoc).filter((d): d is KeptDoc => !!d);
-  return { status: 'ready', docs, entry: { file, salt, key } };
+  const entry = { file, salt, key };
+  // From before the key took this computer's secret: sealed again, bound (lib/machine-key.ts).
+  if (needsBinding(box)) await rebind(entry, docs).catch(() => { /* the next opening tries again */ });
+  return { status: 'ready', docs, entry };
+}
+
+/**
+ * Every document, then the index, under the bound key. The index last: while
+ * it is unbound the next opening comes here again, and a document already
+ * bound is left as it is.
+ */
+async function rebind(entry: Unlocked, docs: readonly KeptDoc[]): Promise<void> {
+  for (const doc of docs) {
+    const at = docFile(entry.file, doc.id);
+    let box;
+    try {
+      box = parseBound(JSON.parse(await fs.promises.readFile(at, 'utf8') as string));
+    } catch {
+      continue; // gone or unreadable: readDoc says so
+    }
+    if (!box || !needsBinding(box)) continue;
+    const bytes = openBound(entry.key, box, docAad(doc.id));
+    await writeFileAtomic(at, JSON.stringify(sealBound(entry.key, entry.salt, bytes, docAad(doc.id))));
+  }
+  await writeIndex(entry, [...docs]);
 }
 
 async function writeIndex(entry: Unlocked, docs: KeptDoc[]): Promise<void> {
   const plaintext = Buffer.from(JSON.stringify({ v: 1, docs }), 'utf8');
   try {
-    await writeFileAtomic(entry.file, JSON.stringify(sealBox(entry.key, entry.salt, plaintext, INDEX_AAD)));
+    await writeFileAtomic(entry.file, JSON.stringify(sealBound(entry.key, entry.salt, plaintext, INDEX_AAD)));
   } catch (err) {
     console.warn('[docs] write failed:', (err as NodeJS.ErrnoException)?.code || 'unknown');
     throw new DocError(msgs().docs.server.write, 500);
@@ -199,9 +226,9 @@ export async function readDoc(s: Session, docId: string): Promise<{ doc: KeptDoc
     const doc = docs.find((d) => d.id === docId);
     if (!doc) throw new DocError(msgs().docs.server.gone, 404);
     try {
-      const box = parseBox(JSON.parse(await fs.promises.readFile(docFile(file, docId), 'utf8') as string));
+      const box = parseBound(JSON.parse(await fs.promises.readFile(docFile(file, docId), 'utf8') as string));
       if (!box) throw new Error('format');
-      return { doc, bytes: openBox(entry.key, box, docAad(docId)) };
+      return { doc, bytes: openBound(entry.key, box, docAad(docId)) };
     } catch (err) {
       console.warn('[docs] document unreadable:', (err as NodeJS.ErrnoException)?.code || 'format');
       throw new DocError(msgs().docs.server.gone, 404);
@@ -227,7 +254,7 @@ async function add(s: Session, meta: Omit<KeptDoc, 'id' | 'size' | 'addedAt'>, b
     const doc = sanitizeDoc({ ...meta, id: newId(), size: bytes.length, addedAt: addedAt ?? new Date().toISOString() });
     if (!doc) throw new DocError(msgs().docs.server.format, 400);
     try {
-      await writeFileAtomic(docFile(file, doc.id), JSON.stringify(sealBox(entry.key, entry.salt, bytes, docAad(doc.id))));
+      await writeFileAtomic(docFile(file, doc.id), JSON.stringify(sealBound(entry.key, entry.salt, bytes, docAad(doc.id))));
     } catch (err) {
       console.warn('[docs] write failed:', (err as NodeJS.ErrnoException)?.code || 'unknown');
       throw new DocError(msgs().docs.server.write, 500);
@@ -389,7 +416,7 @@ export async function resetDocs(s: Session): Promise<DocsResetResponse> {
     for (const [docId, h] of holding) {
       if (kept.length >= DOC_LIMITS.count || total + h.bytes.length > DOC_LIMITS.total) continue;
       try {
-        await writeFileAtomic(docFile(file, docId), JSON.stringify(sealBox(entry.key, salt, h.bytes, docAad(docId))));
+        await writeFileAtomic(docFile(file, docId), JSON.stringify(sealBound(entry.key, salt, h.bytes, docAad(docId))));
       } catch (err) {
         // Still held, to be saved before the logout.
         console.warn('[docs] reset: could not keep a held document:', (err as NodeJS.ErrnoException)?.code || 'unknown');

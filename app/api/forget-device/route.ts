@@ -10,8 +10,10 @@
 // the way to make the bank register this machine afresh — that must not cost
 // the Vorlagen.
 //
-// The wipe only ever acts for the session's own login, never for a blz/userId
-// named in the request, and runs first: if it fails, the device is not
+// Everything here acts for the session's own login, never for a blz/userId
+// named in the request: without a session nothing is forgotten, so nobody who
+// merely reaches the server can make it drop what it remembers about a login
+// they name. The wipe runs first: if it fails, the device is not
 // forgotten either and the user can simply try again. The further banks of
 // the view lose their kept Umsätze and documents with it: through their own
 // sessions (`linked`), or by the names the login's own vault keeps for them
@@ -40,25 +42,21 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** `refused`: the bank turned the first login's PIN down — not the user's "Gerät vergessen". */
-type ForgetBody = { sessionId?: string; blz?: string; userId?: string; wipeData?: boolean; refused?: boolean; linked?: unknown };
+type ForgetBody = { sessionId?: string; wipeData?: boolean; refused?: boolean; linked?: unknown };
 
 export const POST = wrap(async (req: Request) => {
-  const { sessionId, blz, userId, wipeData, refused, linked } = await body<ForgetBody>(req);
+  const { sessionId, wipeData, refused, linked } = await body<ForgetBody>(req);
   const s = sessionId ? getSession(sessionId) : null;
-  let b = blz;
-  let u = userId;
-  if (s) {
-    b = b || s.meta?.blz;
-    u = u || s.client?.config?.userId;
-  }
+  if (!s) return sessionExpired();
+  const b = s.meta?.blz;
+  const u = s.client?.config?.userId;
 
-  if (wipeData === true && !s) return sessionExpired();
   // The bank turned this session's PIN down (the page asks only for the
   // bank's own codes, lib/client-api.ts PIN_REFUSED_EVENT): while the session
   // stays open, nothing keeps that PIN again (Windows Hello, a security key,
   // the checks). And it is noted, for a copy kept where nothing here reaches
   // — beside another login: /api/connect does not send that one again.
-  if (s && refused === true) {
+  if (refused === true) {
     pinRefused(s);
     const own = loginOfSession(s);
     if (own) markPinRefused(own.blz, own.userId, own.pin);
@@ -71,10 +69,10 @@ export const POST = wrap(async (req: Request) => {
   // "Gerät vergessen" by the user (with a session, not a refused further
   // bank's): the PINs kept for "Neue Umsätze melden" go, all of them. A
   // refused PIN takes only its own login's out (the page asks for that).
-  if (s && refused !== true && backgroundServed()) await disableBackground(backgroundStore());
+  if (refused !== true && backgroundServed()) await disableBackground(backgroundStore());
 
   let wiped: number | undefined;
-  if (wipeData === true && s) {
+  if (wipeData === true) {
     const further = sessionsNamed(linked, getSession);
     try {
       // The kept Umsätze first, as in app/api/vault: if they cannot go, the vault stays as it was.

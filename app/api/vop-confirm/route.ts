@@ -45,7 +45,7 @@ export const POST = wrap(async (req: Request) => {
     { descriptor: hold.descriptor, sepaMessage: hold.sepaMessage },
   );
 
-  console.log(`[vop-confirm] ${hold.segId} + HKVPA acct=${hold.accountNumber} verdict=${hold.vop.verdict}`);
+  console.log(`[vop-confirm] ${hold.segId} + HKVPA acct=...${String(hold.accountNumber).slice(-4)} verdict=${hold.vop.verdict}`);
   const resp = await startOrder(s.client, interaction).catch((err: unknown) => {
     if (err instanceof OrderUnanswered) return err;
     throw err;
