@@ -42,7 +42,7 @@ export const de = {
   list: {
     busy: 'Geht, sobald Girovo fertig ist.',
     loadingRange: (range: string) => `Lädt ${range} …`,
-    /** Leads to the Vorgemerkt panel, which the filter also reaches. */
+    /** Beside a filter's count, which has only booked Umsätze. */
     pendingMatch: (n: number) =>
       (n === 1 ? 'Außerdem passt 1 vorgemerkter Umsatz' : `Außerdem passen ${n} vorgemerkte Umsätze`),
     noStatements: 'Keine Umsätze für dieses Konto',
@@ -155,14 +155,11 @@ export const de = {
     /** After asOf, when the bookings beside the list are newer. */
     behindStatement: ', älter als die Umsatzliste',
     bookedSince: (n: number) => `${n} inzwischen gebucht`,
-    matches: (n: number) => (n === 1 ? '1 passt zu deiner Suche' : `${n} passen zu deiner Suche`),
     loadingShort: 'Wird geladen …',
     refresh: 'Vorgemerkte Umsätze aktualisieren.',
     loading: 'Vorgemerkte Umsätze werden geladen.',
     intro: 'Angekündigte Lastschriften und Kartenzahlungen, noch nicht gebucht.',
     fetch: 'Vorgemerkte Umsätze laden',
-    showLess: 'Weniger anzeigen',
-    showAll: (n: number) => `Alle ${n} anzeigen`,
   },
 
   /** The list, one section per day (components/transactions/TxList.tsx). */
@@ -704,14 +701,11 @@ export const en: typeof de = {
     asOf: (since) => `As of ${since}`,
     behindStatement: ', older than the transaction list',
     bookedSince: (n) => `${n} booked since`,
-    matches: (n) => (n === 1 ? '1 matches your search' : `${n} match your search`),
     loadingShort: 'Loading…',
     refresh: 'Refresh pending transactions.',
     loading: 'Loading pending transactions.',
     intro: 'Announced direct debits and card payments, not booked yet.',
     fetch: 'Load pending transactions',
-    showLess: 'Show less',
-    showAll: (n) => `Show all ${n}`,
   },
 
   days: {

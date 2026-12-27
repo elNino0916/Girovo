@@ -880,7 +880,8 @@ function generate(today: string): Generated {
         purpose: `${GROCERS[0].label}//MUSTERSTADT/DE ${today}T10:41:07 KFN 1 VJ 2912`,
       }),
       mt940({
-        day: pendingDay, amount: -49.9, ...PARTY.amazon, gvc: '105', text: 'BASISLASTSCHRIFT',
+        // Its Wertstellung is ahead: under that day in the list, not among the Vorgemerkten.
+        day: pendingDay, valueDay: addDaysKey(today, 1), amount: -49.9, ...PARTY.amazon, gvc: '105', text: 'BASISLASTSCHRIFT',
         purpose: '302-1180443-9921776 AMAZON.DE BESTELLUNG', eref: '302-1180443-9921776',
       }),
     ],

@@ -361,22 +361,21 @@ const LAST_MONTH = presetRange('lastMonth');
 const LAST_MONTH_NAME = new Intl.DateTimeFormat('de-DE', { month: 'long' }).format(new Date(`${LAST_MONTH.from}T12:00:00`));
 
 /**
- * The Umsätze tile. Its rows are not the first `[data-tx-row]` in the
- * document: the summaries' wrapper (Vorgemerkt among them) comes before it in
- * the reading order, so a lookup must be scoped to the tile.
+ * The Umsätze tile. Its rows need not be the first `[data-tx-row]` in the
+ * document, so a lookup must be scoped to the tile.
  */
 function umsaetzeSection(): HTMLElement | null {
   const h = [...document.querySelectorAll<HTMLElement>('h2')].find((el) => /^umsätze$/i.test(el.textContent?.trim() ?? ''));
   const titled = h?.closest<HTMLElement>('section');
   if (titled) return titled;
   // The search-first Übersicht has no "Umsätze" heading: the list itself, the
-  // one holding the most bookings (never the Vorgemerkt summary's few).
+  // one holding the most bookings.
   const lists = [...document.querySelectorAll<HTMLElement>('[data-tx-list]')].filter(visible);
   return lists.sort((a, b) => b.querySelectorAll('[data-tx-row]').length - a.querySelectorAll('[data-tx-row]').length)[0] ?? null;
 }
 
-/** The booking rows of the Umsätze list, never the Vorgemerkt panel's. */
-const listRows = (): HTMLElement[] => [...(umsaetzeSection()?.querySelectorAll<HTMLElement>('[data-tx-row]') ?? [])];
+/** The booked rows of the Umsätze list, never the Vorgemerkten above them. */
+const listRows = (): HTMLElement[] => [...(umsaetzeSection()?.querySelectorAll<HTMLElement>('[data-tx-row]:not([data-pending])') ?? [])];
 
 /** Scrolls the Umsätze tile to the top of the window, so a search or a month narrowing shows its result. */
 async function showList(c: Ctx) {
@@ -491,7 +490,7 @@ async function showAccountPage(c: Ctx) {
   await c.sleep(150);
 }
 
-/** The Vorgemerkt chip, pressed: the sheet with the list's Vorgemerkte (components/transactions/PendingPanel.tsx). */
+/** The Vorgemerkt chip, pressed: the sheet to ask the bank for them (components/transactions/PendingPanel.tsx). */
 async function openPending(c: Ctx) {
   await c.click(/^Vorgemerkt\b/, { within: 'page' });
   await c.poll(() => [...document.querySelectorAll('[role="dialog"]')].some(visible), 3000);
@@ -758,8 +757,7 @@ const VIEWS: Record<string, ViewDef> = {
     group: 'Dashboard',
     options: LIST,
     async script(c) {
-      // A row of the Umsätze list (not the Vorgemerkt panel's, which comes
-      // first in the DOM): `data-tx-row` when the list marks its rows, else
+      // A booked row of the Umsätze list: `data-tx-row` when the list marks its rows, else
       // the first row button under the "Umsätze" heading.
       const row = await c.poll(() => listRows()[0]
         ?? findUnderHeading(/^umsätze$/i, 'li > button, li [role="button"]'), 6000);
@@ -774,11 +772,10 @@ const VIEWS: Record<string, ViewDef> = {
   'detail-pending': {
     label: 'Umsatzdetails, vorgemerkt',
     group: 'Dashboard',
-    options: LIST,
-    // The Vorgemerkt sheet's first entry, opened from the sheet itself.
+    options: { ...LIST, vaultExtra: { askIntroSeen: true } },
+    // The list's first Vormerkposten.
     async script(c) {
-      await openPending(c);
-      const row = await c.poll(() => [...document.querySelectorAll<HTMLElement>('[role="dialog"] [data-tx-row]')].find(visible), 6000);
+      const row = await c.poll(() => [...document.querySelectorAll<HTMLElement>('[data-tx-row][data-pending]')].find(visible), 6000);
       if (!row) {
         console.warn('[design-preview] no pending row found');
         return;
@@ -908,8 +905,8 @@ const VIEWS: Record<string, ViewDef> = {
   'search-pending': {
     label: 'Suche trifft Vorgemerkte',
     group: 'Dashboard',
-    // The pending Amazon order matches too: one line in the list, first in the panel.
-    options: { ...LIST, query: 'amazon' },
+    // The pending Amazon order matches too: first in the list, and said beside the count.
+    options: { ...LIST, query: 'amazon', vaultExtra: { askIntroSeen: true } },
   },
   'month-filter': {
     label: 'Liste auf einen Monat',
@@ -1049,17 +1046,16 @@ const VIEWS: Record<string, ViewDef> = {
   'pending-with-statements': {
     label: 'Vorgemerkte mit den Umsätzen (Sparkasse)',
     group: 'Dashboard',
-    // No HKVMK: the list came with the Umsätze — no fetch button, no refresh. In its sheet, behind the chip.
-    options: { ...LIST, pendingWithStatements: true },
-    script: openPending,
+    // No HKVMK: they came with the Umsätze and stand in the list. Nothing to ask for, so no chip.
+    options: { ...LIST, pendingWithStatements: true, vaultExtra: { askIntroSeen: true } },
   },
   'pending-error': {
     label: 'Vorgemerkte: Abruf fehlgeschlagen',
     group: 'Dashboard',
-    options: { ...LIST, failPending: true, tanMs: 600 },
+    options: { ...LIST, failPending: true, tanMs: 600, vaultExtra: { askIntroSeen: true } },
     async script(c) {
       await openPending(c);
-      await c.click(/^Vorgemerkte Umsätze abrufen$/, { within: 'dialog' });
+      await c.click(/^Vorgemerkte Umsätze laden$/, { within: 'dialog' });
       await c.until((f) => Object.keys(f.pendingErrors).length > 0, 5000);
     },
   },

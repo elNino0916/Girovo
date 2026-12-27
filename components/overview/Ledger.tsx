@@ -26,7 +26,7 @@ import { useRecurringModel, useUpcoming } from '../insights/recurring-model';
 import { RefreshIcon } from '../icons';
 import { Money } from '../Money';
 import { TxDetailHost, openTxDetail } from '../transactions/detail-host';
-import { groupByDay, merchantFor, newestFirst, searchText } from '../transactions/model';
+import { groupByDay, merchantFor, newestFirst, searchText, withPending } from '../transactions/model';
 import { PeriodControl } from '../transactions/PeriodControl';
 import { TxFilterBar } from '../transactions/TxFilterBar';
 import { TxList } from '../transactions/TxList';
@@ -100,6 +100,17 @@ export function Ledger() {
     }
     return map;
   }, [layers, txByAccount, accountLabel]);
+  // The ticked accounts' Vorgemerkte: in the list with what else is not
+  // booked yet, in no count or sum of the bookings (Transactions.tsx).
+  const pendingOf = useMemo(() => {
+    const map = new Map<SerializedTransaction, { name: string; color: string; account: SerializedAccount }>();
+    for (const l of layers) {
+      if (!l.shown) continue;
+      const mark = { name: accountLabel(l.account), color: l.color, account: l.account };
+      for (const tx of pendingCache[l.account.accountNumber] ?? []) map.set(tx, mark);
+    }
+    return map;
+  }, [layers, pendingCache, accountLabel]);
   const searchCtx = useMemo<SearchContext & { categoryOf: typeof categoryOf }>(
     () => ({ categoryOf, shownText: searchText, noteOf }),
     // brandNames: the shown names (Girovo AI's or Nano's) are what the search reads.
@@ -115,13 +126,14 @@ export function Ledger() {
     () => (txFilter.from || txFilter.to ? filterTransactions(sorted, { ...txFilter, from: '', to: '' }, searchCtx) : filtered),
     [sorted, filtered, txFilter, searchCtx],
   );
-  const groups = useMemo(() => groupByDay(filtered), [filtered, t]);
+  const pendingTxs = useMemo(
+    () => new Set(filterTransactions([...pendingOf.keys()], txFilter, searchCtx)),
+    [pendingOf, txFilter, searchCtx],
+  );
+  const groups = useMemo(() => withPending(groupByDay(filtered), [...pendingTxs]), [filtered, pendingTxs, t]);
   const withBookings = shown.filter(hasBookings);
-  // The ticked accounts' Vorgemerkte: in their own panels, as on an account's
-  // page (merged in they would count in the sums, and twice once booked) —
-  // one per account that can ask for them or was sent some with its Umsätze.
-  const withPending = shown.filter((a) => a.canPending || !!pendingCache[a.accountNumber]);
-  const pendingCount = withPending.reduce((n, a) => n + (pendingCache[a.accountNumber]?.length ?? 0), 0);
+  // The accounts whose bank lists the Vorgemerkten only when asked: a panel each, behind the chip.
+  const askable = shown.filter((a) => a.canPending);
   const notLoaded = withBookings.filter((a) => !txByAccount[a.accountNumber]);
   // The span the ticked accounts' lists cover between them, for the period chip and the months.
   const loaded = useMemo<StatementInfo | undefined>(() => {
@@ -180,7 +192,7 @@ export function Ledger() {
 
   const merchantOf = useCallback((tx: SerializedTransaction) => merchantFor(merchants, tx), [merchants]);
   // The drawer follows the booking's own account: its Beleg, receipts and transfers.
-  const onOpen = useCallback((tx: SerializedTransaction) => openTxDetail(tx, false, layerOf.get(tx)?.account), [layerOf]);
+  const onOpen = useCallback((tx: SerializedTransaction) => openTxDetail(tx, pendingTxs.has(tx), (layerOf.get(tx) ?? pendingOf.get(tx))?.account), [layerOf, pendingOf, pendingTxs]);
   // One after the other; a refused approval stops the rest, as "Alle Salden abrufen" does.
   const loadEach = (list: typeof withBookings, force = false) => {
     const step = (i: number) => {
@@ -279,7 +291,7 @@ export function Ledger() {
           months={months}
           loaded={loaded}
           categoryOf={categoryOf}
-          leading={withPending.length > 0 ? (
+          leading={askable.length > 0 ? (
             <FilterChip
               menu
               aria-haspopup="dialog"
@@ -287,7 +299,6 @@ export function Ledger() {
               onClick={() => setPendingOpen(true)}
             >
               {t.common.booking.pending}
-              {pendingCount > 0 ? <span className="tnum"> {pendingCount}</span> : null}
             </FilterChip>
           ) : undefined}
           trailing={(
@@ -318,7 +329,7 @@ export function Ledger() {
           <TxList
             id={listId}
             groups={groups}
-            total={filtered.length}
+            total={filtered.length + pendingTxs.size}
             resetKey={`${shown.map((a) => a.accountNumber).join(',')}|${range.from}|${range.to}|${txFilter.dir}|${txFilter.category ?? ''}|${txFilter.from ?? ''}|${txFilter.to ?? ''}|${txFilter.query}|${sorted.length}`}
             merchantOf={merchantOf}
             categoryOf={categoryOf}
@@ -326,7 +337,8 @@ export function Ledger() {
             receiptKeys={receiptKeys}
             brandNames={brandNames}
             onOpen={onOpen}
-            layerOf={(tx) => layerOf.get(tx) ?? null}
+            layerOf={(tx) => layerOf.get(tx) ?? pendingOf.get(tx) ?? null}
+            pendingTxs={pendingTxs}
           />
         </div>
       </div>
@@ -334,7 +346,15 @@ export function Ledger() {
       <Overlay open={pendingOpen} onClose={() => setPendingOpen(false)} label={t.common.booking.pending} align="bottom">
         <Sheet onClose={() => setPendingOpen(false)}>
           <div className="flex flex-col gap-4">
-            {withPending.map((a) => <PendingPanel key={a.accountNumber} account={a} named={withPending.length > 1} />)}
+            {askable.map((a) => (
+              <PendingPanel
+                key={a.accountNumber}
+                account={a}
+                named={askable.length > 1}
+                // With several accounts to ask, the sheet stays for the next one.
+                onListed={askable.length > 1 ? undefined : () => setPendingOpen(false)}
+              />
+            ))}
           </div>
         </Sheet>
       </Overlay>

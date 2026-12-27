@@ -246,7 +246,8 @@ optisch (flicker code), chipTAN QR, photoTAN, chipTAN manuell and smsTAN.
   SEPA-Lastschriften and card payments *before* they book. Loaded on demand
   via `HKVMK` where the bank offers it; banks that send them with the Umsätze
   instead (Sparkassen: the "nicht gebuchte Umsätze" of `HIKAZ`/`HICAZ`) show
-  them with every statement read.
+  them with every statement read. They stand in the Umsätze list with what else
+  is not booked yet, but count in neither its totals nor the CSV.
 - **SEPA-Überweisung** (HKCCS) and **Echtzeitüberweisung** (HKIPZ) with IBAN
   check-digit validation, review step and TAN approval. Only offered when the
   bank/account actually supports it (BPD/UPD). The form knows your recent

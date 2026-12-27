@@ -1,5 +1,5 @@
 // What the Umsätze views derive from a booking — kept apart from the React
-// code so the list, the Vorgemerkt panel and the detail drawer all read a
+// code so the list and the detail drawer both read a
 // booking the same way, and so the per-booking work (decoding bank text,
 // splitting the SEPA tags off the purpose) is done once per booking rather
 // than once per render.
@@ -445,6 +445,8 @@ export type DayGroup = {
   label: string;
   /** The Buchungstag is still ahead — the bank has stamped it, not booked it. */
   future: boolean;
+  /** The Vorgemerkten without a day ahead (withPending): a section of their own, no day. */
+  pending?: boolean;
   /** The day's net in one currency; null when a day mixes currencies (never added together). */
   net: number | null;
   currency: string;
@@ -474,6 +476,46 @@ export function groupByDay(txs: readonly SerializedTransaction[], today = new Da
   const last = out[out.length - 1];
   if (last && last.net !== null) last.net = netCents / 100;
   return out;
+}
+
+/** The day ahead a Vormerkposten names: its Wertstellung or Buchungstag, the later one; undefined when neither is still to come. */
+function dayAhead(tx: SerializedTransaction): SerializedTransaction['entryDate'] | undefined {
+  const [first, second] = [tx.valueDate, tx.entryDate].filter((d) => isFutureDate(d));
+  return second && dayKey(second) > dayKey(first) ? second : first;
+}
+
+/**
+ * The days with the Vorgemerkten among them (owner, 2026-12-27): both are
+ * "noch nicht gebucht". One with a day ahead stands under that day, beside
+ * the bookings the bank dated ahead; the others get one section between the
+ * days ahead and the booked ones. Only the list has them: its counts, sums
+ * and file go by the booked Umsätze.
+ */
+export function withPending(
+  days: readonly DayGroup[], pending: readonly SerializedTransaction[], today = new Date(),
+): DayGroup[] {
+  if (!pending.length) return [...days];
+  const ahead = days.filter((g) => g.future);
+  let open: DayGroup | null = null;
+  const add = (g: DayGroup, tx: SerializedTransaction): DayGroup => ({
+    ...g,
+    txs: [...g.txs, tx],
+    net: g.net === null || (tx.currency || 'EUR') !== g.currency ? null : (cents(g.net) + cents(tx.amount)) / 100,
+  });
+  const empty = (tx: SerializedTransaction) => ({ net: 0, currency: tx.currency || 'EUR', txs: [] });
+  for (const tx of newestFirst(pending)) {
+    const day = dayAhead(tx);
+    if (!day) {
+      open = add(open ?? { key: 'pending', label: msgs().common.booking.pending, future: false, pending: true, ...empty(tx) }, tx);
+      continue;
+    }
+    const key = dayKey(day);
+    const i = ahead.findIndex((g) => g.key === key);
+    if (i >= 0) ahead[i] = add(ahead[i], tx);
+    else ahead.push(add({ key, label: fmtDayHeader(day, today), future: true, ...empty(tx) }, tx));
+  }
+  ahead.sort((a, b) => (a.key < b.key ? 1 : -1));
+  return [...ahead, ...(open ? [open] : []), ...days.filter((g) => !g.future)];
 }
 
 export type Totals = { count: number; income: number; expense: number; currency: string; otherCurrency: number };

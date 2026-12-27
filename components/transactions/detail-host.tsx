@@ -3,12 +3,10 @@
 // One Umsatzdetails drawer for the whole overview.
 //
 // Overlays render in place (never portalled — they must stay inside the
-// print:hidden wrapper), and the Vorgemerkt panel lives in the sidebar, which
-// the layout makes sticky. A sticky element is its own stacking context, so a
-// drawer rendered from inside it could only ever stack within the sidebar and
-// would slide under the masthead. The drawer is therefore hosted by the
-// Umsätze tile in the main column; the panel only asks for it. Should the
-// panel ever stand without that tile, it hosts the drawer itself.
+// print:hidden wrapper), and a sticky element is its own stacking context, so
+// a drawer rendered from inside one could slide under the masthead. The
+// drawer is therefore hosted by the Umsätze list in the main column; whoever
+// opens a booking only asks for it.
 
 import { useEffect, useSyncExternalStore } from 'react';
 import type { SerializedAccount, SerializedTransaction } from '@/lib/fints-types';
@@ -19,7 +17,6 @@ type Shown = { tx: SerializedTransaction; pending: boolean; account?: Serialized
 
 let shown: Shown = null;
 let hosts = 0;
-let primaryHosts = 0;
 const listeners = new Set<() => void>();
 
 const emit = () => listeners.forEach((l) => l());
@@ -46,25 +43,22 @@ export function closeTxDetail(): void {
   emit();
 }
 
-export function TxDetailHost({ fallback = false }: { fallback?: boolean }) {
+export function TxDetailHost() {
   const current = useSyncExternalStore(subscribe, () => shown, () => null);
-  const primaries = useSyncExternalStore(subscribe, () => primaryHosts, () => 0);
 
   useEffect(() => {
     hosts++;
-    if (!fallback) primaryHosts++;
     emit();
     return () => {
       hosts--;
-      if (!fallback) primaryHosts--;
       // The last host gone (a logout, an account without Umsätze): nothing
       // may reopen later on a booking from a session that has ended.
       if (hosts === 0) shown = null;
       emit();
     };
-  }, [fallback]);
+  }, []);
 
-  if (!current || (fallback && primaries > 0)) return null;
+  if (!current) return null;
   // Keyed by the booking, so the drawer's own state (the category choice)
   // never carries over to the next one.
   return <TxDetail key={rowKey(current.tx)} tx={current.tx} pending={current.pending} account={current.account} onClose={closeTxDetail} />;

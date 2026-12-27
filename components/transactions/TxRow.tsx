@@ -29,7 +29,7 @@ const QUIET_CATEGORIES = new Set<CategoryId>(['other', 'otherIn']);
  * change of it renders every row again, summary and category included.
  */
 export const TxRow = memo(function TxRow({
-  tx, merchant, category, parts, userNote, receipt = false, pending = false, compact = false, inDay = false, layer = null, onOpen,
+  tx, merchant, category, parts, userNote, receipt = false, pending = false, inDay = false, layer = null, onOpen,
 }: {
   /** In a list grouped by Buchungstag: the day's header names a Buchungstag still ahead, so the row does not. */
   inDay?: boolean;
@@ -48,8 +48,6 @@ export const TxRow = memo(function TxRow({
   /** A receipt is attached to it (lib/doc-store.ts): marked beside the name, opened in the drawer. */
   receipt?: boolean;
   pending?: boolean;
-  /** The narrower Vorgemerkt panel: tighter padding, no category. */
-  compact?: boolean;
   /** The account it belongs to, in a ledger of several (Konten als Ebenen): its colour's dot and its name before the amount. */
   layer?: { name: string; color: string } | null;
   onOpen: (tx: SerializedTransaction) => void;
@@ -63,15 +61,19 @@ export const TxRow = memo(function TxRow({
   // A booked row leaves its Wertstellung to its details; a Buchungstag still
   // ahead it keeps — that one changes what the row means.
   const fullNote = rowNote(tx, pending);
-  const note = (!pending && fullNote?.kind === 'value') || (inDay && fullNote?.kind === 'booking') ? null : fullNote;
+  // A Vormerkposten under its day says what it is; in the section of the
+  // Vorgemerkten, which has no day, its Wertstellung.
+  const note = pending && inDay && fullNote
+    ? { ...fullNote, text: t.common.booking.pending }
+    : (!pending && fullNote?.kind === 'value') || (inDay && fullNote?.kind === 'booking') ? null : fullNote;
   // A phone's line holds the category and how the money moved — the bank
   // text's first word when it is one ("girocard", "Geldautomat"), never a
   // reference or a mandate ("Spotify P2C8F1A9D2"); the rest is the drawer's.
   const firstToken = summary ? summary.split(' · ')[0] : '';
   const method = firstToken && firstToken.length <= 20 && !/\d{3,}|[A-Z0-9]{6,}/.test(firstToken) ? firstToken : '';
   // A split booking always says so: the shares are the user's own doing.
-  const split = !compact && parts && parts.length > 1 ? parts : null;
-  const showCategory = !compact && category && (split || !QUIET_CATEGORIES.has(category));
+  const split = parts && parts.length > 1 ? parts : null;
+  const showCategory = category && (split || !QUIET_CATEGORIES.has(category));
   const categoryText = split
     ? t.transactions.split.summary(categoryLabel(split[0].id), categoryLabel(split[1].id), split.length - 2)
     : category ? categoryLabel(category) : '';
@@ -80,16 +82,18 @@ export const TxRow = memo(function TxRow({
   // The desktop's frame: a desktop's row, one line at 44px — the name, then
   // the category and how the money moved, then (in a ledger of several) the
   // account, then the amount. The bank's prose waits for the detail.
-  if (frame && !compact) {
+  if (frame) {
     // A row without a category to show says how the money moved, or the
     // quiet category it has ("Sonstiges") — never the bank's reference prose.
-    const meta = showCategory
+    const about = showCategory
       ? [categoryText, method].filter(Boolean).join(' · ')
       : method || (category ? categoryLabel(category) : '');
+    const meta = pending && note ? [note.text, about].filter(Boolean).join(' · ') : about;
     return (
       <button
         type="button"
         data-tx-row
+        data-pending={pending || undefined}
         data-tx-key={txKey(tx)}
         onClick={() => onOpen(tx)}
         title={note?.title}
@@ -123,7 +127,7 @@ export const TxRow = memo(function TxRow({
         <span className="min-w-0 flex-1 truncate text-[14px] leading-5 text-ink-2" title={split ? categoryTitle : undefined}>
           {split && <span className="sr-only">{categoryTitle}</span>}
           {meta && <span aria-hidden={split ? true : undefined}>{meta}</span>}
-          {note && <span className="sr-only">{`, ${note.text}`}</span>}
+          {note && !pending && <span className="sr-only">{`, ${note.text}`}</span>}
         </span>
         {layer && (
           <span data-tx-layer className="flex w-[132px] shrink-0 items-center gap-2 text-[14px] leading-5 text-ink-2">
@@ -146,6 +150,7 @@ export const TxRow = memo(function TxRow({
       type="button"
       // Hooks for the design preview and tests: a row to click, and which booking it is.
       data-tx-row
+      data-pending={pending || undefined}
       data-tx-key={txKey(tx)}
       onClick={() => onOpen(tx)}
       className={cx(
@@ -153,7 +158,7 @@ export const TxRow = memo(function TxRow({
         // reads as one more header.
         'row-focus flex w-full items-center gap-4 text-left transition-colors duration-150',
         'hover:bg-[color-mix(in_srgb,var(--inset)_55%,var(--surface))]',
-        compact ? 'min-h-[60px] px-4 py-2.5' : 'min-h-[64px] px-4 py-3 max-sm:py-2.5 sm:px-5',
+        'min-h-[64px] px-4 py-3 max-sm:py-2.5 sm:px-5',
       )}
     >
       <CounterpartyAvatar
@@ -162,10 +167,10 @@ export const TxRow = memo(function TxRow({
         name={name}
         credit={credit}
         pending={pending}
-        size={compact ? 'md' : 'sm'}
-        bare={!compact}
+        size="sm"
+        bare
         // The category's glyph is the row's face; a person keeps their initials.
-        glyph={!compact && showCategory ? (split ? <PieIcon size={24} /> : <CategoryIcon id={category} size={24} />) : undefined}
+        glyph={showCategory ? (split ? <PieIcon size={24} /> : <CategoryIcon id={category} size={24} />) : undefined}
       />
 
       <span className="min-w-0 flex-1">

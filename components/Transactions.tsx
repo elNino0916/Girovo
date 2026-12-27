@@ -1,8 +1,7 @@
 'use client';
 
 // The Umsätze tile: the loaded statement as a list a person can scan, narrow
-// and act on — and, exported alongside it, the Vorgemerkt panel for the
-// sidebar. The parts live in components/transactions/.
+// and act on. The parts live in components/transactions/.
 //
 // Two rules shape it. What the header says was loaded is what
 // `statementInfo` says was fetched, never what a control currently shows —
@@ -23,20 +22,18 @@ import { CategoryProgress } from './android/CategoryProgress';
 import { IS_ANDROID } from '@/lib/platform';
 import { BankStatements } from './BankStatements';
 import { useFints } from './FintsProvider';
-import { ArrowRightIcon, RefreshIcon } from './icons';
+import { RefreshIcon } from './icons';
 import { Money } from './Money';
 import { Alert, Button, CountBadge, EmptyState, ErrorState, FilterChip, IconButton, Overlay, Sheet, Spinner, cx } from './ui';
 import { LoadHistoryButton, YEAR_SPAN, spanDays } from './insights/shared';
 import { TxDetailHost, openTxDetail } from './transactions/detail-host';
 import { ExportMenu } from './transactions/ExportMenu';
-import { groupByDay, listTotals, merchantFor, newestFirst, searchText } from './transactions/model';
+import { groupByDay, listTotals, merchantFor, newestFirst, searchText, withPending } from './transactions/model';
 import { PeriodControl } from './transactions/PeriodControl';
 import { PendingPanel } from './transactions/PendingPanel';
 import { TxFilterBar, activeFilterCount } from './transactions/TxFilterBar';
 import { TxList } from './transactions/TxList';
 import { TxRowSkeleton } from './transactions/TxRow';
-
-export { PendingPanel } from './transactions/PendingPanel';
 
 // The last focus request this tile has answered. Module-level rather than a
 // ref: a deep link from the Analyse tab mounts this tile fresh, with the
@@ -71,8 +68,8 @@ export function Transactions() {
   const [statementsOpen, setStatementsOpen] = useState(false);
   // No header row of its own (the phone's first, every width's since the
   // desktop followed it, 2026-10-24): the search is the Übersicht's head,
-  // the period and the export end the chip row, and the Vorgemerkt are a
-  // chip at its start that opens them in a sheet.
+  // the period and the export end the chip row. Where the bank lists the
+  // Vorgemerkten only when asked, a chip at its start opens the way to ask.
   const [pendingOpen, setPendingOpen] = useState(false);
 
   const loaded = a ? statementInfo[a.accountNumber] : undefined;
@@ -103,7 +100,6 @@ export function Transactions() {
   );
   // Both carry names in words (a month's title, a day's header): built again on a change of language.
   const months = useMemo(() => (loaded ? calendarMonths(loaded.from, loaded.to) : []), [loaded, tr]);
-  const groups = useMemo(() => groupByDay(filtered), [filtered, tr]);
   const totals = useMemo(() => listTotals(filtered, currency), [filtered, currency]);
   const merchantOf = useCallback((tx: SerializedTransaction) => merchantFor(merchants, tx), [merchants]);
   // The Kontostand at the end of each day — only where the bank's own
@@ -115,7 +111,6 @@ export function Transactions() {
       ? { byDay: new Map(h.points.map((p) => [p.date, p.balance])), currency: h.currency, card: !!a && isCardAccount(a) }
       : null;
   }, [loaded, transactions, a]);
-  const onOpen = useCallback((tx: SerializedTransaction) => openTxDetail(tx, false), []);
 
   const filterCount = activeFilterCount(txFilter);
   const resetFilter = useCallback(() => setTxFilter(EMPTY_FILTER), [setTxFilter]);
@@ -126,13 +121,16 @@ export function Transactions() {
   const report = useMemo(() => (q ? searchReport(sorted, q, searchCtx) : []), [sorted, q, searchCtx]);
   const monthWords = report.filter((t) => t.month);
 
-  // Vorgemerkte stay in their own panel — merged in, they would count in the
-  // sums and the CSV, and twice once booked. The list says when some match.
+  // The Vorgemerkten stand in the list with what else is not booked yet, but
+  // count in neither its sums nor the CSV: once booked they would count twice.
+  // While a filter's count is shown, a line under it says how many match too.
   const pending = a ? pendingCache[a.accountNumber] : undefined;
-  const pendingHits = useMemo(
-    () => (pending?.length && filterCount > 0 ? filterTransactions(pending, txFilter, searchCtx).length : 0),
-    [pending, txFilter, searchCtx, filterCount],
+  const pendingTxs = useMemo(
+    () => new Set(pending?.length ? filterTransactions(pending, txFilter, searchCtx) : []),
+    [pending, txFilter, searchCtx],
   );
+  const groups = useMemo(() => withPending(groupByDay(filtered), [...pendingTxs]), [filtered, pendingTxs, tr]);
+  const onOpen = useCallback((tx: SerializedTransaction) => openTxDetail(tx, pendingTxs.has(tx)), [pendingTxs]);
 
   // "Alle Umsätze mit …", a category bar in the Analyse, a palette hit: bring
   // the list into view and put focus on its heading, so a screen reader
@@ -157,8 +155,6 @@ export function Transactions() {
   const mayNeedApproval = tr.common.mayNeedApproval;
   const refresh = () => refreshAccount(a);
   const hasList = !!transactions && sorted.length > 0;
-  // As the Übersicht's side pane shows them: on request, or once the bank sent a list.
-  const hasPending = a.canPending || !!pending;
   // Less than a year loaded: "weiter zurück" is worth offering where nothing was found.
   const shortHistory = !loaded || spanDays(loaded.from, loaded.to) < YEAR_SPAN;
   const days = txFilter.from || txFilter.to
@@ -177,17 +173,24 @@ export function Transactions() {
     && loaded.loadedAt < lookup.sentAt;
   const lookupNote = <span className="self-center text-[13px] leading-snug text-ink-3">{busy ? words.busy : mayNeedApproval}</span>;
 
-  const pendingLine = pendingHits > 0 && (
-    <button
-      type="button"
-      onClick={() => setPendingOpen(true)}
-      className="group inline-flex min-h-12 max-w-full sm:min-h-9 items-center gap-1.5 rounded-[4px] text-left text-[13.5px] font-semibold text-accent"
-    >
-      <span className="underline-offset-[3px] group-hover:underline">
-        {words.pendingMatch(pendingHits)}
-      </span>
-      <ArrowRightIcon size={15} />
-    </button>
+  const pendingLine = filterCount > 0 && pendingTxs.size > 0 && <p>{words.pendingMatch(pendingTxs.size)}</p>;
+
+  const list = (
+    <TxList
+      id={listId}
+      groups={groups}
+      total={filtered.length + pendingTxs.size}
+      resetKey={`${a.accountNumber}|${loaded?.from ?? ''}|${loaded?.to ?? ''}|${loaded?.loadedAt ?? 0}|${txFilter.dir}|${txFilter.category ?? ''}|${txFilter.from ?? ''}|${txFilter.to ?? ''}|${txFilter.query}`}
+      merchantOf={merchantOf}
+      categoryOf={categoryOf}
+      noteOf={noteOf}
+      receiptKeys={receiptKeys}
+      brandNames={brandNames}
+      onOpen={onOpen}
+      balanceOn={balanceOn}
+      savedTo={loaded?.saved?.to ?? null}
+      pendingTxs={pendingTxs}
+    />
   );
 
   let body: React.ReactNode;
@@ -231,6 +234,10 @@ export function Transactions() {
         {tr.transactions.period.is(fmtRange(range.from, range.to))}. {mayNeedApproval}
       </EmptyState>
     );
+    // Asked for before the Umsätze were: under the way to load those.
+    if (pendingTxs.size > 0) body = <>{body}{list}</>;
+  } else if (groups.length > 0) {
+    body = list;
   } else if (sorted.length === 0) {
     body = (
       <EmptyState
@@ -242,7 +249,7 @@ export function Transactions() {
         {shortHistory && ` ${words.longerPeriod}`}
       </EmptyState>
     );
-  } else if (filtered.length === 0) {
+  } else {
     // Say why, word by word, instead of implying the booking does not exist.
     const missing = report.filter((t) => t.matches === 0).map((t) => t.text);
     const where = loaded
@@ -270,25 +277,7 @@ export function Transactions() {
         }
       >
         {reason}
-        {pendingLine && <span className="mt-1 block">{pendingLine}</span>}
       </EmptyState>
-    );
-  } else {
-    body = (
-      <TxList
-        id={listId}
-        groups={groups}
-        total={filtered.length}
-        resetKey={`${a.accountNumber}|${loaded?.from ?? ''}|${loaded?.to ?? ''}|${loaded?.loadedAt ?? 0}|${txFilter.dir}|${txFilter.category ?? ''}|${txFilter.from ?? ''}|${txFilter.to ?? ''}|${txFilter.query}`}
-        merchantOf={merchantOf}
-        categoryOf={categoryOf}
-        noteOf={noteOf}
-        receiptKeys={receiptKeys}
-        brandNames={brandNames}
-        onOpen={onOpen}
-        balanceOn={balanceOn}
-        savedTo={loaded?.saved?.to ?? null}
-      />
     );
   }
 
@@ -357,7 +346,7 @@ export function Transactions() {
             </Alert>
           )}
 
-          {(hasList || filterCount > 0 || hasPending) && !loading && (
+          {(hasList || filterCount > 0 || a.canPending) && !loading && (
             <div>
               <TxFilterBar
                 filter={txFilter}
@@ -367,7 +356,7 @@ export function Transactions() {
                 months={months}
                 loaded={loaded}
                 categoryOf={categoryOf}
-                leading={hasPending ? (
+                leading={a.canPending ? (
                   <FilterChip
                     menu
                     aria-haspopup="dialog"
@@ -375,7 +364,6 @@ export function Transactions() {
                     onClick={() => setPendingOpen(true)}
                   >
                     {tr.common.booking.pending}
-                    {pending?.length ? <span className="tnum"> {pending.length}</span> : null}
                   </FilterChip>
                 ) : undefined}
                 trailing={(
@@ -461,7 +449,7 @@ export function Transactions() {
               )}
             </p>
           </div>
-          {hasList && !loading && filtered.length > 0 && (monthWords.length > 0 || pendingLine) && (
+          {hasList && !loading && groups.length > 0 && (monthWords.length > 0 || pendingLine) && (
             <div className="mt-1 flex flex-col items-start text-[13px] leading-snug text-ink-3">
               {/* A month word matches its month and its text: say so, so a
                   "Mai" that shows every May booking is not a mystery. */}
@@ -472,14 +460,14 @@ export function Transactions() {
         </div>
 
         {/* No hairline above a list or its skeleton: the first day band is the edge. */}
-        <div className={cx(!(loading || (hasList && filtered.length > 0)) && 'border-t border-line')}>{body}</div>
+        <div className={cx(!(loading || (!!transactions && groups.length > 0)) && 'border-t border-line')}>{body}</div>
       </section>
 
       <TxDetailHost />
       {a.canBankStatements && <BankStatements account={a} open={statementsOpen} onClose={() => setStatementsOpen(false)} />}
       <Overlay open={pendingOpen} onClose={() => setPendingOpen(false)} label={tr.common.booking.pending} align="bottom">
         <Sheet onClose={() => setPendingOpen(false)}>
-          <PendingPanel />
+          <PendingPanel account={a} onListed={() => setPendingOpen(false)} />
         </Sheet>
       </Overlay>
     </>

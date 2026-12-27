@@ -2,7 +2,7 @@
 
 // The counterparty's face — one component for every place a booking or a
 // series of bookings shows who the money went to or came from: the Umsätze
-// rows, the detail drawer, the Vorgemerkt panel, the Analyse lists and the
+// rows, the detail drawer, the Analyse lists and the
 // Verträge rows. One look everywhere, so a contract and its bookings are
 // recognisably the same counterparty.
 

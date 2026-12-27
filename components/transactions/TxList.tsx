@@ -40,7 +40,7 @@ export const MORE_PAGE = 100;
  * first of those days: not a band, so it never competes with the dates.
  */
 export function TxList({
-  id, groups, total, resetKey, merchantOf, categoryOf, noteOf, receiptKeys, brandNames, onOpen, balanceOn = null, savedTo = null, layerOf,
+  id, groups, total, resetKey, merchantOf, categoryOf, noteOf, receiptKeys, brandNames, onOpen, balanceOn = null, savedTo = null, layerOf, pendingTxs,
 }: {
   id: string;
   groups: DayGroup[];
@@ -61,6 +61,8 @@ export function TxList({
   savedTo?: string | null;
   /** Konten als Ebenen (the desktop's ledger): the account a booking belongs to, named and coloured on its row. */
   layerOf?: (tx: SerializedTransaction) => { name: string; color: string } | null;
+  /** The Vorgemerkten among the rows (model.ts withPending): their rows say so. */
+  pendingTxs?: ReadonlySet<SerializedTransaction>;
 }) {
   const t = useT();
   const words = t.transactions.days;
@@ -125,10 +127,10 @@ export function TxList({
               <h3 id={`${id}-${g.key}`} className="shrink-0 text-[13.5px] leading-snug font-semibold text-ink-2">
                 {g.label}
               </h3>
-              {g.future && (
+              {(g.future || g.pending) && (
                 <span
                   className="inline-flex min-w-0 items-center gap-1 text-[12.5px] font-semibold text-ink-3"
-                  title={words.future}
+                  title={g.txs.every((tx) => pendingTxs?.has(tx)) ? t.transactions.pending.intro : words.future}
                 >
                   <ClockIcon size={13} />
                   {/* Said in words at every width: the rows under it leave their "Buchung 05.10." to it. */}
@@ -175,7 +177,8 @@ export function TxList({
                     userNote={noteOf?.(tx)}
                     receipt={!!receiptKeys?.has(txKey(tx))}
                     layer={layerOf?.(tx) ?? null}
-                    inDay
+                    pending={!!pendingTxs?.has(tx)}
+                    inDay={!g.pending}
                     onOpen={onOpen}
                   />
                 </li>

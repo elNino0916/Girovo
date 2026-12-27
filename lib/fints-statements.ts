@@ -67,7 +67,7 @@ function readNoted(format: Format, account: unknown, response: Message, clientRe
 }
 
 /**
- * One line per statement read, for "the Vorgemerkt panel never shows" reports:
+ * One line per statement read, for "the Vorgemerkten never show" reports:
  * whether the bank sent a noted part and what became of it. Sizes and counts
  * only — never a name, an IBAN, an amount or a reference.
  */
