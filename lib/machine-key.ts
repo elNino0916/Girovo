@@ -26,7 +26,7 @@
 
 import crypto from 'node:crypto';
 import {
-  boxSalt, deriveKeySync, newSalt, openBox, parseBox, sealBox, type SealedBox,
+  boxCost, boxSalt, deriveKeySync, keyCost, newSalt, openBox, parseBox, sealBox, type SealedBox,
 } from './crypto-box.ts';
 
 const DOMAIN = 'girovo-machine-key/1';
@@ -65,7 +65,10 @@ export function parseBound(value: unknown): BoundBox | null {
 
 /** sealBox under the PIN's key `pinKey`, bound to this computer where it has a secret. */
 export function sealBound(pinKey: Buffer, salt: Buffer, plaintext: Buffer, aad?: Buffer): BoundBox {
-  return secret ? { ...sealBox(bind(pinKey, secret), salt, plaintext, aad), m: 1 } : sealBox(pinKey, salt, plaintext, aad);
+  if (!secret) return sealBox(pinKey, salt, plaintext, aad);
+  // The cost is the PIN key's; the bound key itself is no scrypt key.
+  const cost = keyCost(pinKey);
+  return { ...sealBox(bind(pinKey, secret), salt, plaintext, aad), ...(cost !== undefined ? { n: cost } : {}), m: 1 };
 }
 
 /** openBox for a box sealBound made, or one from before. Throws as openBox does, and MachineKeyMissing. */
@@ -86,5 +89,5 @@ export function sealWithPinBound(pin: string, plaintext: Buffer, aad?: Buffer): 
 
 /** openWithPin, bound. */
 export function openWithPinBound(pin: string, box: SealedBox, aad?: Buffer): Buffer {
-  return openBound(deriveKeySync(pin, boxSalt(box)), box, aad);
+  return openBound(deriveKeySync(pin, boxSalt(box), boxCost(box)), box, aad);
 }

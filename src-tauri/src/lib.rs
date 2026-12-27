@@ -298,6 +298,8 @@ pub fn run() {
       security_key::security_key_open,
       secret::linked_unlock_secret,
       secret::migrate_secret,
+      secret::secret_state,
+      secret::secret_renew,
       updater::updater_get,
       updater::updater_check,
       updater::updater_download,

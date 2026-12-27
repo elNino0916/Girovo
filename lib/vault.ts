@@ -56,7 +56,7 @@ import { EMPTY_VAULT } from './app-types.ts';
 import { OWN_PICTURE, isAvatarChoice, isAvatarImage } from './avatars.ts';
 import { sanitizeBudgets } from './budgets.ts';
 import { withoutMovedLegacy } from './booking-keys.ts';
-import { boxSalt, deriveKey, newSalt } from './crypto-box.ts';
+import { boxCost, boxSalt, deriveKey, keyCost, newSalt } from './crypto-box.ts';
 import { MachineKeyMissing, needsBinding, openBound, parseBound, sealBound } from './machine-key.ts';
 import { msgs } from './i18n/index.ts';
 import { sanitizeNotes } from './notes.ts';
@@ -416,7 +416,7 @@ async function openVaultFile(s: Session, id: Identity, file: string): Promise<Op
   if (sealed.kind === 'corrupt') return { status: 'error', reason: 'corrupt' };
   const salt = boxSalt(sealed.box);
   const cached = unlocked.get(s);
-  const key = cached && cached.file === file && cached.salt.equals(salt) ? cached.key : await deriveKey(id.pin, salt);
+  const key = cached && cached.file === file && cached.salt.equals(salt) && keyCost(cached.key) === boxCost(sealed.box) ? cached.key : await deriveKey(id.pin, salt, boxCost(sealed.box));
   let plaintext: Buffer;
   try {
     plaintext = openBound(key, sealed.box, AAD);

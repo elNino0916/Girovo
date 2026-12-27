@@ -43,7 +43,7 @@ import path from 'node:path';
 import type { SerializedTransaction, StatementBlock } from './fints-types';
 import type { SealedBox } from './crypto-box.ts';
 import type { Session } from './session';
-import { boxSalt, deriveKey, newSalt } from './crypto-box.ts';
+import { boxCost, boxSalt, deriveKey, keyCost, newSalt } from './crypto-box.ts';
 import { MachineKeyMissing, needsBinding, openBound, parseBound, sealBound } from './machine-key.ts';
 import { isoDate } from './format.ts';
 import {
@@ -140,7 +140,7 @@ async function openHistoryFile(s: Session, id: Identity, file: string): Promise<
   if (!box) return { status: 'error', reason: 'corrupt' };
   const salt = boxSalt(box);
   const cached = unlocked.get(s);
-  const key = cached && cached.file === file && cached.salt.equals(salt) ? cached.key : await deriveKey(id.pin, salt);
+  const key = cached && cached.file === file && cached.salt.equals(salt) && keyCost(cached.key) === boxCost(box) ? cached.key : await deriveKey(id.pin, salt, boxCost(box));
   let plaintext: Buffer;
   try {
     plaintext = openBound(key, box, AAD);

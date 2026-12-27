@@ -34,7 +34,7 @@
 import type { KeptDoc } from './docs.ts';
 import type { HistoryData } from './history.ts';
 import type { Session } from './session';
-import { boxSalt, deriveKey, newSalt, openBox, parseBox, sealBox } from './crypto-box.ts';
+import { boxCost, boxSalt, deriveKey, newSalt, openBox, parseBox, sealBox } from './crypto-box.ts';
 import { exportDocs, restoreDocs } from './doc-store.ts';
 import { sanitizeDoc } from './docs.ts';
 import { isRecord } from './guards.ts';
@@ -165,7 +165,7 @@ async function open(text: string, password: string): Promise<Buffer> {
   if (envelope.v !== 1) throw new BackupError(msgs().backup.server.newer, 400);
   const box = parseBox(envelope.box);
   if (!box) throw new BackupError(msgs().backup.server.format, 400);
-  const key = await deriveKey(password, boxSalt(box));
+  const key = await deriveKey(password, boxSalt(box), boxCost(box));
   try {
     return openBox(key, box, AAD);
   } catch {

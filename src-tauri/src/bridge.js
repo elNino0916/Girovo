@@ -109,6 +109,8 @@
   // protected store for it — the page then does not offer what needs it.
   define('electronLinkedUnlock', {
     secret: function () { return invoke('linked_unlock_secret'); },
+    state: function () { return invoke('secret_state'); },
+    renew: function () { return invoke('secret_renew'); },
   });
 
   // Windows Hello (src/hello.rs), with the Electron shell's windows-hello.cjs's answers;

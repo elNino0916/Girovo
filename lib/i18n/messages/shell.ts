@@ -3,6 +3,15 @@
 import type { ReactNode } from 'react';
 
 export const de = {
+  /** The desktop app's secret for this computer does not open (components/SecretLostNotice.tsx). */
+  secretLost: {
+    title: 'Gespeicherte Daten lassen sich nicht öffnen',
+    text: 'Girovo findet seinen Schlüssel für dieses Gerät nicht. Hast du den Datenordner von einem anderen Gerät kopiert? Dann stelle hier eine Sicherung von dort wieder her.',
+    renewHint: 'Mit „Neu anfangen“ beginnt Girovo hier neu. Die alten Dateien bleiben liegen, öffnen lassen sie sich aber nicht mehr.',
+    retry: 'Erneut versuchen',
+    renew: 'Neu anfangen',
+    failed: 'Das hat nicht geklappt.',
+  },
   /** "Neu in Girovo 7" (components/NewInSeven.tsx): pages once after the update, and from Einstellungen → Über Girovo. */
   newInSeven: {
     title: 'Neu in Girovo 7',
@@ -510,6 +519,14 @@ export const de = {
 };
 
 export const en: typeof de = {
+  secretLost: {
+    title: 'Saved data can’t be opened',
+    text: 'Girovo can’t find its key for this device. Did you copy the data folder from another device? Then restore a backup from there instead.',
+    renewHint: '“Start over” makes Girovo begin afresh here. The old files stay where they are, but they can’t be opened any more.',
+    retry: 'Try again',
+    renew: 'Start over',
+    failed: 'That didn’t work.',
+  },
   newInSeven: {
     title: 'New in Girovo 7',
     skip: 'Skip',

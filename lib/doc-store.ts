@@ -41,7 +41,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ElectronicStatement } from 'lib-fints';
 import type { Session } from './session';
-import { boxSalt, deriveKey, newSalt } from './crypto-box.ts';
+import { boxCost, boxSalt, deriveKey, keyCost, newSalt } from './crypto-box.ts';
 import { MachineKeyMissing, needsBinding, openBound, parseBound, sealBound } from './machine-key.ts';
 import {
   DOC_LIMITS, safeDocName, sanitizeDoc, sniffMime, type AwaitedBooking, type DocMime, type DocsListResponse, type DocsResetResponse,
@@ -117,7 +117,7 @@ async function openIndex(s: Session, id: Identity, file: string): Promise<Opened
   if (!box) return { status: 'error' };
   const salt = boxSalt(box);
   const cached = unlocked.get(s);
-  const key = cached && cached.file === file && cached.salt.equals(salt) ? cached.key : await deriveKey(id.pin, salt);
+  const key = cached && cached.file === file && cached.salt.equals(salt) && keyCost(cached.key) === boxCost(box) ? cached.key : await deriveKey(id.pin, salt, boxCost(box));
   let parsed: unknown;
   try {
     parsed = JSON.parse(openBound(key, box, INDEX_AAD).toString('utf8'));

@@ -63,7 +63,7 @@ use win as store;
 /// data folder — on Linux the keyring; on Windows its file goes with the folder.
 pub fn forget() {
   store::forget(data_root());
-  *kept() = Kept { secret: None, taken: None };
+  *kept() = Kept { secret: None, taken: None, unreadable: false };
 }
 
 /// Electron's sealed secret, left where it is.
@@ -81,9 +81,12 @@ const SECRET_BYTES: usize = 32;
 struct Kept {
   secret: Option<String>,
   taken: Option<Migration>,
+  /// A secret is kept here and does not open (load): the page says so and
+  /// offers to start over (secret_state, secret_renew).
+  unreadable: bool,
 }
 
-static KEPT: Mutex<Kept> = Mutex::new(Kept { secret: None, taken: None });
+static KEPT: Mutex<Kept> = Mutex::new(Kept { secret: None, taken: None, unreadable: false });
 
 /// What the migration came to, for the migration screen:
 ///
@@ -106,6 +109,13 @@ pub enum Migration {
   Done,
   Nothing,
   Failed { reason: &'static str, detail: String },
+}
+
+/// No secret this run. `kept`: one is kept here and did not open.
+#[derive(Debug)]
+struct NoSecret {
+  detail: String,
+  kept: bool,
 }
 
 /// Why Electron's secret did not open.
@@ -142,8 +152,12 @@ fn secret_in(kept: &mut Kept, root: &Path) -> Option<String> {
       Ok((secret, taken)) => {
         kept.secret = Some(secret);
         kept.taken = taken;
+        kept.unreadable = false;
       }
-      Err(err) => eprintln!("[shell-secret] no secret: {err}"),
+      Err(err) => {
+        kept.unreadable = err.kept;
+        eprintln!("[shell-secret] no secret: {}", err.detail);
+      }
     }
   }
   kept.secret.clone()
@@ -163,33 +177,39 @@ fn migrate_with(kept: &mut Kept, root: &Path) -> Migration {
 
 /// This shell's secret; else Electron's, taken over; else a new one. With it,
 /// what taking Electron's over came to, where that was tried. A new one only
-/// where there is none or the kept one can never open again (store::read's
-/// None): one that does not open now (store::read's error) is no secret this
-/// time and asked for again next time, for a new one would make every PIN
-/// kept under the old one unopenable.
-fn load(root: &Path) -> Result<(String, Option<Migration>), String> {
+/// where none is kept. A kept one that does not open, now (store::read's
+/// error) or ever again (its None while store::kept), is no secret this time
+/// and is never replaced from here: the vault, the kept Umsätze and the
+/// documents are sealed under it too (lib/machine-key.ts), and a new one
+/// would lock them for good without a word. The user decides (renew).
+fn load(root: &Path) -> Result<(String, Option<Migration>), NoSecret> {
   load_with(root, electron_secret)
 }
 
 /// load(), with Electron's secret read by `electron` (a stand-in in the tests).
-fn load_with(root: &Path, electron: fn(&Path) -> Result<Option<String>, Unreadable>) -> Result<(String, Option<Migration>), String> {
-  if let Some(secret) = store::read(root)?.and_then(valid) {
+fn load_with(root: &Path, electron: fn(&Path) -> Result<Option<String>, Unreadable>) -> Result<(String, Option<Migration>), NoSecret> {
+  let read = store::read(root).map_err(|detail| NoSecret { detail, kept: store::kept(root, true) })?;
+  if let Some(secret) = read.and_then(valid) {
     return Ok((secret, None));
   }
+  if store::kept(root, false) {
+    return Err(NoSecret { detail: "the kept secret does not open, and is not replaced unasked".into(), kept: true });
+  }
+  let passing = |detail: String| NoSecret { detail, kept: false };
   let (secret, taken) = match electron(root) {
     Ok(Some(secret)) => (secret, Some(Migration::Migrated)),
-    Ok(None) => (fresh()?, None),
+    Ok(None) => (fresh().map_err(passing)?, None),
     // No keyring answered: no secret this time, and Electron's asked for
     // again — a new one now would lose every PIN kept under it for good.
-    Err(why) if why.reason == KEYRING => return Err(format!("Electron's secret not taken over yet: {}", why.detail)),
+    Err(why) if why.reason == KEYRING => return Err(passing(format!("Electron's secret not taken over yet: {}", why.detail))),
     Err(why) => {
       // Unreadable for good, as when Electron could not open its own: a new
       // secret, and the PINs kept under the old one are deleted at the next login.
       eprintln!("[shell-secret] Electron's secret not taken over: {} ({})", why.reason, why.detail);
-      (fresh()?, Some(Migration::Failed { reason: why.reason, detail: why.detail }))
+      (fresh().map_err(passing)?, Some(Migration::Failed { reason: why.reason, detail: why.detail }))
     }
   };
-  store::write(root, &secret)?;
+  store::write(root, &secret).map_err(passing)?;
   Ok((secret, taken))
 }
 
@@ -236,6 +256,22 @@ fn is_secret(text: &str) -> bool {
   B64.decode(text).is_ok_and(|bytes| bytes.len() == SECRET_BYTES)
 }
 
+/// "Neu anfangen": the kept secret that does not open is set aside and a new
+/// one made. Only for one that is unreadable; a secret that opens stays.
+fn renew_in(kept: &mut Kept, root: &Path) -> bool {
+  if secret_in(kept, root).is_some() {
+    return true;
+  }
+  if !kept.unreadable {
+    return false;
+  }
+  if let Err(err) = store::set_aside(root) {
+    eprintln!("[shell-secret] the old secret could not be set aside: {err}");
+    return false;
+  }
+  secret_in(kept, root).is_some()
+}
+
 fn fresh() -> Result<String, String> {
   let mut bytes = [0u8; SECRET_BYTES];
   aws_lc_rs::rand::fill(&mut bytes).map_err(|_| "no random bytes".to_string())?;
@@ -259,6 +295,12 @@ mod store {
     Err(Unreadable::new("unsupported", "no protected store here"))
   }
   pub fn forget(_root: &Path) {}
+  pub fn kept(_root: &Path, _after_error: bool) -> bool {
+    false
+  }
+  pub fn set_aside(_root: &Path) -> Result<(), String> {
+    Ok(())
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -269,6 +311,28 @@ mod store {
 #[tauri::command]
 pub async fn linked_unlock_secret() -> Option<String> {
   tauri::async_runtime::spawn_blocking(secret).await.unwrap_or(None)
+}
+
+/// How the secret stands, for the page: "ok", "none" (nothing can be kept
+/// here), or "unreadable" (one is kept and does not open).
+#[tauri::command]
+pub async fn secret_state() -> &'static str {
+  tauri::async_runtime::spawn_blocking(|| {
+    let mut kept = kept();
+    match secret_in(&mut kept, data_root()) {
+      Some(_) => "ok",
+      None if kept.unreadable => "unreadable",
+      None => "none",
+    }
+  })
+  .await
+  .unwrap_or("none")
+}
+
+/// The user's "Neu anfangen" after "unreadable": true when a secret is there now.
+#[tauri::command]
+pub async fn secret_renew() -> bool {
+  tauri::async_runtime::spawn_blocking(|| renew_in(&mut kept(), data_root())).await.unwrap_or(false)
 }
 
 #[tauri::command]
@@ -305,7 +369,7 @@ mod tests {
 
   /// A run of the app: nothing known yet.
   fn run() -> Kept {
-    Kept { secret: None, taken: None }
+    Kept { secret: None, taken: None, unreadable: false }
   }
 
   #[test]
@@ -383,13 +447,38 @@ mod tests {
   }
 
   #[test]
-  fn a_secret_that_never_opens_again_is_replaced() {
+  fn a_secret_that_never_opens_again_is_replaced_only_when_asked() {
     let root = Root::new();
     let first = secret_in(&mut run(), &root.0).unwrap();
+    // One that opens is never renewed.
+    let mut kept = run();
+    assert!(renew_in(&mut kept, &root.0));
+    assert_eq!(kept.secret.as_deref(), Some(first.as_str()));
+
     fs::write(root.0.join("shell-secret.dpapi"), b"damaged, not DPAPI's").unwrap();
-    let next = secret_in(&mut run(), &root.0).unwrap();
+    let mut kept = run();
+    assert_eq!(secret_in(&mut kept, &root.0), None);
+    assert!(kept.unreadable);
+    assert_eq!(fs::read(root.0.join("shell-secret.dpapi")).unwrap(), b"damaged, not DPAPI's", "left as it is");
+    // The next start finds the same.
+    assert_eq!(secret_in(&mut run(), &root.0), None);
+
+    assert!(renew_in(&mut kept, &root.0));
+    let next = kept.secret.clone().unwrap();
     assert_ne!(next, first);
+    assert!(!kept.unreadable);
     assert_eq!(secret_in(&mut run(), &root.0).as_deref(), Some(next.as_str()));
+    // The old one is set aside, not deleted.
+    let aside = fs::read_dir(&root.0).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".lost")).count();
+    assert_eq!(aside, 1);
+  }
+
+  #[test]
+  fn where_nothing_is_kept_there_is_nothing_to_renew() {
+    let root = Root::new();
+    let mut kept = run();
+    kept.unreadable = false;
+    assert!(renew_in(&mut kept, &root.0), "a first secret is simply made");
   }
 
   #[test]

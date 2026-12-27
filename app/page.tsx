@@ -17,6 +17,7 @@ import { NewInSeven } from '@/components/NewInSeven';
 import { OFFICIAL } from '@/lib/edition';
 import { FloatingScrollbars } from '@/components/shell/FloatingScrollbars';
 import { ResetLeftNotice } from '@/components/settings/ResetApp';
+import { SecretLostNotice } from '@/components/SecretLostNotice';
 import { checkTerms, rereadTermsAtNextLogin } from '@/lib/terms';
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 
@@ -55,6 +56,8 @@ function AppLayers(): ReactNode {
         <ChannelConsentGuard />
         {/* Desktop app only, once: a reset that could not delete everything, even at the start after it. */}
         <ResetLeftNotice />
+        {/* Desktop app only: this computer's secret is kept and does not open. */}
+        <SecretLostNotice />
         {/* Once: the first start, and the first start of Girovo 6. */}
         <Intro />
         {/* Once after the update to Girovo 7, over the first Übersicht. */}

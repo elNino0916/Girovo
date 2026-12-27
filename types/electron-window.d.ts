@@ -401,6 +401,10 @@ declare global {
      */
     electronLinkedUnlock?: {
       secret: () => Promise<string | null>;
+      /** "unreadable": a secret is kept here and does not open; the shell never replaces it unasked. */
+      state?: () => Promise<'ok' | 'none' | 'unreadable'>;
+      /** The user's "Neu anfangen": the old secret set aside, a new one made. True when one is there now. */
+      renew?: () => Promise<boolean>;
     };
     /**
      * Exposed by src-tauri/src/bridge.js (the Electron preload's names); undefined outside the desktop shell.

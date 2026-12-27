@@ -35,6 +35,10 @@ serve(async (boot) => {
   const { setMachineSecret } = await import('../../lib/machine-key');
   setMachineSecret(await shell().invoke('linked_unlock_secret').catch(() => null));
   const server = await import('./index');
+  // Backups from before that: a month, then they go (lib/old-backups.ts). Never in the way of the start.
+  void Promise.all([import('../../lib/old-backups'), import('../../lib/state-store')])
+    .then(([backups, state]) => backups.sweepOldBackups(state.STATE_DIR))
+    .catch(() => {});
   // The worker's own fetch: the bank's traffic through the shell (src-tauri/src/http.rs).
   if (inWorker) (await import('../../mobile/server/fetch')).installFetch(server.handle);
   return { ready: server.ready, handle: server.handle, calls: { flush: () => server.flushFiles() } };

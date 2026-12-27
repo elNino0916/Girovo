@@ -91,6 +91,21 @@ pub fn write(root: &Path, secret: &str) -> Result<(), String> {
 /// Nothing beyond the data folder: the DPAPI-sealed file goes with it (reset.rs).
 pub fn forget(_root: &Path) {}
 
+/// Whether a secret is kept here at all, opening or not.
+pub fn kept(root: &Path, _after_error: bool) -> bool {
+  root.join(FILE).exists()
+}
+
+/// The kept secret out of the way, never deleted: shell-secret.dpapi.<time>.lost.
+pub fn set_aside(root: &Path) -> Result<(), String> {
+  let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+  match std::fs::rename(root.join(FILE), root.join(format!("{FILE}.{stamp}.lost"))) {
+    Ok(()) => Ok(()),
+    Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    Err(err) => Err(format!("{FILE}: {err}")),
+  }
+}
+
 pub fn electron(root: &Path, sealed: &[u8]) -> Result<String, Unreadable> {
   let Some(body) = sealed.strip_prefix(b"v10") else {
     return Err(Unreadable::new("unreadable", "not os_crypt's v10 format"));

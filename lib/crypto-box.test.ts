@@ -79,13 +79,13 @@ test('the golden legacy file still opens', () => {
 
 test('the envelope keeps its keys, order and field sizes', () => {
   const box = sealWithPin('1', Buffer.from('x'));
-  assert.deepEqual(Object.keys(box), ['v', 'salt', 'iv', 'tag', 'ct']);
+  assert.deepEqual(Object.keys(box), ['v', 'salt', 'iv', 'tag', 'ct', 'n']);
   assert.equal(box.v, 1);
   assert.equal(Buffer.from(box.salt, 'base64').length, 16);
   assert.equal(Buffer.from(box.iv, 'base64').length, 12);
   assert.equal(Buffer.from(box.tag, 'base64').length, 16);
-  // Same layout as the legacy writer, key for key.
-  assert.deepEqual(Object.keys(JSON.parse(legacySave('1', null))), Object.keys(box));
+  // Same layout as the legacy writer, key for key, with the cost after them.
+  assert.deepEqual([...Object.keys(JSON.parse(legacySave('1', null))), 'n'], Object.keys(box));
 });
 
 test('a wrong PIN or a flipped bit fails to open', () => {
@@ -373,4 +373,27 @@ test('a kept PIN goes to the bank only when neither the device nor a note speaks
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a box names the cost its key was derived at, and opens at that cost', async () => {
+  const cb = await import('./crypto-box.ts');
+  // New files: today's cost, written down.
+  const fresh = cb.sealWithPin('12345', Buffer.from('x'));
+  assert.equal(fresh.n, cb.COST);
+  assert.equal(cb.openWithPin('12345', cb.parseBox(JSON.parse(JSON.stringify(fresh)))!).toString(), 'x');
+  // A box from before names none: it is one of 2^15.
+  const { n: _n, ...old } = fresh;
+  assert.equal(cb.boxCost(cb.parseBox(old)!), 15);
+  assert.equal(cb.openWithPin('12345', cb.parseBox(old)!).toString(), 'x');
+  // A file sealed at a higher cost, as a later build may: this one opens it, and seals it again at that cost.
+  const salt = cb.newSalt();
+  const strong = await cb.deriveKey('12345', salt, 16);
+  const box = cb.parseBox(JSON.parse(JSON.stringify(cb.sealBox(strong, salt, Buffer.from('y')))))!;
+  assert.equal(box.n, 16);
+  assert.equal(cb.openWithPin('12345', box).toString(), 'y');
+  assert.throws(() => cb.openBox(cb.deriveKeySync('12345', salt), box));
+  // A key that is not scrypt's names no cost.
+  assert.equal('n' in cb.sealBox(crypto.randomBytes(32), salt, Buffer.from('z')), false);
+  // A cost below what every file had, or absurdly high, is no box.
+  for (const n of [1, 14, 21, 64, 15.5, '15', null]) assert.equal(cb.parseBox({ ...fresh, n }), null, String(n));
 });

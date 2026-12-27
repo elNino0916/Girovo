@@ -463,7 +463,7 @@ test('a statement answer is kept in a sealed file the PIN opens — and nowhere 
   const raw = fs.readFileSync(fileOf('kunde-b'), 'utf8');
   assert.equal(raw.includes('Musterstraße'), false);
   assert.equal(raw.includes('Miete'), false);
-  assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), ['ct', 'iv', 'salt', 'tag', 'v']);
+  assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), ['ct', 'iv', 'n', 'salt', 'tag', 'v']);
   // A fresh session (a new login) reads the same.
   const again = await store.loadHistory(fakeSession('24680', 'kunde-b'));
   assert.equal(again.status, 'ready');

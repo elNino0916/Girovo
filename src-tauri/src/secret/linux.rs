@@ -53,6 +53,23 @@ pub fn forget(_root: &Path) {
   }
 }
 
+/// Whether a secret is kept that this run could not read: only after a
+/// failed read, and only where the keyring is there (an item can be named),
+/// so the failure was reading it. Without a Secret Service nothing is kept
+/// at all, and a read that found no item found none. The keyring is not
+/// asked a second time: that could put its unlock prompt up again.
+pub fn kept(_root: &Path, after_error: bool) -> bool {
+  after_error && entry().is_ok()
+}
+
+/// The keyring's item goes: it holds nothing that opens.
+pub fn set_aside(_root: &Path) -> Result<(), String> {
+  match entry()?.delete_credential() {
+    Ok(()) | Err(Error::NoEntry) => Ok(()),
+    Err(err) => Err(err.to_string()),
+  }
+}
+
 /// How long an ask waits for Chromium's keyring at most: an unlock prompt
 /// left unanswered (or behind the start window) must not hold the start —
 /// the migration screen, the page's first ask, the shell secret's lock in
