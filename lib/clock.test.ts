@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockOffset, pickOffset, restoreClock, setClockOffset } from './clock.ts';
+import { clockOffset, offsetAmount, pickOffset, restoreClock, setClockOffset } from './clock.ts';
 
 test('two servers that agree set the clock, one alone or a quarrel does not', () => {
   assert.equal(pickOffset([]), null);
@@ -12,6 +12,13 @@ test('two servers that agree set the clock, one alone or a quarrel does not', ()
   assert.equal(pickOffset([10, 12, 3_600_000, 3_600_004]), null);
   assert.equal(pickOffset([0, 86_400_000]), null);
   assert.equal(pickOffset([Number.NaN, 5, 7]), 6);
+});
+
+test('how far off is said in minutes, hours or days', () => {
+  assert.deepEqual(offsetAmount(7 * 60_000 + 20_000), { unit: 'minutes', n: 7 });
+  assert.deepEqual(offsetAmount(-90 * 60_000), { unit: 'minutes', n: 90 });
+  assert.deepEqual(offsetAmount(3 * 3_600_000), { unit: 'hours', n: 3 });
+  assert.deepEqual(offsetAmount(-5 * 86_400_000), { unit: 'days', n: 5 });
 });
 
 test('the corrected Date moves the present and nothing else', () => {

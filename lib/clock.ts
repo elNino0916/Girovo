@@ -40,6 +40,18 @@ export function pickOffset(samples: readonly number[]): number | null {
   return Math.round(mid);
 }
 
+/** A device clock further off than this is said to the user (components/ClockNotice.tsx): five minutes. */
+export const FAR_OFF_MS = 5 * 60 * 1000;
+
+/** How far off, for a sentence: whole minutes below two hours, whole hours below two days, days from there. */
+export function offsetAmount(ms: number): { unit: 'minutes' | 'hours' | 'days'; n: number } {
+  const minutes = Math.round(Math.abs(ms) / 60_000);
+  if (minutes < 120) return { unit: 'minutes', n: minutes };
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return { unit: 'hours', n: hours };
+  return { unit: 'days', n: Math.round(hours / 24) };
+}
+
 const Real = Date;
 let offset = 0;
 let installed = false;

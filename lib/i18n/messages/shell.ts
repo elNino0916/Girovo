@@ -12,6 +12,17 @@ export const de = {
     renew: 'Neu anfangen',
     failed: 'Das hat nicht geklappt.',
   },
+  /** The device's clock is far off the PTB's time (components/ClockNotice.tsx, lib/clock.ts). */
+  clockOff: {
+    title: 'Die Uhr dieses Geräts geht falsch',
+    /** `amount`: clockAmount's words ("3 Stunden"); `behind`: the device's clock is behind. */
+    text: (amount: string, behind: boolean) => `Sie geht ${amount} ${behind ? 'nach' : 'vor'}. Girovo rechnet mit der richtigen Zeit.`,
+    hint: 'Stell die Uhr in den Einstellungen des Geräts richtig. Sonst kann die Anmeldung bei deiner Bank scheitern.',
+    ok: 'Verstanden',
+    minutes: (n: number) => (n === 1 ? '1 Minute' : `${n} Minuten`),
+    hours: (n: number) => (n === 1 ? '1 Stunde' : `${n} Stunden`),
+    days: (n: number) => (n === 1 ? '1 Tag' : `${n} Tage`),
+  },
   /** "Neu in Girovo 7" (components/NewInSeven.tsx): pages once after the update, and from Einstellungen → Über Girovo. */
   newInSeven: {
     title: 'Neu in Girovo 7',
@@ -526,6 +537,15 @@ export const en: typeof de = {
     retry: 'Try again',
     renew: 'Start over',
     failed: 'That didn’t work.',
+  },
+  clockOff: {
+    title: 'This device’s clock is wrong',
+    text: (amount, behind) => `It is ${amount} ${behind ? 'slow' : 'fast'}. Girovo uses the correct time.`,
+    hint: 'Set the clock in the device’s settings. Otherwise logging in to your bank may fail.',
+    ok: 'Got it',
+    minutes: (n) => (n === 1 ? '1 minute' : `${n} minutes`),
+    hours: (n) => (n === 1 ? '1 hour' : `${n} hours`),
+    days: (n) => (n === 1 ? '1 day' : `${n} days`),
   },
   newInSeven: {
     title: 'New in Girovo 7',

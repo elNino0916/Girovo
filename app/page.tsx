@@ -18,6 +18,7 @@ import { OFFICIAL } from '@/lib/edition';
 import { FloatingScrollbars } from '@/components/shell/FloatingScrollbars';
 import { ResetLeftNotice } from '@/components/settings/ResetApp';
 import { SecretLostNotice } from '@/components/SecretLostNotice';
+import { ClockNotice } from '@/components/ClockNotice';
 import { checkTerms, rereadTermsAtNextLogin } from '@/lib/terms';
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 
@@ -58,6 +59,7 @@ function AppLayers(): ReactNode {
         <ResetLeftNotice />
         {/* Desktop app only: this computer's secret is kept and does not open. */}
         <SecretLostNotice />
+        <ClockNotice />
         {/* Once: the first start, and the first start of Girovo 6. */}
         <Intro />
         {/* Once after the update to Girovo 7, over the first Übersicht. */}
