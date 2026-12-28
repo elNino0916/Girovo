@@ -20,6 +20,7 @@
 import { useEffect, useRef } from 'react';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { IS_ANDROID } from '@/lib/platform';
+import { useToday } from '@/components/useToday';
 import { PlusScreen } from './android/Plus';
 import { hasOverview } from '@/lib/account-overview';
 import { isDepot } from '@/lib/balances';
@@ -80,6 +81,8 @@ import { ManualContractDays } from './insights/AddContract';
  */
 export function Dashboard() {
   const frame = useDesktopFrame();
+  // Drawn again when the day changes: what a render reads from the clock is then today's (components/useToday.ts).
+  useToday();
   // The layers (a transfer and its approval, Konten anordnen, the inbox) are
   // mounted beside the shell, not in it: a window crossing 640px (resized,
   // zoomed) changes the shell, and a transfer in its TAN wait must not start

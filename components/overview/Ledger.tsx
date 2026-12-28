@@ -14,6 +14,7 @@
 
 import { useCallback, useId, useMemo, useState } from 'react';
 import { calendarMonths, filterTransactions, periodTotals, type SearchContext } from '@/lib/analytics';
+import { useToday } from '@/components/useToday';
 import { isDepot, namesList } from '@/lib/balances';
 import { keptStandIns, onScreenKeys, overviewFigures } from '@/lib/account-overview';
 import type { DateRange, StatementInfo } from '@/lib/app-types';
@@ -130,7 +131,9 @@ export function Ledger() {
     () => new Set(filterTransactions([...pendingOf.keys()], txFilter, searchCtx)),
     [pendingOf, txFilter, searchCtx],
   );
-  const groups = useMemo(() => withPending(groupByDay(filtered), [...pendingTxs]), [filtered, pendingTxs, t]);
+  // The day too: at midnight "Heute" moves on, and what was due tomorrow is due today.
+  const day = useToday();
+  const groups = useMemo(() => withPending(groupByDay(filtered), [...pendingTxs]), [filtered, pendingTxs, t, day]);
   const withBookings = shown.filter(hasBookings);
   // The accounts whose bank lists the Vorgemerkten only when asked: a panel each, behind the chip.
   const askable = shown.filter((a) => a.canPending);
