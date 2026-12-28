@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { counterpartyKey, txKey, type CategoryId, type CategoryPart } from '@/lib/categories';
+import { scrollInRoot } from '@/lib/scroll-in-root';
 import type { Merchant, SerializedTransaction } from '@/lib/fints-types';
 import { useT } from '@/lib/i18n/react';
 import { IS_ANDROID } from '@/lib/platform';
@@ -88,7 +89,7 @@ export function TxList({
   const endRef = useRef<HTMLSpanElement>(null);
   const skipList = (e: MouseEvent) => {
     e.preventDefault();
-    endRef.current?.scrollIntoView({ block: 'center' });
+    if (endRef.current) scrollInRoot(endRef.current, 'center');
     endRef.current?.focus({ preventScroll: true });
   };
 

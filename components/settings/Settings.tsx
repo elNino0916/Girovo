@@ -41,6 +41,7 @@
 
 import { createElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LOCALE_NAMES } from '@/lib/i18n/locale';
+import { scrollInRoot } from '@/lib/scroll-in-root';
 import { rich, useLocale, useT } from '@/lib/i18n/react';
 import { OFFICIAL } from '@/lib/edition';
 import { SPONSOR_URL, SUPPORT_URL, WEBSITE_URL, imprintUrl, privacyUrl, termsUrl } from '@/lib/links';
@@ -235,7 +236,8 @@ export function Settings() {
     clearSettingsTarget();
     const row = document.querySelector<HTMLElement>(`[data-setting="${settingsTarget}"]`);
     if (!row) return;
-    row.scrollIntoView({ block: 'center' });
+    // Only the page scrolls: scrollIntoView moved the window's frame as well (lib/scroll-in-root.ts).
+    scrollInRoot(row, 'center');
     // The row itself when it is what is pressed, else the control in it.
     (row.matches('button, a[href]') ? row : row.querySelector<HTMLElement>(
       'button:not(:disabled), [role="button"]:not(:disabled), [role="switch"]:not(:disabled), [role="combobox"], select, input, a[href]',

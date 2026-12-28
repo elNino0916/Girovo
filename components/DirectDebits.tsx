@@ -8,6 +8,7 @@
 
 import { useCallback, useId, useMemo, useState } from 'react';
 import { bankAnswerLines } from '@/lib/bank-answer';
+import { scrollInRoot } from '@/lib/scroll-in-root';
 import { matchDirectDebit, mayBeListed, mayReturn } from '@/lib/direct-debits';
 import type { ReturnReason, SerializedAccount, SerializedDirectDebit, SerializedTransaction } from '@/lib/fints-types';
 import { fmtDate, fmtIban, isoDate, toLocalDate } from '@/lib/format';
@@ -269,7 +270,7 @@ function useShowDirectDebits() {
     // Two frames: the page mounts in the first.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const tile = document.getElementById(DIRECT_DEBITS_ID);
-      tile?.scrollIntoView({ block: 'start' });
+      if (tile) scrollInRoot(tile, 'start');
       tile?.querySelector<HTMLElement>('[data-focus-target]')?.focus({ preventScroll: true });
     }));
   }, [openOrders]);

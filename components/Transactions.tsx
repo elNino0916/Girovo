@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { calendarMonths, daysLabel, filterTransactions, searchReport, txMatcher, type SearchContext } from '@/lib/analytics';
+import { scrollInRoot } from '@/lib/scroll-in-root';
 import { EMPTY_FILTER } from '@/lib/app-types';
 import { isCardAccount } from '@/lib/balances';
 import type { SerializedTransaction } from '@/lib/fints-types';
@@ -143,7 +144,7 @@ export function Transactions() {
     const raf = requestAnimationFrame(() => {
       answeredFocusNonce = txFocusNonce;
       const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      sectionRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+      if (sectionRef.current) scrollInRoot(sectionRef.current, 'start', reduce ? 'auto' : 'smooth');
       headingRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(raf);

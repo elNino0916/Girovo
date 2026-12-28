@@ -19,6 +19,7 @@ import { Alert, Button, Disclosure, DotList, EmptyState, ErrorState, IconButton,
 import { BackIcon, ChevronIcon, Icon, PlusIcon } from './icons';
 import { AddContractDialog } from './insights/AddContract';
 import { namesList } from '@/lib/balances';
+import { scrollInRoot } from '@/lib/scroll-in-root';
 import { fmtRange, presetRange } from '@/lib/format';
 import type { Messages } from '@/lib/i18n';
 import { rich, useT } from '@/lib/i18n/react';
@@ -114,7 +115,7 @@ export function Contracts() {
     const show = () => {
       if (!takeContractsWanted()) return;
       if (frame) setContractsOpen(true);
-      else requestAnimationFrame(() => contractsHead.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+      else requestAnimationFrame(() => { if (contractsHead.current) scrollInRoot(contractsHead.current, 'start', 'smooth'); });
     };
     show();
     window.addEventListener(SHOW_CONTRACTS_EVENT, show);
