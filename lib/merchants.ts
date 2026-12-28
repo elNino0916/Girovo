@@ -214,6 +214,11 @@ const KNOWN_DOMAINS: Record<string, { domain: string; label: string }> = {
   'g2a.com': { domain: 'g2a.com', label: 'G2A.COM' },
   'deutsche post': { domain: 'deutschepost.de', label: 'Deutsche Post' },
   'netflix': { domain: 'netflix.com', label: 'Netflix' },
+  // Written four ways on statements, and the brand answers to a domain per country.
+  'mcdonalds': { domain: 'mcdonalds.com', label: 'McDonald’s' },
+  'mc donalds': { domain: 'mcdonalds.com', label: 'McDonald’s' },
+  'mcdonald s': { domain: 'mcdonalds.com', label: 'McDonald’s' },
+  'mc donald s': { domain: 'mcdonalds.com', label: 'McDonald’s' },
   'steam': { domain: 'steampowered.com', label: 'Steam' },
   // Steam's card descriptor. Pinned: the brand answers to three domains.
   'steam purchase': { domain: 'steampowered.com', label: 'Steam' },

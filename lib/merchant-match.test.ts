@@ -158,3 +158,16 @@ test("Deutsche Bahn's companies are Deutsche Bahn, not a search", () => {
   assert.equal(knownInstitution('Deutsche Bank AG'), null);
   assert.equal(knownInstitution('DB Privat- und Firmenkundenbank AG'), null);
 });
+
+test('a branch number at the end is not part of the chain', () => {
+  const towns = new Set(['koblenz']);
+  const cores = (name: string) => candidates(name, undefined, { towns }).map((r) => r.core);
+  assert.deepEqual(cores('MCDONALDS 1234'), ['mcdonalds 1234', 'mcdonalds']);
+  assert.ok(cores('MCDONALDS REST. 0815 KOBLENZ').includes('mcdonalds'));
+  assert.ok(cores('MC DONALDS 77').includes('mc donalds'));
+  assert.ok(cores('Burger King 4711 Koblenz').includes('burger king'));
+  // The whole name first, and no chain made of a number or of too little.
+  assert.equal(cores('Studio 54')[0], 'studio 54');
+  assert.deepEqual(cores('A1 24'), ['a1 24']);
+  assert.deepEqual(cores('Rewe'), ['rewe']);
+});

@@ -564,6 +564,9 @@ export function merchantHint(purpose?: string | null): string | null {
  * before the ambiguous two-letter core, and the two-letter core is only
  * accepted on an exact label or alias hit.
  */
+/** Words a terminal puts before a branch's number: "REST. 0815", "FIL 12", "NR 7". */
+const BRANCH_WORDS = new Set(['rest', 'restaurant', 'fil', 'filiale', 'nr', 'no', 'store', 'markt', 'shop']);
+
 export function candidates(
   raw: string,
   purpose?: string,
@@ -623,6 +626,23 @@ export function candidates(
     const last = afterLeading[afterLeading.length - 1];
     if (afterLeading.length > 1 && (PLACE_NAMES.has(last) || opts.towns?.has(last))) {
       push(stripTrailing(afterLeading.slice(0, -1), LEGAL_AND_QUALIFIERS), 0.85);
+    }
+
+    // A branch's number, as a card terminal adds it, with or without the town
+    // behind it: "MCDONALDS 1234", "MCDONALDS REST. 0815 KOBLENZ". The chain is
+    // what stands before it. Tried last, and only where a name of four letters
+    // or more is left: the number may also be the brand's ("Studio 54").
+    {
+      const isTown = (t: string) => PLACE_NAMES.has(t) || !!opts.towns?.has(t);
+      let rest = afterLeading;
+      if (rest.length > 2 && isTown(rest[rest.length - 1])) rest = rest.slice(0, -1);
+      let end = rest.length;
+      while (end > 1 && /^\d+$/.test(rest[end - 1])) end -= 1;
+      if (end < rest.length) {
+        if (end > 1 && BRANCH_WORDS.has(rest[end - 1])) end -= 1;
+        const chain = stripTrailing(rest.slice(0, end), LEGAL_AND_QUALIFIERS);
+        if (chain.join('').length >= 4 && chain.every((t) => /[a-z]/.test(t))) push(chain, 0.85);
+      }
     }
 
     if (
