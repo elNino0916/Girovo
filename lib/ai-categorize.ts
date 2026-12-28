@@ -18,7 +18,7 @@ import type { GuessableCategory } from './category-guess';
 import { counterpartyName, counterpartyRuleKeys, isCategoryId, txCreditorId } from './categories.ts';
 import { isCardPurpose } from './card-purpose.ts';
 import { bankDay } from './format.ts';
-import { isBusinessBooking, looksLikePerson } from './merchant-match.ts';
+import { isBusinessBooking, mayBePerson } from './merchant-match.ts';
 import { EXAMPLE_MIN, NANO_CATEGORY_LIST, NANO_PROMPT_VERSION, NANO_SYSTEM, nanoBookingText, parseNanoAnswer, prepareName, preparedSimilarity, type PreparedName } from './nano-categories.ts';
 import { parsePurpose } from './sepa-purpose.ts';
 
@@ -34,7 +34,7 @@ export type AiGroup = {
   txs: SerializedTransaction[];
   /** The booking the rule is set on: the newest whose own key is `key`, so the rule lands under it. */
   anchor: SerializedTransaction;
-  /** Reads as a private person: the review leaves it unchecked. */
+  /** May be a private person (merchant-match.ts mayBePerson): the review leaves it unchecked. */
   person: boolean;
 };
 
@@ -132,7 +132,7 @@ export function aiGroups(
     if (!name) continue;
     // A card payment or a direct debit is always a business's.
     const business = moved.some((t) => isBusinessBooking(t) || !!txCreditorId(t));
-    candidates.push({ key, name, purpose: promptPurpose(anchor), txs: moved, anchor, person: looksLikePerson(name, business) });
+    candidates.push({ key, name, purpose: promptPurpose(anchor), txs: moved, anchor, person: mayBePerson(name, business) });
   }
   candidates.sort((a, b) => b.txs.length - a.txs.length || newestFirst(a.txs[0], b.txs[0]));
   // Two spellings of one name reach each other's bookings: the first rule

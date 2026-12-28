@@ -356,6 +356,24 @@ export function looksLikePerson(raw: string, businessBooking = false): boolean {
   return tokens.length > 0 && !hasCorporateMarker(tokens) && looksPersonal(tokens);
 }
 
+/**
+ * Whether a counterparty may be a private person, for a default that should
+ * err on the careful side (the Girovo AI review leaves such a row unticked):
+ * looksLikePerson, or two or three plain words with nothing corporate about
+ * them. The list of given names knows the common German ones; a name from
+ * anywhere else has only its shape to go by. Too wide for the logo lookup's
+ * veto, where a wrong yes costs a shop its mark: there looksLikePerson decides.
+ */
+export function mayBePerson(raw: string, businessBooking = false): boolean {
+  if (businessBooking) return false;
+  if (looksLikePerson(raw)) return true;
+  const dec = stripDecoration(raw);
+  if (!dec || hostIn(dec)) return false;
+  const tokens = tokenize(dec);
+  if (tokens.length < 2 || tokens.length > 3 || hasCorporateMarker(tokens)) return false;
+  return tokens.every((t) => t.length >= 2 && /^\p{L}+$/u.test(t));
+}
+
 // ---------------------------------------------------------------------------
 // Bookings whose counterparty cannot be a private person
 // ---------------------------------------------------------------------------

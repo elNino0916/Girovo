@@ -74,6 +74,22 @@ test('a private person is marked, a direct debit never', () => {
   assert.equal(club?.person, false, 'a creditor collects it');
 });
 
+test('a name the list of given names does not know still counts as a possible person', async () => {
+  const { mayBePerson, looksLikePerson } = await import('./merchant-match.ts');
+  // Made-up names from outside the German list: only their shape says so.
+  for (const name of ['Zdravko Petrovski', 'NGOZI ADEYEMI', 'Thi Lan Nguyen']) {
+    assert.equal(looksLikePerson(name), false, name);
+    assert.equal(mayBePerson(name), true, name);
+    assert.equal(mayBePerson(name, true), false, `${name} on a direct debit`);
+  }
+  for (const name of ['Stadtwerke Musterstadt GmbH', 'AMAZON.DE', 'Rewe', 'Shop 24 Online', 'Allianz Versicherung AG']) {
+    assert.equal(mayBePerson(name), false, name);
+  }
+  const transfer = (day: string) => mt940({ day, amount: -20, gvc: '116', text: 'UEBERWEISUNG', name: 'Zdravko Petrovski', iban: IBAN.person, purpose: 'Rate' });
+  const [group] = aiGroups([transfer('2026-09-05'), transfer('2026-09-06')], categoryOf());
+  assert.equal(group.person, true);
+});
+
 test('the prompt is the benchmark’s, and answers are remembered per prompt and version', () => {
   const g = { name: 'Atelier Fadenlauf', purpose: '' };
   assert.deepEqual(aiPrompt(g), { system: NANO_SYSTEM, user: AI_CATEGORY_LIST + nanoBookingText(g.name, g.purpose), maxTokens: 8 });
