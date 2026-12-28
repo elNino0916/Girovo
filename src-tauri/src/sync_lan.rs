@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use tauri::Manager;
 
@@ -302,7 +302,7 @@ impl LanShelf {
       Ok(d) => d,
       Err(status) => return status,
     };
-    let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let millis = crate::clock::now_ms();
     let tmp = PathBuf::from(format!("{}.{}.{millis}.tmp", file.display(), std::process::id()));
     if std::fs::write(&tmp, &data).is_err() {
       let _ = std::fs::remove_file(&tmp);

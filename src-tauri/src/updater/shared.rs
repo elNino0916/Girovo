@@ -71,8 +71,29 @@ pub fn note(file: &Path, line: &str) {
   let _ = write_note(file, line, now());
 }
 
+/// The name the app gives the update program how far this computer's clock is off (milliseconds; src/clock.rs).
+pub const CLOCK_OFFSET_ENV: &str = "GIROVO_CLOCK_OFFSET_MS";
+
+/// How far the clock is off, in milliseconds: the app sets it (src/clock.rs), the update program
+/// reads what the app handed it at its start. i64::MIN: not looked up yet.
+static CLOCK_OFFSET_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(i64::MIN);
+
+#[allow(dead_code)] // The app's; the update program only reads the variable.
+pub fn set_clock_offset(ms: i64) {
+  CLOCK_OFFSET_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The time by the PTB's servers where the app knew it: this file is also the update
+/// program's (update-helper), which asks no server itself.
 fn now() -> u64 {
-  SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+  use std::sync::atomic::Ordering::Relaxed;
+  let mut offset = CLOCK_OFFSET_MS.load(Relaxed);
+  if offset == i64::MIN {
+    offset = std::env::var(CLOCK_OFFSET_ENV).ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+    CLOCK_OFFSET_MS.store(offset, Relaxed);
+  }
+  let ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+  ((ms + offset).max(0) / 1000) as u64
 }
 
 fn write_note(file: &Path, line: &str, at: u64) -> io::Result<()> {

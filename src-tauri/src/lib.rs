@@ -105,6 +105,8 @@ pub fn run() {
     .setup(|app| {
       // Before any window: a copy stuck on its way out would freeze this one's page (leftover.rs).
       leftover::end_stuck_copies();
+      // The time by the PTB's servers, for this side too (clock.rs).
+      clock::start();
       // Linux: a SIGTERM quits cleanly, the page's writes first.
       #[cfg(target_os = "linux")]
       leftover::quit_on_sigterm(app.handle().clone());

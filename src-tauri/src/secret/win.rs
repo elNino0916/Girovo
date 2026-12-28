@@ -98,7 +98,7 @@ pub fn kept(root: &Path, _after_error: bool) -> bool {
 
 /// The kept secret out of the way, never deleted: shell-secret.dpapi.<time>.lost.
 pub fn set_aside(root: &Path) -> Result<(), String> {
-  let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+  let stamp = crate::clock::now_ms();
   match std::fs::rename(root.join(FILE), root.join(format!("{FILE}.{stamp}.lost"))) {
     Ok(()) => Ok(()),
     Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),

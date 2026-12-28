@@ -30,7 +30,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
 
@@ -56,7 +56,7 @@ const FINISH_PAUSE: Duration = Duration::from_millis(400);
 pub const LEFT_PREF: &str = "fints.reset.left";
 
 fn now() -> u64 {
-  SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+  crate::clock::now_secs()
 }
 
 #[tauri::command]
