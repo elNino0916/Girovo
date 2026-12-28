@@ -17,7 +17,7 @@
 //
 // Pure: no path aliases, `.ts` on sibling imports.
 
-import { aboutBookings, continuesFrom, followUp, ordersSomething } from './ask-followup.ts';
+import { aboutBookings, asksSpan, continuesFrom, followUp, ordersSomething } from './ask-followup.ts';
 import type { CategoryId } from './categories.ts';
 import {
   ASKABLE, asksTotal, compareFromQuestion, dirFromQuestion, kindFromQuestion, listDir, nameFromPayees, perFromQuestion, periodFromQuestion,
@@ -151,6 +151,8 @@ const YEAR_WORD = /\b(?:jahr\w*|jahrlich\w*|year\w*|annual\w*)\b/;
  * the bookings, or null (no JSON, nothing usable: the rules read it instead).
  */
 export function checkPlan(raw: string | null, ctx: PlanContext): PlanResult {
+  // "Von wann ist das?" after an answer: that answer's days, whatever a model reads into "wann".
+  if (ctx.prev?.query && asksSpan(ctx.question)) return { plan: { ...ctx.prev.query, span: true } };
   if (!raw) return null;
   const json = /\{[\s\S]*\}/.exec(raw)?.[0];
   if (!json) return null;

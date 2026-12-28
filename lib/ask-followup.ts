@@ -80,12 +80,37 @@ const CONTINUES = /^(?:und|and|aber|but|auch|also|dann|then|nur|only|was ist mit
  */
 export function continuesFrom(question: string): boolean {
   const q = question.trim().replace(/[?!.]+$/, '');
-  if (CONTINUES.test(q)) return true;
+  if (CONTINUES.test(q) || asksSpan(q)) return true;
   // "Zeig sie mir", "Zeig mir die Umsätze": the bookings of the question before.
   if (SHOW_THEM.test(q)) return true;
   // A short message goes on only when it says something about the bookings ("Pro Monat",
   // "Wie oft?"); "Danke!", "Ok", "Hallo" are small talk, not the question before again.
   return q.split(/\s+/).filter(Boolean).length <= 3 && !ordersSomething(q) && saysSomething(q);
+}
+
+// i18n-data-start
+const SPAN_TAIL = '(?: (?:ist|sind|war|waren|gilt|gelten|geht|gehen|reicht|reichen|stammt|stammen|z(?:ä|ae)hlt|is|are|was|were|does|do))?'
+  + '(?: (?:das|dies|es|die|der|diese|dieser|that|this|it|those|these))?'
+  + '(?: (?:zahl|summe|betrag|ums(?:ä|ae)tze|ausgaben|daten|zeitraum|antwort|figure|sum|amount|number|transactions|data|answer|cover|from))?(?: (?:genau|denn|eigentlich|alles|exactly))?';
+const SPAN = new RegExp(
+  '^(?:und |and |aber |but )?(?:'
+  + `(?:von|ab|seit|bis) wann(?: bis wann)?${SPAN_TAIL}`
+  + `|(?:f(?:ü|ue)r |aus |in |(?:ü|ue)ber |um )?welche[nmrs]? (?:zeitraum|zeit|zeitspanne|tage|monate|datum)${SPAN_TAIL}`
+  + `|(?:from|since|until) when${SPAN_TAIL}`
+  + `|(?:(?:for|over|in) )?(?:what|which) (?:period|time ?frame|time range|time|dates?|days|months)${SPAN_TAIL}`
+  + ')$',
+);
+// i18n-data-end
+
+/**
+ * Whether a message asks which days the answer before it covers: "Von wann
+ * ist das?", "Welcher Zeitraum?", "From when is that?". Only the whole
+ * message, and only about "das": "Seit wann zahle ich Netflix?" is a question
+ * of its own.
+ */
+export function asksSpan(question: string): boolean {
+  const q = question.toLocaleLowerCase('de').replace(/[?!.,;:„“"'()]/g, ' ').replace(/\s+/g, ' ').trim();
+  return SPAN.test(q);
 }
 
 /** Whether a message names anything a reading is made of: a kind, a ranking, a period, a topic, a direction. */
@@ -107,6 +132,8 @@ const ONE_WAY_KINDS = new Set<AskQuery['kind']>(['rank', 'average', 'compare', '
 /** The question read on its own (lib/nano-ask.ts readQuestion), completed from the one before it. */
 export function followUp(prev: AskQuery | null, question: string, read: AskQuery, today: string, readPeriod = false): AskQuery {
   if (!prev || !continuesFrom(question)) return read;
+  // "Von wann ist das?": the question before, as it was, with its days said.
+  if (asksSpan(question)) return { ...prev, span: true };
   // "Und im Monat davor?", "And the month before?": the month before the one asked about, not last month.
   const before = MONTH_BEFORE.test(question) ? monthBefore(prev.period, today) : null;
   const namedPeriod = !!(before || readPeriod || compareFromQuestion(question, today) || periodFromQuestion(question, today));

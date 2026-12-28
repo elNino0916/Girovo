@@ -169,3 +169,24 @@ test('a period asked after a comparison is that period\'s sum, not a comparison 
   assert.equal(next.against, undefined);
   assert.deepEqual(next.period, { kind: 'month', month: '2026-09' });
 });
+
+test('"Von wann ist das?" asks for the days of the answer before, and is no question of its own', async () => {
+  const { asksSpan } = await import('./ask-followup.ts');
+  const { readAsked } = await import('./ask-read.ts');
+  for (const q of ['von wann ist das', 'Von wann bis wann?', 'Welcher Zeitraum ist das?', 'aus welchem Zeitraum', 'Seit wann?', 'und von wann sind die Umsätze',
+    'From when is that?', 'What period?', 'which dates does that cover']) {
+    assert.equal(asksSpan(q), true, q);
+    assert.equal(continuesFrom(q), true, q);
+  }
+  for (const q of ['Seit wann zahle ich Netflix?', 'Wann kam das letzte Gehalt?', 'Von wann ist die letzte Miete?', 'When did I last pay Rewe?', 'Welche Ausgaben im Zeitraum März?']) {
+    assert.equal(asksSpan(q), false, q);
+  }
+  const first = read('Wie viel habe ich ausgegeben?');
+  const input = { today, own: [], reading: null };
+  // The question before, untouched, with the mark; a model's reading of "wann" changes nothing.
+  assert.deepEqual(readAsked('von wann ist das', first, input), { query: { ...first, span: true }, by: 'rules' });
+  assert.deepEqual((readAsked('von wann ist das', first, { ...input, reading: { dir: 'in', category: 'income', search: null } }) as { query: AskQuery }).query, { ...first, span: true });
+  assert.deepEqual(followUp(first, 'Von wann ist das?', read('Wann zuletzt?'), today), { ...first, span: true });
+  // The next follow-up does not keep the mark.
+  assert.equal('span' in followUp({ ...first, span: true }, 'Und im Oktober?', read('Und im Oktober?'), today), false);
+});

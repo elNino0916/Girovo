@@ -63,6 +63,8 @@ export type AskQuery = {
   against?: AskPeriod;
   /** kind 'average': per month (the default, also when left out) or per year ("pro Jahr", "jährlich"). */
   per?: 'month' | 'year';
+  /** A follow-up asked which days the answer before covers ("Von wann ist das?"): the same answer, its days said first. */
+  span?: true;
 };
 
 /** The categories Nano may name: those a question can mean. */

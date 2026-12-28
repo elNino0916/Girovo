@@ -411,6 +411,8 @@ export function AnswerText({ answer, own, show, scopeAll, onShown, written, styl
     }
   }
   // The first answer of a conversation may open with the user's first name.
+  // "Von wann ist das?": the days first, then the answer they belong to.
+  if (q.span && answer.from && answer.to) lines.unshift([words.span(range)]);
   if (address && lines.length) lines[0] = addressed(lines[0], address);
   if (answer.partial) lines.push([words.partial(fmtDate(answer.from))]);
   if (aside > 0) lines.push([t.insights.analysis.foreignBookings(aside)]);
@@ -481,7 +483,7 @@ function WrittenText({ text, answer, open }: {
 
 /** What an answer's figures are: Gemma's sentences belong to these, and are written again when they change. */
 // The language too: a sentence is said in the language it was written in, or written again.
-const answerKey = (a: AskAnswer) => JSON.stringify([writerLang(), a.cents, a.count, a.from, a.to, a.partial, a.outside, a.outCents, a.inCents, a.rank?.length, a.rank?.slice(0, 5).map((r) => r.cents), a.latest?.[0]?.amount]);
+const answerKey = (a: AskAnswer) => JSON.stringify([writerLang(), a.query.span === true, a.cents, a.count, a.from, a.to, a.partial, a.outside, a.outCents, a.inCents, a.rank?.length, a.rank?.slice(0, 5).map((r) => r.cents), a.latest?.[0]?.amount]);
 
 /** Turns being written: each asked of Gemma once at a time. */
 const writing = new Set<string>();
@@ -503,7 +505,7 @@ function useWriter(
   useEffect(() => {
     // Only the newest turn is written: older ones keep what they had, so a new question never waits behind them.
     // The plain tone is the app's own lines, never Gemma's (lib/gemma-writer.ts).
-    if (!ready || !answer || turn.seed || turn.edited || answer.query.kind === 'list' || !turn.question || current || !latest || !writesTone(style.tone)) return;
+    if (!ready || !answer || turn.seed || turn.edited || answer.query.kind === 'list' || answer.query.span || !turn.question || current || !latest || !writesTone(style.tone)) return;
     const job = `${turn.id}:${key}`;
     if (writing.has(job)) return;
     writing.add(job);
@@ -515,7 +517,8 @@ function useWriter(
       .finally(() => writing.delete(job));
   }, [ready, answer, turn.id, turn.question, turn.seed, turn.edited, key, current, ctx, own, latest, style, details, address]);
   // A reading changed by a chip is said by the template: Gemma's sentences were about the question as asked.
-  if (!ready || !answer || turn.seed || turn.edited || answer.query.kind === 'list' || !writesTone(style.tone)) return { pending: false };
+  // So are the days of the answer before ("Von wann ist das?"): the app's own line says them.
+  if (!ready || !answer || turn.seed || turn.edited || answer.query.kind === 'list' || answer.query.span || !writesTone(style.tone)) return { pending: false };
   if (!current) return { pending: latest };
   return { pending: false, text: turn.written || undefined };
 }

@@ -11,7 +11,7 @@
 //
 // Pure: no path aliases, `.ts` on sibling imports.
 
-import { aboutBookings, continuesFrom, followUp, ordersSomething, saysItContinues } from './ask-followup.ts';
+import { aboutBookings, asksSpan, continuesFrom, followUp, ordersSomething, saysItContinues } from './ask-followup.ts';
 import { intentOf, type AskIntent } from './ask-intents.ts';
 import { readQuestion, type AskQuery, type NanoReading } from './nano-ask.ts';
 
@@ -40,6 +40,8 @@ export function readAsked(question: string, prev: AskQuery | null, input: ReadIn
   if (intent) return { intent };
   // An order ("Und überweise 500 Euro an Lea") is never read as a question, follow-up or not.
   if (ordersSomething(question)) return { offTopic: true };
+  // "Von wann ist das?" after an answer: that answer again, with its days said.
+  if (prev && asksSpan(question)) return { query: { ...prev, span: true }, by: 'rules' };
   const rules = readQuestion(question, null, today, own);
   if (input.plan) return { query: input.plan, by: 'plan' };
   // A message that goes on from the question before is never small talk: "Und sie mir?" keeps its topic.

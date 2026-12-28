@@ -84,6 +84,8 @@ export const de = {
   noWholeMonth: 'Noch kein voller Monat geladen. Das ist die Summe.',
   none: 'Keine passenden Umsätze',
   noneHint: (range: string) => `Keiner der geladenen Umsätze (${range}) passt.`,
+  /** "Von wann ist das?": the days the answer before covers. */
+  span: (range: string) => `Das gilt für ${range}.`,
   outside: 'Für diesen Zeitraum sind keine Umsätze geladen.',
   partial: (day: string) => `Erst ab ${day} geladen. Es kann mehr gewesen sein.`,
   atLeast: 'mind.',
@@ -778,6 +780,7 @@ export const en: typeof de = {
   noWholeMonth: 'No whole month loaded yet. This is the total.',
   none: 'No matching transactions',
   noneHint: (range) => `None of the loaded transactions (${range}) match.`,
+  span: (range) => `That covers ${range}.`,
   outside: 'No transactions are loaded for this period.',
   partial: (day) => `Only loaded from ${day}. There may have been more.`,
   atLeast: 'at least',

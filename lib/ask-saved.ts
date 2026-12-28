@@ -144,6 +144,7 @@ export function sanitizeQuery(raw: unknown, isCategory: IsCategory): AskQuery | 
     q.against = against;
   }
   if (raw.per === 'month' || raw.per === 'year') q.per = raw.per;
+  if (raw.span === true) q.span = true;
   return q;
 }
 
