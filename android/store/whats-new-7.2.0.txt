@@ -1,0 +1,12 @@
+<en-US>
+• Choose Girovo's colour: green, turquoise, blue, violet, pink or grey
+• Pending payments now appear in the list with your other transactions
+• Switching on the fingerprint asks for your profile password
+• Security fixes from an independent review
+</en-US>
+<de-DE>
+• Wähle Girovos Farbe: Grün, Türkis, Blau, Violett, Rosa oder Grau
+• Vorgemerkte Umsätze stehen jetzt in der Liste bei den anderen
+• Den Fingerabdruck einzuschalten fragt nach deinem Profilpasswort
+• Sicherheitskorrekturen aus einer unabhängigen Prüfung
+</de-DE>

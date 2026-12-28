@@ -1,0 +1,1 @@
+Girovo 7.2: Choose Girovo's colour: green, turquoise, blue, violet, pink or grey. Pending payments now appear in the list with your other transactions. Switching on the fingerprint asks for your profile password. Plus security fixes from an independent review.
