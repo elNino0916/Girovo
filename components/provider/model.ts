@@ -112,6 +112,8 @@ export type AddBankState = {
   error: string | null;
   /** Android: this login's PIN, which the first login's fingerprint opened — the form tries it at once. */
   openedPin: string | null;
+  /** Started by Girovo after the first login, with a kept PIN: its sheet stays out of sight while all goes well. */
+  auto: boolean;
 };
 
 export type ToastTone = 'info' | 'error' | 'success';

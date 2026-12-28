@@ -2169,6 +2169,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     clearTransients();
     setAddBank({
       step: from ? 'credentials' : 'bank',
+      auto: false,
       bank: from?.bank ?? null,
       prefill: from?.userId ? { blz: from.bank.blz, userId: from.userId } : null,
       tanMethods: [], selectedMethod: null, mediaChoice: null, error: null, openedPin: null,

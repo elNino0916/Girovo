@@ -33,6 +33,7 @@
 // This file is the hook; the types it hands out, its constants and the pure
 // helpers it calls are in provider/model.ts (re-exported here).
 
+import { closesShort } from '@/lib/closes-short';
 import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
 } from 'react';
@@ -1630,13 +1631,16 @@ function useFintsState() {
         const known = balancesRef.current[acct];
         const day = dayKey(balance.date);
         const knownDay = known ? dayKey(known.date) : '';
-        if (day && knownDay && day < knownDay) {
+        if (closesShort(balance, known)) {
           // Cut short: the statement ends before a balance this session
           // already holds. Never just "an old closing date" — a quiet
           // account's :62F: carries the day of its last booking, and the
           // first load has nothing newer to compare with.
           const end = deliveredEnd(list, blockList);
           if (end && end < span.to) coveredTo = end > ask.from ? end : ask.from;
+        } else if (day && knownDay && day < knownDay) {
+          // The same figure on an earlier day: a quiet account, nothing left out (closesShort).
+          // The balance read today stays, with its day.
         } else {
           balancesRef.current = { ...balancesRef.current, [acct]: balance };
           setBalances((b) => ({ ...b, [acct]: balance }));
@@ -1671,7 +1675,8 @@ function useFintsState() {
       if (coveredTo !== span.to) {
         // The list, the Kontoverlauf and a printed statement all go by the
         // span recorded above; this says why it is shorter than asked for.
-        toast(msgs().provider.reads.cutShort(fmtDate(toLocalDate(coveredTo))), 'info', 8000);
+        // Not after a read nobody asked for (the login's own, one per account): the list's span says it.
+        if (!opts.quiet) toast(msgs().provider.reads.cutShort(fmtDate(toLocalDate(coveredTo))), 'info', 8000);
       }
       void resolveMerchants(pending?.length ? [...list, ...pending] : list);
       void matchReceiptsRef.current(acct, list);
@@ -3631,7 +3636,8 @@ function useFintsState() {
       setSelectedMethodBoth(data.selectedTanMethod);
       setTanMethodsBoth(data.selectedTanMethod ? [data.selectedTanMethod] : []);
       setDeviceRemembered(true);
-      if (!data.withoutApproval) toast(msgs().provider.login.deviceRecognised);
+      // Not at a start through the profile: every bank opens that way then, at every start.
+      if (!data.withoutApproval && !profileRef.current.open) toast(msgs().provider.login.deviceRecognised);
       afterAccountsReady(data.accounts || []);
     } else if ('tanMethods' in data) {
       setTanMethodsBoth(data.tanMethods || []);
@@ -4432,7 +4438,8 @@ function useFintsState() {
         .then(() => loadLinkedHistory(link))
         .catch(() => { /* that bank's answers are then simply not kept */ });
     }
-    toast(msgs().banks.added(chosen.name, joined.added.length), 'success');
+    // Said for a bank the user logged in to, not for the ones Girovo logs in itself at every start.
+    if (!flow.auto) toast(msgs().banks.added(chosen.name, joined.added.length), 'success');
     // A bank logged in on its own after the fingerprint leaves the account on
     // screen where it was: the user did not ask for that bank.
     if (!flow.auto) selectAccount(joined.added[0]);
@@ -5768,10 +5775,10 @@ function useFintsState() {
   /** The add flow as the sheet reads it, its error in the language on screen. */
   const addBank = useMemo((): AddBankState | null => {
     if (!addBankKept) return null;
-    const { step, bank: chosen, prefill, tanMethods: methods, selectedMethod: picked, mediaChoice: devices, error, openedPin } = addBankKept;
+    const { step, bank: chosen, prefill, tanMethods: methods, selectedMethod: picked, mediaChoice: devices, error, openedPin, auto } = addBankKept;
     return {
       step, bank: chosen, prefill, tanMethods: methods, selectedMethod: picked, mediaChoice: devices,
-      error: error === null ? null : written(error, texts), openedPin,
+      error: error === null ? null : written(error, texts), openedPin, auto,
     };
   }, [addBankKept, texts]);
 
