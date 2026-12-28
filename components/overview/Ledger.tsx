@@ -34,14 +34,14 @@ import { TxList } from '../transactions/TxList';
 import { sinceShort } from './AccountsOverview';
 import { AiNoteLine } from './AiNoteLine';
 import { daySpan } from './MonthFigures';
-import { Button, FilterChip, IconButton, Overlay, Sheet, Spinner } from '../ui';
+import { Button, FilterChip, IconButton, Overlay, Sheet, Skeleton, Spinner } from '../ui';
 import { PendingPanel } from '../transactions/PendingPanel';
 import { hasBookings, useAccountValue, useLayers } from './layers';
 
 export function Ledger() {
   const {
     txByAccount, statementInfo, categoryOf, merchants, noteOf, receiptKeys, brandNames, accountLabel,
-    loadTransactions, loadAllBalances, loadingAllBalances, loadingAccount, busy, banks, accounts, accountsHidden,
+    loadTransactions, loadAllBalances, loadingAllBalances, starting, loadingAccount, busy, banks, accounts, accountsHidden,
     txFilter, setTxFilter, range, applyRange, savedRange, applySavedRange, balanceAt, portfolios, vault, pendingCache,
   } = useFints();
   const [pendingOpen, setPendingOpen] = useState(false);
@@ -71,7 +71,9 @@ export function Ledger() {
   const allTicked = shown.length === layers.length && keptUnticked === 0;
   const standIns = allTicked ? kepts : [];
   const absentNow = allTicked ? absent : [...absent, ...standInBanks.map((b) => b.name)];
-  const figures = overviewFigures(shown, valueOf, absentNow.length, standIns);
+  const read = overviewFigures(shown, valueOf, absentNow.length, standIns);
+  // While the start's reads and logins run (the provider's `starting`), no sum yet: one placeholder, not a head that changes with every account.
+  const figures = starting ? { ...read, total: null, liabilities: null } : read;
   const hidden = layers.filter((l) => !l.shown).map((l) => accountLabel(l.account));
   const missing = namesList(figures.missing.map(accountLabel));
   // What the total leaves out, named under it as the overview of every account does.
@@ -237,6 +239,13 @@ export function Ledger() {
               )}
               {excluded && <p className="text-[14px] leading-5 text-ink-2" title={totalWords.excludedHint}>{t.insights.without(excluded)}</p>}
             </>
+          ) : starting ? (
+            // The figure's own place, held: the same heights as the sum that follows.
+            <div aria-busy="true">
+              <h2 id={titleId} className="text-[14px] leading-5 font-medium text-ink-2">{totalWords.total}</h2>
+              <Skeleton className="mt-1.5 h-12 w-64 max-w-full rounded-[6px]" />
+              <p className="mt-1 text-[14px] leading-5 text-ink-2">{t.insights.hero.fetchingDots}</p>
+            </div>
           ) : (
             // No partial sum: the heading says what is missing, and the one way to complete it.
             <>

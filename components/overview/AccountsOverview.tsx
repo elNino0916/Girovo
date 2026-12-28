@@ -65,7 +65,7 @@ export function AccountsOverview({ pane = false }: {
   const {
     accounts: every, accountsHidden, balances, balanceAt, portfolios, portfolioLoading, portfolioErrors, txByAccount,
     banks, bankOf, logoFiles, accountLabel, privacy, busy, wait,
-    loadAllBalances, loadingAllBalances, loadBalance, selectAccount, isLoadedForAppliedRange,
+    loadAllBalances, loadingAllBalances, starting, loadBalance, selectAccount, isLoadedForAppliedRange,
     txErrors, balanceErrors, loadingAccount, balanceLoading, vault, vaultStatus, openAddBank,
     activeAccount,
   } = useFints();
@@ -142,7 +142,9 @@ export function AccountsOverview({ pane = false }: {
     hiddenSet,
   );
   const standInUnkept = standInBanks.reduce((n, b) => n + b.unkept, 0);
-  const figures = overviewFigures(accounts, valueOf, absent.length, standIns);
+  const read = overviewFigures(accounts, valueOf, absent.length, standIns);
+  // While the start's reads and logins run (the provider's `starting`), no sum yet: one placeholder, not a head that changes with every account.
+  const figures = starting ? { ...read, total: null, liabilities: null } : read;
   const own = useOwnGroups();
   const grouping: AccountGrouping = vault?.accountGrouping ?? 'type';
   // "Eigene" is chosen (on this device or another): the user's groups, not accountGrouping's.
@@ -356,7 +358,7 @@ export function AccountsOverview({ pane = false }: {
                 </button>
               )}
             </div>
-          ) : loadingAllBalances ? (
+          ) : starting || loadingAllBalances ? (
             <>
               <Skeleton className="mt-1 h-12 w-56 max-w-full rounded-[6px]" />
               <p className="mt-2 text-[14px] leading-5 text-ink-2">{t.insights.hero.fetchingDots}</p>

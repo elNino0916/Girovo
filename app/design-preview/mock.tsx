@@ -3108,7 +3108,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     bankChecking, staleBank,
     tanMethods, selectedMethod, mediaChoice, tanMethodError,
     accounts, activeAccount, balances, transactions, pendingCache, pendingInfo, loadedTxs, txError, merchants,
-    txErrors, balanceErrors, balanceLoading, loadingAllBalances,
+    txErrors, balanceErrors, balanceLoading, loadingAllBalances, starting: false,
     portfolios, portfolioErrors, portfolioLoading, loadPortfolio,
     docs, docsLocked: false, docsResettable: false, loadDocs: async () => {}, resetDocs: async () => {}, readDoc, openDoc, removeDoc, keepReceipt, receiptsOf, receiptKeys,
     bankStatementsLoading, statementFetches, fetchBankStatements,

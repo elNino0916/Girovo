@@ -5603,6 +5603,24 @@ function useFintsState() {
     step(0);
   }, [bookingsAtLogin, view, busy, sessionId, loginReadSid, accounts, accountsHidden, txByAccount, loadTransactions]);
 
+  // The start's own work: the balances and Umsätze read at login, and the
+  // further banks that log in after the first. Until all of it has come to
+  // rest, the Übersicht's head holds one placeholder instead of changing with
+  // every account that arrives (owner, 2026-12-29: it flickered). Over once
+  // nothing runs and nothing waits for a moment: also after an approval
+  // called off, when the head then offers the read by hand.
+  const [starting, setStarting] = useState(false);
+  useEffect(() => { setStarting(!!sessionId); }, [sessionId]);
+  useEffect(() => {
+    if (!starting || view !== 'dashboard' || busy || addBankKept || loadingAllBalances) return;
+    let quiet = 0;
+    const timer = setInterval(() => {
+      if (openedLinkedRef.current.length || autoBookingsRef.current.running || busyRef.current) { quiet = 0; return; }
+      if (++quiet >= 2) setStarting(false);
+    }, 350);
+    return () => clearInterval(timer);
+  }, [starting, view, busy, addBankKept, loadingAllBalances]);
+
   // Kept balances (lib/kept-balances.ts): every balance this session read
   // goes into the vault as the account's last, with when it was read — and,
   // on a day every figure is known, the overview's figures for that day.
@@ -6762,7 +6780,7 @@ function useFintsState() {
     bankChecking, staleBank,
     tanMethods, selectedMethod, mediaChoice, tanMethodError,
     accounts, activeAccount, balances, transactions, pendingCache, pendingInfo, loadedTxs, txError, merchants,
-    txErrors, balanceErrors, balanceLoading, loadingAllBalances,
+    txErrors, balanceErrors, balanceLoading, loadingAllBalances, starting,
     portfolios, portfolioErrors, portfolioLoading, loadPortfolio,
     docs, docsLocked, docsResettable, loadDocs, resetDocs, readDoc, openDoc, removeDoc, keepReceipt, receiptsOf, receiptKeys,
     bankStatementsLoading, statementFetches, fetchBankStatements,
