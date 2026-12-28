@@ -17,6 +17,7 @@
 
 mod api;
 mod background;
+mod clock;
 mod closing;
 mod edition;
 mod files;
@@ -296,6 +297,7 @@ pub fn run() {
       security_key::security_key_available,
       security_key::security_key_register,
       security_key::security_key_open,
+      clock::clock_samples,
       secret::linked_unlock_secret,
       secret::migrate_secret,
       secret::secret_state,

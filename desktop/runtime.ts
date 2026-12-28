@@ -10,7 +10,11 @@
 import { MOBILE_READY_EVENT } from '../lib/runtime-ready.ts';
 import { startBackgroundChecks } from './background';
 import { startDesktopServer } from './host';
+import { syncClock } from '../lib/clock.ts';
+import { shell } from './shell';
 
+// The time by the PTB's servers, not the computer's clock alone (lib/clock.ts). Never waited for.
+void syncClock(() => shell().invoke<number[]>('clock_samples'));
 const { ready } = startDesktopServer();
 startBackgroundChecks();
 
