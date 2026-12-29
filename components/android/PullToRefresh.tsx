@@ -13,7 +13,9 @@ import { M3eLoadingIndicator } from '@m3e/react/loading-indicator';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, RefObject } from 'react';
 import { useT } from '@/lib/i18n/react';
+import { IS_IOS } from '@/lib/platform';
 import { useFints } from '../FintsProvider';
+import { IosSpinner } from '../ui/ios';
 import { haptic } from './haptics';
 
 /** How far (after damping) a pull must go to refresh, and how far it can. */
@@ -155,6 +157,29 @@ export function PullToRefresh({ scrollRef, overview = false }: {
 
   const y = refreshing ? REST : pull;
   const progress = Math.min(1, pull / TRIGGER);
+
+  // iOS's: the activity indicator, turned by the finger, running once the refresh does.
+  if (IS_IOS) {
+    return (
+      <>
+        <span className="sr-only" role="status">{refreshing ? t.android.refresh.refreshing : ''}</span>
+        <span
+          aria-hidden="true"
+          data-pull-indicator
+          data-pulled={refreshing ? undefined : ''}
+          className="pointer-events-none fixed left-1/2 z-30 text-ink-2"
+          style={{
+            top: 'calc(var(--barbar-h) + 4px)',
+            transform: `translate(-50%, ${y * 0.5 - 12}px) rotate(${refreshing ? 0 : progress * 180}deg)`,
+            opacity: refreshing ? 1 : progress,
+            transition: pull > 0 ? 'none' : 'transform 0.3s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s',
+          }}
+        >
+          <IosSpinner size={30} className="block" />
+        </span>
+      </>
+    );
+  }
 
   return (
     <>

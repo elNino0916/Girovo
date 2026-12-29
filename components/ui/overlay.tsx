@@ -12,6 +12,7 @@ import {
   useLayoutEffect, useRef, useState,
 } from 'react';
 import { useT } from '@/lib/i18n/react';
+import { IS_IOS } from '@/lib/platform';
 import { CloseIcon } from '../icons';
 import { usePhone } from '../shell/usePhone';
 import { IconButton } from './button';
@@ -19,6 +20,7 @@ import {
   drawerLayers, focusablesIn, type FocusFallback, inertOutside, layerRoots, layerStack, lockPageScroll, neighboursOf,
   recoverFocus, revealInLayer, safeFocusTarget, syncCaptionDim, unlockPageScroll,
 } from './layers';
+import { leave } from './leave';
 import { cx, NO_DRAG } from './shared';
 
 export type OverlayProps = {
@@ -116,7 +118,10 @@ function OverlayLayer({
     };
     document.addEventListener('focusin', onFocusIn);
 
+    const since = performance.now();
     return () => {
+      // (Not one that was never seen: React mounts twice while developing.)
+      if (IS_IOS && performance.now() - since > 150) leave(root);
       document.removeEventListener('focusin', onFocusIn);
       const i = layerStack.lastIndexOf(layerId);
       if (i >= 0) layerStack.splice(i, 1);

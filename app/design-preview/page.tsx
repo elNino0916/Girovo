@@ -1463,7 +1463,7 @@ const VIEWS: Record<string, ViewDef> = {
     async script(c) {
       // A choice of a group is a radio: findButton leaves it out.
       const instant = await c.poll(
-        () => [...document.querySelectorAll<HTMLElement>('[role="dialog"] m3e-button[role="radio"]')].find((s) => /Echtzeit/.test(s.textContent ?? '')) ?? null, 3000,
+        () => [...document.querySelectorAll<HTMLElement>('[role="dialog"] :is(m3e-button, button)[role="radio"]')].find((s) => /Echtzeit/.test(s.textContent ?? '')) ?? null, 3000,
       );
       instant?.click();
       await c.sleep(200);

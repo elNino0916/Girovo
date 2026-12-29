@@ -31,6 +31,9 @@ final class BridgeViewController: CAPBridgeViewController {
         // (Capacitor has made the content controller its own by now, so the script goes in here.)
         webView.configuration.userContentController.addUserScript(
             WKUserScript(source: facts, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        webView.configuration.userContentController.addUserScript(
+            WKUserScript(source: Symbols.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        KeyboardBar.hide()
         textSize = text
         edgeSwipe = EdgeSwipe(on: webView, tell: { [weak device] event, data in
             device?.notifyListeners(event, data: data)

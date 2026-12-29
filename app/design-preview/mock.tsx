@@ -848,7 +848,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
   // The desktop's Windows Hello: a switch, nothing kept.
   const [windowsHello, setWindowsHelloState] = useState<boolean | null>(opts.windowsHello ?? null);
   // Girovo 7's profile: how it stands, nothing kept, any password opens it.
-  const [profile, setProfile] = useState<ProfileInfo>(() => (opts.profile === undefined ? NO_PROFILE : {
+  const [profile, setProfile] = useState<ProfileInfo>(() => (opts.profile === undefined ? { ...NO_PROFILE, checked: true } : {
     served: true,
     exists: opts.profile !== 'none' && opts.profile !== 'create',
     name: opts.profile === 'none' || opts.profile === 'create' ? '' : 'Max',

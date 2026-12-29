@@ -16,7 +16,7 @@
 
 import type { CSSProperties, ReactNode } from 'react';
 import { useT } from '@/lib/i18n/react';
-import { IS_ANDROID } from '@/lib/platform';
+import { IS_ANDROID, IS_IOS } from '@/lib/platform';
 import { useFints } from '../FintsProvider';
 import { ThemeToggle } from '../ThemeToggle';
 import { LanguageSwitch } from '../LanguageToggle';
@@ -60,7 +60,10 @@ export function AuthCard({
 }) {
   const t = useT();
   const phone = usePhone();
-  if (phone) return <PhoneAuth step={compact ? undefined : step} compact={compact}>{children}</PhoneAuth>;
+  if (phone) {
+    const Frame = IS_IOS ? IosAuth : PhoneAuth;
+    return <Frame step={compact ? undefined : step} compact={compact}>{children}</Frame>;
+  }
   if (compact) step = undefined;
   return (
     <div className="flex h-dvh bg-stage text-stage-ink">
@@ -159,6 +162,77 @@ function PhoneAuth({ step, compact = false, children }: { step?: AuthStep; compa
       </div>
     </div>
   );
+}
+
+/**
+ * The iPhone's: no field and no sheet, one page on Girovo's ground with the
+ * brand's light from above, as every other page there. The first step says
+ * what this is, large and in the middle, as an app's welcome does; after it
+ * the brand is a line in the bar and the step has the page.
+ */
+function IosAuth({ step, compact = false, children }: { step?: AuthStep; compact?: boolean; children: ReactNode }) {
+  const t = useT();
+  const first = !compact && (!step || step === 'bank');
+  return (
+    <div data-ios-auth className="relative flex h-dvh flex-col text-ink">
+      <div data-scroll-root className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <header className="flex shrink-0 items-center justify-between gap-3 px-4 pt-[calc(env(safe-area-inset-top,0px)+6px)]">
+          <span className="flex min-h-11 items-center gap-2.5">
+            {!first && (
+              <>
+                <BrandPlate size={30} />
+                <BrandName className="text-[19px] leading-6 font-semibold" />
+              </>
+            )}
+          </span>
+          <LanguageSwitch />
+        </header>
+        <main className="@container/auth flex flex-1 flex-col px-4 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+16px)]">
+          {first && (
+            <div className="flex flex-col items-center pt-2 pb-9 text-center">
+              <BrandPlate size={76} />
+              <BrandName className="mt-4 text-[32px] leading-10 font-bold" />
+              {OFFICIAL
+                ? <p className="mt-1.5 max-w-[34ch] text-[17px] leading-[22px] text-balance text-ink-2">{t.auth.brandLine}</p>
+                : <p className="mt-1.5 max-w-[34ch] text-[15px] leading-5 text-balance text-ink-2">{t.source.label}</p>}
+            </div>
+          )}
+          {step && <IosSteps current={step} />}
+          <div className={cx('flex-1', !!step && 'mt-4')}>{children}</div>
+          {OFFICIAL && (
+            <div className="mt-8 flex justify-center">
+              <SponsorLink className="text-ink-2" />
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+/** Where the login is, as the transfer shows it: a bar in three parts, and in words for a screen reader. */
+function IosSteps({ current }: { current: AuthStep }) {
+  const words = useT().auth.steps;
+  const at = STEPS.indexOf(current);
+  return (
+    <ol aria-label={words.label} className="flex gap-1.5">
+      {STEPS.map((id, i) => (
+        <li
+          key={id}
+          aria-current={i === at ? 'step' : undefined}
+          className={cx('h-1 flex-1 rounded-full', i <= at ? 'bg-accent' : 'bg-[var(--fill)]')}
+        >
+          <StepName id={id} />
+          {i < at && <span className="sr-only"> {words.done}</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function StepName({ id }: { id: AuthStep }) {
+  const t = useT();
+  return <span className="sr-only">{id === 'bank' ? t.auth.steps.bank : id === 'credentials' ? t.auth.steps.credentials : t.common.approval}</span>;
 }
 
 /** A quiet donation link (owner, 2026-12-20): GitHub Sponsors, in the browser. */

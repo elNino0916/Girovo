@@ -31,7 +31,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { Messages } from '@/lib/i18n';
 import { useLocale, useT } from '@/lib/i18n/react';
-import { IS_ANDROID } from '@/lib/platform';
+import { IS_ANDROID, IS_IOS } from '@/lib/platform';
 import { toastLifetime } from '@/lib/toast-time';
 import { useFints } from './FintsProvider';
 import type { Toast } from './FintsProvider';
@@ -156,9 +156,13 @@ function useAnnouncement(toasts: Toast[], errors: boolean): Toast | null {
   return current;
 }
 
-/** Whether nobody can be reading: the page is hidden, or another window has the focus. */
+/**
+ * Whether nobody can be reading: the page is hidden, or another window has the
+ * focus. On an iPhone hidden is all there is: the page has no focus there
+ * before the first touch, and a notice would never go.
+ */
 function useAway(): boolean {
-  const read = () => typeof document !== 'undefined' && (document.hidden || !document.hasFocus());
+  const read = () => typeof document !== 'undefined' && (document.hidden || (!IS_IOS && !document.hasFocus()));
   const [away, setAway] = useState(read);
   useEffect(() => {
     const update = () => setAway(read());

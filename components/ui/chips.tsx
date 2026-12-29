@@ -4,7 +4,9 @@
 
 import type { ComponentProps, ReactNode, Ref } from 'react';
 import { M3eChip, M3eFilterChip } from '@m3e/react/chips';
+import { IS_IOS } from '@/lib/platform';
 import { ChevronIcon } from '../icons';
+import { IosChip } from './ios';
 import { cx } from './shared';
 
 /** The cancel that keeps a chip's selected state the caller's: M3E would flip it on a click before the caller decides. */
@@ -27,6 +29,27 @@ export function FilterChip({
   icon?: ReactNode;
   menu?: boolean;
 }) {
+  if (IS_IOS) {
+    return (
+      <IosChip
+        {...rest}
+        selected={selected}
+        icon={icon}
+        disabled={disabled}
+        onClick={onClick}
+        aria-pressed={menu ? undefined : selected}
+        className={cx('shrink-0', className)}
+        trailing={(menu || !!count) && (
+          <span className="inline-flex items-center gap-1">
+            {!!count && <CountBadge count={count} tone={selected ? 'onAccent' : 'accent'} />}
+            {menu && <ChevronIcon size={14} strokeWidth={2} />}
+          </span>
+        )}
+      >
+        {children}
+      </IosChip>
+    );
+  }
   return (
     <M3eFilterChip
       {...(rest as object)}
@@ -67,6 +90,21 @@ export function Chip({
   className?: string;
   title?: string;
 }) {
+  if (IS_IOS) {
+    if (onClick) {
+      return (
+        <IosChip icon={icon} selected={!!selected} aria-pressed={!!selected} title={title} onClick={onClick} className={cx('max-w-full', className)}>
+          {children}
+        </IosChip>
+      );
+    }
+    return (
+      <span title={title} className={cx('ios-chip max-w-full', className)}>
+        {icon && <span className="ios-btn-icon">{icon}</span>}
+        <span className="ios-btn-label">{children}</span>
+      </span>
+    );
+  }
   const body = (
     <>
       {icon && <span slot="icon" className="inline-flex">{icon}</span>}

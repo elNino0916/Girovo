@@ -20,6 +20,7 @@ import './colors.css';
 import './android.css';
 // What the iPhone has differently, scoped to <html data-os="ios">.
 import './ios.css';
+import './ios-controls.css';
 // "Neu in Girovo 7" (components/NewInSeven.tsx).
 import './seven.css';
 

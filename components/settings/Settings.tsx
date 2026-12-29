@@ -287,6 +287,7 @@ function SettingsHome({ pages, onOpen }: { pages: PageEntry[]; onOpen: (page: Se
           {cluster.map((p) => (
             <PageItem
               key={p.id}
+              page={p.id}
               icon={createElement(p.Icon, { size: 22 })}
               title={p.brand ?? p.title}
               summary={p.summary}

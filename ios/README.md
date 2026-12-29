@@ -89,7 +89,8 @@ banks and shops.
 | Device check | signs of a jailbreak only. An iPhone attests nothing an app could check without a server |
 | Kontoauszug, Belege | a PDF in the share sheet, which prints as well |
 | Material You | Girovo's green |
-| Material 3 | Liquid Glass (DESIGN.md, *The iPhone*): `app/ios.css` for the page, `TabBar.swift` for the tab bar, which is iOS's own over the web view. Before iOS 26 the tab bar is the translucent one |
+| Any keyboard | iOS's own only (`AppDelegate.swift`): a keyboard from another company would read login names and a PIN being shown |
+| Material 3 | Liquid Glass (DESIGN.md, *The iPhone*): `app/ios.css` for the page, `components/ui/ios.tsx` and `app/ios-controls.css` for its controls, `Symbols.swift` for its icons, `TabBar.swift` for the tab bar, which is iOS's own over the web view. Before iOS 26 the tab bar is the translucent one |
 
 ## The background check
 

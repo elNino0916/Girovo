@@ -181,3 +181,22 @@ final class TabBarTests: XCTestCase {
         XCTAssertEqual(picked, [2])
     }
 }
+
+final class SymbolTests: XCTestCase {
+    /// iOS knows every symbol the page's icons are drawn as.
+    @MainActor
+    func testEverySymbolIsThere() {
+        for (icon, symbol) in Symbols.names { XCTAssertNotNil(Symbols.draw(symbol), "\(icon): \(symbol)") }
+    }
+
+    /// The sheet is made before the page's first line runs, so it has to be quick.
+    @MainActor
+    func testTheSheetIsSmallAndQuick() {
+        let start = Date()
+        let script = Symbols.script
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        XCTAssertLessThan(script.utf8.count, 1_000_000)
+        print("symbols: \(script.utf8.count) bytes in \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+        for icon in ["search", "chevron_right", "credit_card"] { XCTAssertTrue(script.contains("[data-ms='\(icon)']"), icon) }
+    }
+}

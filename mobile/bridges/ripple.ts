@@ -100,8 +100,9 @@ function scrollState(): void {
   );
 }
 
-export function installRipple(): void {
-  ripple();
+/** `drawn` false: no ripple of Girovo's own (the iPhone, ./press.ts). */
+export function installRipple(drawn: boolean): void {
+  if (drawn) ripple();
   endM3ePressOnScroll();
   scrollState();
 }
