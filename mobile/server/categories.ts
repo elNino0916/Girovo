@@ -20,6 +20,7 @@ import {
   NANO_CATEGORY_LIST, NANO_PROMPT_VERSION, NANO_SYSTEM, exampleFor, nanoBookingText, parseNanoAnswer,
 } from '../../lib/nano-categories.ts';
 import { NAME_PROMPT_VERSION, NAME_SHOTS, NAME_SYSTEM, asksForBrand, nameText, parseNameAnswer } from '../../lib/nano-names.ts';
+import { IS_IOS } from '../../lib/platform.ts';
 import { GirovoNano, type NanoStatus } from '../native';
 
 export { GUESSABLE, type GuessExample, type GuessItem, type GuessableCategory };
@@ -129,7 +130,10 @@ export async function questionCategory(_topic: string): Promise<GuessableCategor
 }
 
 export function namesAvailable(): boolean {
-  return modelAvailable();
+  // Not on the iPhone: Apple's model gave a tenth of scripts/eval-names-set.mjs
+  // a brand that is none ("Hausverwaltung Kremer" → "Kremer"), and left most
+  // others in the bank's capitals. The bank's own name stays.
+  return !IS_IOS && modelAvailable();
 }
 
 /** Each item's brand, or null where Nano names none (or one not in the bank's text). */

@@ -17,6 +17,24 @@ test('a locked phone running its maker\'s system, attested up to Google, is trus
   assert.equal(deviceVerdict({ ...attested, securityLevel: 'tee' }), 'trusted');
 });
 
+test('an iPhone attests nothing: only signs of a jailbreak speak', () => {
+  const none = { id: 'jailbreak:files', status: 'nothing seen' as const, detail: '18 paths' };
+  const iphone: IntegrityFacts = { os: 'ios', flavor: 'ios', debug: false, installer: 'appstore', runtime: [none] };
+  assert.equal(deviceVerdict(iphone), 'trusted');
+  assert.equal(copyVerdict(iphone), 'official');
+  assert.equal(copyVerdict({ ...iphone, installer: 'testflight' }), 'official');
+  // Signed for a few phones: whoever did that is not known, and nobody is accused of it.
+  assert.equal(copyVerdict({ ...iphone, installer: null }), 'unknown');
+  assert.equal(copyVerdict({ ...iphone, debug: true }), 'development');
+  assert.equal(keepsNothing(integrityOf(iphone)), false);
+  for (const id of ['jailbreak:files', 'jailbreak:code', 'jailbreak:sandbox']) {
+    const broken = integrityOf({ ...iphone, runtime: [{ id, status: 'found', detail: 'x', evidence: ['x'] }] });
+    assert.equal(broken.device, 'modified', id);
+    assert.equal(integrityWarning(broken), 'modified', id);
+    assert.equal(keepsNothing(broken), true, id);
+  }
+});
+
 test('an unlocked bootloader or an unverified system is a modified phone', () => {
   assert.equal(deviceVerdict({ ...attested, deviceLocked: false }), 'modified');
   assert.equal(deviceVerdict({ ...attested, deviceLocked: false, bootState: 'unverified' }), 'modified');

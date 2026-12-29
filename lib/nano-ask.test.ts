@@ -31,6 +31,7 @@ test('Gemini Nano v4 or later asks; an older or unnamed model does not', () => {
   assert.equal(asksWith('NANO_V5'), true);
   assert.equal(asksWith('nano-v3-full'), false);
   assert.equal(asksWith('gemini-nano'), false);
+  assert.equal(asksWith('Apple Intelligence'), true);
   assert.equal(asksWith(undefined), false);
 });
 

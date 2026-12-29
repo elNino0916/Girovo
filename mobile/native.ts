@@ -1,5 +1,6 @@
 // The app's own native plugins (android/app/src/main/java/de/elnino0916/android/girovo/),
-// as the WebView sees them. Each is small and does one thing the WebView
+// as the WebView sees them; on the iPhone the same plugins in Swift
+// (ios/App/Girovo/), under the same names. Each is small and does one thing the WebView
 // cannot: talk to a bank without CORS, run the category model, read the
 // wallpaper's colours, print, keep a PIN behind the fingerprint, install an
 // update.
@@ -113,24 +114,34 @@ export type DynamicPalette = Record<'primary' | 'secondary' | 'tertiary' | 'neut
 /** Material You's colour roles as Android 14+ publishes them, per theme: "surface-container-high" → #rrggbb. */
 export type DynamicRoles = Record<'light' | 'dark', Record<string, string>>;
 
+/** The text in every page's bottom margin; "{page}" and "{pages}" stand for the numbers. */
+export type PageMarks = { left: string; right: string };
+
 export interface GirovoDevicePlugin {
   /** The wallpaper's tonal palettes (Android 12+) and, from Android 14, the finished roles. */
   palette(): Promise<{ available: boolean; palette?: DynamicPalette; roles?: DynamicRoles }>;
-  /** Hands the page as it would print (@media print) to Android's print dialog, where "Save as PDF" is one of the printers. */
-  print(opts: { name: string }): Promise<{ result: 'queued' | 'canceled' | 'failed' }>;
+  /**
+   * Hands the page as it would print (@media print) to Android's print dialog, where "Save as PDF" is one of the
+   * printers — on the iPhone as a PDF to the share sheet, with `marks` drawn into its bottom margin.
+   */
+  print(opts: { name: string; marks?: PageMarks }): Promise<{ result: 'queued' | 'canceled' | 'failed' }>;
   /** Asks where to save, through the system's file picker. */
   saveFile(opts: { name: string; mime: string; data: string }): Promise<{ result: 'saved' | 'canceled' }>;
   /** Hands a file to another app through the share sheet. */
   shareFile(opts: { name: string; mime: string; data: string; title?: string }): Promise<void>;
-  /** FLAG_SECURE: no screenshots, no screen recording. */
+  /** FLAG_SECURE: no screenshots, no screen recording. The iPhone keeps the choice (ScreenGuard.swift). */
   setSecure(opts: { secure: boolean }): Promise<void>;
-  info(): Promise<{ versionName: string; versionCode: number; flavor: 'play' | 'github' | 'fdroid'; debug: boolean; sdk: number; locale: string }>;
+  /** The iPhone only: whether it is on, and whether this iOS can do it. */
+  secure(): Promise<{ supported: boolean; secure: boolean }>;
+  info(): Promise<{ versionName: string; versionCode: number; flavor: 'play' | 'github' | 'fdroid' | 'ios'; debug: boolean; sdk: number; locale: string }>;
   /** The name the phone goes by in its settings, else its model. */
   deviceName(): Promise<{ name: string }>;
   /** Key attestation's boot state and the app's signer (DeviceIntegrity.java; lib/device-integrity.ts reads them). */
   integrity(): Promise<IntegrityFacts>;
   /** Opens an https page in the phone's browser. */
   openExternal(opts: { url: string }): Promise<void>;
+  /** The app's page in the iPhone's Einstellungen (iOS only). */
+  openSettings(): Promise<void>;
   /**
    * Keeps the app's network while the user approves in their bank's app
    * (ApprovalService, a short foreground service with a quiet notification).

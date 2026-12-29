@@ -48,7 +48,7 @@ import { SPONSOR_URL, SUPPORT_URL, WEBSITE_URL, imprintUrl, privacyUrl, termsUrl
 import { IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
 import { PAGE_CLUSTERS, PAGE_ORDER, hasUpdateRows, type SettingsPage } from '@/lib/settings-pages';
 import { setBlack, setThemePref } from '@/lib/theme';
-import { FingerprintSwitch, IntegrityRow, NanoRow, PlayUpdateRow, usePlayUpdate } from '../android/AndroidSettings';
+import { FingerprintSwitch, IntegrityRow, NanoRow, PlayUpdateRow, ScreenshotSwitch, usePlayUpdate } from '../android/AndroidSettings';
 import { PlusRow } from '../android/Plus';
 import { IDLE_MINUTE_CHOICES, useFints, type IdleMinutes } from '../FintsProvider';
 import { LanguageSegmented } from '../LanguageToggle';
@@ -364,6 +364,8 @@ function SecurityPage() {
       </SettingsGroup>
 
       <SettingsGroup title={t.settings.groups.thisDevice}>
+        {/* The iPhone app only: whether screenshots show Girovo empty. */}
+        <ScreenshotSwitch />
         {/* The Android app only: what the integrity check found. */}
         <IntegrityRow />
         {deviceRemembered ? (

@@ -184,6 +184,10 @@ export function installFetch(handle: Handler): void {
   const native = Capacitor.isNativePlatform();
   // A worker started from the script's bytes is at a blob: URL, which no relative URL resolves against.
   const base = location.href.startsWith('blob:') ? location.href.slice('blob:'.length) : location.href;
+  const home = new URL(base);
+  // The iPhone's page is at capacitor://localhost, and a URL of such a scheme
+  // may have no origin to compare ("null"): scheme and host say it as well.
+  const ours = (url: URL) => url.origin === location.origin || (url.protocol === home.protocol && url.host === home.host);
   const routed: typeof fetch = (input, init) => {
     const href = input instanceof Request ? input.url : String(input instanceof URL ? input.href : input);
     let url: URL;
@@ -192,7 +196,7 @@ export function installFetch(handle: Handler): void {
     } catch {
       return original(input, init);
     }
-    if (url.origin === location.origin) {
+    if (ours(url)) {
       if (url.pathname.startsWith('/api/')) return handle(new Request(input instanceof Request ? input : url, init));
       return original(input, init);
     }

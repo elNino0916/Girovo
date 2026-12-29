@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Girovo im App Store</title>
+<!-- Die Bilder für App Store Connect. Gezeichnet von bilder.mjs; ?bild=<name>, &schutz=1 zeigt Apples Schutzbereich. -->
+<style>
+@font-face { font-family: G; src: url(google-sans-flex.woff2); font-weight: 1 1000; }
+* { box-sizing: border-box; margin: 0; }
+body { font-family: G, sans-serif; background: #cdeae0; color: #0c3b33; overflow: hidden; }
+#b { position: relative; overflow: hidden; background: #cdeae0; }
+#b.dunkel { background: #0d1b18; color: #d8f2e9; }
+.abs { position: absolute; }
+/* Ein iPhone von --w Pixeln Breite, Maße im Verhältnis zum Bildschirm (1320 × 2868). */
+.p { position: absolute; width: var(--w); padding: calc(var(--w) * .024); background: #101413; border-radius: calc(var(--w) * .165); box-shadow: 0 calc(var(--w) * .03) calc(var(--w) * .12) rgb(9 60 50 / .22); }
+#b.dunkel .p { background: #2a3a36; box-shadow: none; }
+.p img { display: block; width: 100%; border-radius: calc(var(--w) * .142); }
+.p::after { content: ''; position: absolute; left: 50%; top: calc(var(--w) * .056); width: calc(var(--w) * .27); height: calc(var(--w) * .08); translate: -50% 0; border-radius: 999px; background: #000; }
+h1 { font-weight: 560; letter-spacing: -.012em; line-height: 1.1; text-wrap: balance; }
+.icon { border-radius: 22.5%; display: block; }
+.schutz { position: absolute; outline: 8px solid #e0218a; }
+</style>
+<div id="b"></div>
+<script>
+const q = new URLSearchParams(location.search), b = document.getElementById('b');
+const phone = (img, w, x, y) => `<div class="p" style="--w:${w}px;left:${x}px;top:${y}px"><img src="${img}.png"></div>`;
+const size = (w, h) => { b.style.width = w + 'px'; b.style.height = h + 'px'; return ''; };
+/** Zeichen, Name und eine Zeile, in der Mitte um cx, ab y. */
+const marke = (cx, y, k) => `<div class="abs" style="left:${cx - 900 * k}px;top:${y}px;width:${1800 * k}px;text-align:center">
+  <div style="display:flex;justify-content:center;align-items:center;gap:${56 * k}px"><img class="icon" src="icon.png" width="${250 * k}"><span style="font-size:${270 * k}px;font-weight:560;letter-spacing:-.03em;line-height:1">Girovo</span></div>
+  <h1 style="font-size:${118 * k}px;margin-top:${70 * k}px;font-weight:480">Banking direkt mit deiner&nbsp;Bank</h1></div>`;
+const shot = (img, text, dunkel) => () => {
+  if (dunkel) b.className = 'dunkel';
+  return size(1320, 2868) + `<h1 class="abs" style="left:80px;right:80px;top:150px;height:330px;display:grid;place-items:center;text-align:center;font-size:116px">${text}</h1>` + phone(img, 1040, 140, 560);
+};
+const bilder = {
+  kopfzeile: () => size(3840, 1646) + phone('analyse', 860, 130, 330) + phone('ki', 860, 2850, 330) + marke(1920, 605, .87),
+  universal: () => size(5244, 2950) + phone('analyse', 1300, 260, 560) + phone('ki', 1300, 3684, 560) + phone('uebersicht', 1300, 1972, 1800) + marke(2622, 885, .86),
+  suche: () => size(3840, 2560) + `<div class="abs" style="left:850px;top:930px;width:1120px"><img class="icon" src="icon.png" width="210"><h1 style="font-size:158px;margin-top:56px">Alle Konten auf einen Blick</h1><p style="font-size:78px;margin-top:44px;line-height:1.25">Direkt mit deiner Bank.</p></div>` + phone('uebersicht', 1000, 2000, 640),
+  '1-uebersicht': shot('uebersicht', 'Alle Konten auf einen Blick'),
+  '2-konto': shot('konto', 'Jeder Umsatz, klar sortiert'),
+  '3-analyse': shot('analyse', 'Sieh, wohin dein Geld geht'),
+  '4-ki': shot('ki', 'Frag einfach deine Umsätze'),
+  '5-anfordern': shot('anfordern', 'Geld anfordern per GiroCode'),
+  '6-dunkel': shot('dunkel', 'Auch im Dunkeln angenehm', true),
+};
+const schutz = { kopfzeile: [1097, 493, 1646, 661], universal: [1921, 660, 1402, 962], suche: [836, 765, 2168, 1030] };
+const name = q.get('bild');
+b.innerHTML = bilder[name]();
+// &breite=1206&hoehe=2622: dasselbe Bild für ein anderes iPhone, ganz ausgefüllt.
+if (q.get('breite')) {
+  const w = +q.get('breite'), h = +q.get('hoehe'), k = w / b.offsetWidth;
+  b.innerHTML = `<div class="abs" style="left:0;top:${(h - b.offsetHeight * k) / 2}px;width:${b.offsetWidth}px;height:${b.offsetHeight}px;transform:scale(${k});transform-origin:0 0">${b.innerHTML}</div>`;
+  size(w, h);
+}
+if (q.get('schutz') && schutz[name]) { const [x, y, w, h] = schutz[name]; b.innerHTML += `<div class="schutz" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>`; }
+</script>

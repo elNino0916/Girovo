@@ -20,6 +20,15 @@ dist/
 # Android build (scripts/build-android.mjs)
 .next-android/
 .next-android-dev/
+# iOS build (scripts/build-ios.mjs): the page, the generated Xcode project and what Xcode builds
+.next-ios/
+.next-ios-dev/
+/ios/build/
+/ios/Girovo.xcodeproj/
+/ios/App/public/
+/ios/App/capacitor.config.json
+/ios/App/Edition.xcconfig
+/ios/App/Generated/
 /out/
 /public/mobile-runtime.js
 /public/mobile-server.js
@@ -46,3 +55,12 @@ dist/
 # Girovo AI question-set runs (scripts/eval-fragen)
 /scripts/eval-fragen/results/
 /scripts/eval-gemma-vision/set/
+
+# Capacitor for Xcode, copied from node_modules (scripts/build-ios.mjs), and what XcodeGen writes
+/ios/Packages/
+/ios/App/Girovo/Info.plist
+/ios/App/Girovo/Girovo.entitlements
+/ios/App/GirovoWidget/Info.plist
+/ios/App/GirovoWidget/GirovoWidget.entitlements
+# The signing team and profiles are whoever builds it: theirs
+/ios/App/Signing.xcconfig

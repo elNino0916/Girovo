@@ -31,7 +31,7 @@
 //   girovo:config   that config.json, with the official values (scripts/official.ts), for the page
 //
 // Usage:
-//   node scripts/build-mobile.mjs [--out <dir>] [--dev]
+//   node scripts/build-mobile.mjs [--out <dir>] [--dev] [--platform android|ios]
 //   (default out: out/, where `next build` put the Android page export)
 
 import fs from 'node:fs';
@@ -47,6 +47,7 @@ const arg = (name) => {
 };
 const OUT = path.resolve(ROOT, arg('--out') ?? 'out');
 const DEV = process.argv.includes('--dev');
+const PLATFORM = arg('--platform') ?? 'android';
 
 const shim = (name) => path.join(ROOT, 'mobile', 'shims', name);
 
@@ -160,7 +161,11 @@ const SERVER_ALIASES = {
 
 const size = (file) => `${(fs.statSync(file).size / 1024).toFixed(0)} KB`;
 
-export async function buildMobile({ out = OUT, dev = DEV } = {}) {
+/** WKWebView comes with iOS; the app asks for iOS 17 (ios/project.yml). */
+const TARGETS = { android: ['chrome111'], ios: ['safari17'] };
+
+/** `platform`: 'android' or 'ios' — what lib/platform.ts reads, and the WebView the script is written for. */
+export async function buildMobile({ out = OUT, dev = DEV, platform = PLATFORM } = {}) {
   fs.mkdirSync(out, { recursive: true });
   const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const common = {
@@ -169,12 +174,12 @@ export async function buildMobile({ out = OUT, dev = DEV } = {}) {
     format: 'iife',
     platform: 'browser',
     // Android System WebView updates through Play; Capacitor 8 needs a recent one anyway.
-    target: ['chrome111'],
+    target: TARGETS[platform],
     inject: [shim('globals.ts')],
     define: {
       global: 'globalThis',
       // lib/platform.ts: the route handlers' texts in the phone's words (lib/i18n/messages/phone.ts).
-      'process.env.NEXT_PUBLIC_GIROVO_PLATFORM': JSON.stringify('android'),
+      'process.env.NEXT_PUBLIC_GIROVO_PLATFORM': JSON.stringify(platform),
       'process.env.NEXT_PUBLIC_APP_VERSION': JSON.stringify(version),
       'process.env.NEXT_PUBLIC_GIROVO_OFFICIAL': JSON.stringify(officialValues() ? '1' : '0'),
     },
@@ -200,7 +205,7 @@ export async function buildMobile({ out = OUT, dev = DEV } = {}) {
     plugins: [virtual, noStrayBuiltins, serverOnly(SERVER_ALIASES)],
   });
   console.log(`  mobile-server.js  ${size(path.join(out, 'mobile-server.js'))}`);
-  await buildBackground({ out, dev });
+  await buildBackground({ out, dev, platform });
   return result;
 }
 
@@ -222,11 +227,22 @@ const BACKGROUND_ALIASES = {
 };
 
 /**
+ * The iPhone's check runs in the bare engine (ios/App/Girovo/BackgroundCheck.swift):
+ * what it needs of the web platform comes along, and scrypt is the app's.
+ */
+const IOS_BACKGROUND = {
+  inject: [path.join(ROOT, 'mobile', 'background', 'web-install.ts')],
+  alias: { '@noble/hashes/scrypt.js': path.join(ROOT, 'mobile', 'background', 'scrypt.ts') },
+};
+
+/**
  * "Neue Umsätze melden" on the phone: mobile/background/entry.ts as
  * mobile-background.js, which BackgroundJob.java runs every six hours in a
- * WebView of its own — the same shims as the page's runtime, no Capacitor.
+ * WebView of its own, and BackgroundCheck.swift when iOS lets it — the same
+ * shims as the page's runtime, no Capacitor.
  */
-export async function buildBackground({ out = OUT, dev = DEV } = {}) {
+export async function buildBackground({ out = OUT, dev = DEV, platform = PLATFORM } = {}) {
+  const own = platform === 'ios' ? IOS_BACKGROUND : { inject: [], alias: {} };
   await esbuild.build({
     absWorkingDir: ROOT,
     entryPoints: [path.join(ROOT, 'mobile', 'background', 'entry.ts')],
@@ -234,12 +250,12 @@ export async function buildBackground({ out = OUT, dev = DEV } = {}) {
     bundle: true,
     format: 'iife',
     platform: 'browser',
-    target: ['chrome111'],
-    alias: BACKGROUND_ALIASES,
-    inject: [shim('globals.ts')],
+    target: TARGETS[platform],
+    alias: { ...BACKGROUND_ALIASES, ...own.alias },
+    inject: [...own.inject, shim('globals.ts')],
     define: {
       global: 'globalThis',
-      'process.env.NEXT_PUBLIC_GIROVO_PLATFORM': JSON.stringify('android'),
+      'process.env.NEXT_PUBLIC_GIROVO_PLATFORM': JSON.stringify(platform),
       'process.env.NEXT_PUBLIC_APP_VERSION': JSON.stringify(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version),
       'process.env.NEXT_PUBLIC_GIROVO_OFFICIAL': JSON.stringify(officialValues() ? '1' : '0'),
     },

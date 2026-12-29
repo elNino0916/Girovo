@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { SOURCE_NAME } from '../lib/edition.ts';
+import { buildNumber, iosEdition } from './ios-edition.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -64,6 +65,39 @@ test('the Android app: an application ID, a name and shortcuts of its own', () =
     const left = strings(`android/app/src/main/res/${dir}/strings.xml`).filter(([, name, value]) => /girovo\b/i.test(value) && !over.has(name));
     assert.deepEqual(left.map((m) => m[1]), [], `${dir}: still called Girovo`);
   }
+});
+
+test('the iPhone app: a bundle ID, a name, an icon and an app group of its own', () => {
+  const girovo = iosEdition(true, '7.2.0');
+  const own = iosEdition(false, '7.2.0');
+  assert.equal(girovo.bundleId, 'de.mtmedia.apple.girovo', 'every installed Girovo goes by it');
+  assert.equal(girovo.name, 'Girovo');
+  assert.notEqual(own.bundleId, girovo.bundleId);
+  assert.equal(own.name, SOURCE_NAME);
+  const values = (e) => Object.fromEntries([...e.xcconfig.matchAll(/^(\w+) = (.*)$/gm)].map((m) => [m[1], m[2]]));
+  for (const key of ['GIROVO_BUNDLE_ID', 'GIROVO_NAME', 'GIROVO_APP_GROUP', 'ASSETCATALOG_COMPILER_APPICON_NAME', 'GIROVO_LAUNCH_SCREEN']) assert.notEqual(values(own)[key], values(girovo)[key], key);
+  assert.doesNotMatch(JSON.stringify(Object.values(values(own))), /girovo/i);
+  // The texts say the app's name through the project, never by themselves.
+  for (const dir of ['App/Girovo', 'App/GirovoWidget']) {
+    for (const lang of ['de', 'en']) {
+      for (const file of ['Localizable.strings', 'InfoPlist.strings']) {
+        const rel = `ios/${dir}/${lang}.lproj/${file}`;
+        if (fs.existsSync(path.join(ROOT, rel))) assert.doesNotMatch(read(rel).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '').replace(/^"[^"]*"\s*=/gm, ''), /girovo/i, rel);
+      }
+    }
+  }
+});
+
+test('the iPhone app and its widget are for the iPhone alone, or App Store Connect asks for every iPad orientation', () => {
+  const targets = read('ios/project.yml').replace(/\r\n/g, '\n').split(/^targets:\n/m)[1].split(/^  (?=\w+:\n)/m);
+  for (const name of ['Girovo', 'GirovoWidget']) {
+    assert.match(targets.find((s) => s.startsWith(`${name}:\n`)) ?? '', /^        TARGETED_DEVICE_FAMILY: "1"$/m, name);
+  }
+});
+
+test('the iPhone app counts its builds as the Android app does', () => {
+  assert.equal(buildNumber('7.2.0'), 70200);
+  assert.equal(buildNumber('7.10.3-nightly.4'), 71003);
 });
 
 test('every GitHub build step gets the official values', () => {

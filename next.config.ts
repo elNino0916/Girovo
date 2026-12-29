@@ -23,7 +23,13 @@ import { officialValues } from './scripts/official.ts';
 // (mobile/server, bundled by scripts/build-mobile.mjs). So the export leaves
 // app/api out — `route.ts` is not a page extension there — and the page learns
 // that it is the phone's from NEXT_PUBLIC_GIROVO_PLATFORM.
+//
+// GIROVO_TARGET=ios (scripts/build-ios.mjs) is the same export for the iPhone
+// app, in a folder of its own.
+const isIosBuild = process.env.GIROVO_TARGET === 'ios';
 const isAndroidBuild = process.env.GIROVO_TARGET === 'android';
+const isPhoneBuild = isAndroidBuild || isIosBuild;
+const phoneDist = isIosBuild ? '.next-ios' : '.next-android';
 
 // The Tauri desktop build (scripts/build-desktop.mjs) sets GIROVO_TARGET=desktop:
 // the desktop's page, exported like the Android one, with its route handlers
@@ -33,21 +39,21 @@ const isDesktopBuild = process.env.GIROVO_TARGET === 'desktop';
 const nextConfig: NextConfig = {
   // `next dev` with the flag (the Android look in a browser, against the design
   // preview's mock data) is not an export: the preview reads its query string.
-  ...(isAndroidBuild && process.env.NODE_ENV === 'production'
-    ? { output: 'export' as const, pageExtensions: ['tsx'], distDir: '.next-android' }
+  ...(isPhoneBuild && process.env.NODE_ENV === 'production'
+    ? { output: 'export' as const, pageExtensions: ['tsx'], distDir: phoneDist }
     : isDesktopBuild && process.env.NODE_ENV === 'production'
       ? { output: 'export' as const, pageExtensions: ['tsx'], distDir: '.next-desktop' }
-      : isAndroidBuild
+      : isPhoneBuild
       // 10.0.2.2: the emulator's name for this computer, when a debug build
       // loads the preview from here (GIROVO_DEV_SERVER, capacitor.config.js).
-      ? { pageExtensions: ['tsx'], distDir: '.next-android-dev', allowedDevOrigins: ['10.0.2.2'] }
+      ? { pageExtensions: ['tsx'], distDir: `${phoneDist}-dev`, allowedDevOrigins: ['10.0.2.2'] }
       : {}),
   // The desktop's invoice reading (components/transfer/desktop-read.ts) is
   // loaded on demand, but a dynamic import still makes a chunk: on the phone,
   // which draws a PDF with Android's PdfRenderer, pdf.js is an empty module.
   // Tesseract's loader stays: the F-Droid build, without ML Kit, reads an
   // invoice's text with it (its files are in that APK alone).
-  ...(isAndroidBuild
+  ...(isPhoneBuild
     ? { turbopack: { resolveAlias: { 'pdfjs-dist': './mobile/desktop-only.ts' } } }
     : {}),
   // Printed documents name the generator and its version, so the client needs
@@ -56,7 +62,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_APP_VERSION: pkg.version,
     // Whether this is the official Girovo or somebody's own build (lib/edition.ts, docs/source-builds.md).
     NEXT_PUBLIC_GIROVO_OFFICIAL: officialValues() ? '1' : '0',
-    NEXT_PUBLIC_GIROVO_PLATFORM: isAndroidBuild ? 'android' : isDesktopBuild ? 'desktop' : '',
+    NEXT_PUBLIC_GIROVO_PLATFORM: isIosBuild ? 'ios' : isAndroidBuild ? 'android' : isDesktopBuild ? 'desktop' : '',
   },
 };
 

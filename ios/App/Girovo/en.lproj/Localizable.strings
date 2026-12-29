@@ -1,0 +1,5 @@
+"cancel" = "Cancel";
+"settings" = "Settings";
+"scan.hint" = "Hold the invoice’s GiroCode in the frame.";
+"camera.denied.title" = "No access to the camera";
+"camera.denied.text %@" = "Allow %@ to use the camera in Settings, then you can scan.";

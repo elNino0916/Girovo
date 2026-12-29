@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Mit Face ID öffnest du deine gespeicherte PIN, statt sie jedes Mal einzutippen.";
+"NSCameraUsageDescription" = "Zum Scannen von GiroCodes, Rechnungen und Belegen. Die Bilder bleiben auf deinem iPhone.";
+"NSLocalNetworkUsageDescription" = "Zum direkten Abgleich mit der App auf deinem Computer im selben WLAN.";
+"shortcut.transfer" = "Überweisen";
+"shortcut.scan" = "GiroCode scannen";
+"shortcut.request" = "Geld anfordern";

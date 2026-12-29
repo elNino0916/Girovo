@@ -1,0 +1,31 @@
+/* ==========================================================================
+   iPhone — what differs from the Android phone
+   ==========================================================================
+   The iPhone shows the phone's page: app/material.css and app/android.css
+   apply to it as they are (<html data-platform="android" data-os="ios">,
+   lib/platform.ts). This only undoes what WebKit does on its own, and gives
+   way to the home indicator. See ios/README.md.
+   ========================================================================== */
+
+@media screen {
+  :root[data-os='ios'] {
+    /* The home indicator's inset is 34pt, twice what the strip needs once the
+       bar stands on it: the bar's own bottom padding already covers half. */
+    --bottombar-h: calc(64px + max(0px, env(safe-area-inset-bottom, 0px) - 12px));
+  }
+
+  :root[data-os='ios'] [data-bottombar] {
+    padding-bottom: max(0px, env(safe-area-inset-bottom, 0px) - 12px);
+  }
+
+  /* A long press on a control or a link is the page's, not a preview of it. */
+  :root[data-os='ios'] :is(a, button, summary, label, [role='button'], [role='tab'], [role='menuitem'], [role='option'], m3e-button, m3e-icon-button) {
+    -webkit-touch-callout: none;
+  }
+
+  /* WebKit rounds and shades form fields of its own accord. */
+  :root[data-os='ios'] :is(input[type='search'], input[type='date'], input[type='time'], input[type='month']) {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+}
