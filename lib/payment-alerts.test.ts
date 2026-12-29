@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SerializedTransaction } from './fints-types';
 import {
-  belowLimit, dearerCharge, isIncome, mergeWatch, readLimit, readWatch, watchOf,
+  belowLimit, dearerCharge, dueNext, isIncome, isTransfer, mergeWatch, nextOf, readLimit, readPrefs, readWatch, watchOf,
   type WatchedContract,
 } from './payment-alerts.ts';
 import { detectRecurring, seriesBase, seriesIdentity } from './recurring.ts';
@@ -159,4 +159,54 @@ test('reminders: a vault replaces only its own list, an empty one clears it, pas
   const cleared = mergeWatch(next, { contracts: [], income: [], owner: 'b|2', reminders: [] }, now);
   assert.deepEqual(cleared.reminders?.map((r) => r.id), ['gym']);
   assert.deepEqual(mergeWatch(cleared, { contracts: [], income: [] }, now).reminders?.map((r) => r.id), ['gym'], 'no owner: nothing handed over');
+});
+
+test('readPrefs: a box from before takes transfers as it took every booking', () => {
+  assert.equal(readPrefs({ every: false, dearer: true, income: true }).transfers, false);
+  assert.equal(readPrefs({ every: true }).transfers, true);
+  assert.equal(readPrefs({ every: false, transfers: true }).transfers, true);
+  assert.equal(readPrefs({}).upcoming, true);
+  assert.equal(readPrefs({ upcoming: false }).upcoming, false);
+});
+
+test('isTransfer: what the bank calls a transfer, never a card, a debit or a bare sign', () => {
+  const is = (amount: number, bookingText: string) => isTransfer(tx('2026-11-03', amount, 'Lea Kurz', { bookingText }));
+  assert.equal(is(-50, 'ONLINE-UEBERWEISUNG'), true);
+  assert.equal(is(-50, 'ECHTZEIT-UEBERWEISUNG'), true);
+  assert.equal(is(-700, 'DAUERAUFTRAG'), true);
+  assert.equal(is(50, 'GUTSCHR. UEBERWEISUNG'), true);
+  assert.equal(is(-9.99, 'FOLGELASTSCHRIFT'), false);
+  assert.equal(is(-9.99, 'KARTENZAHLUNG'), false);
+  assert.equal(is(50, ''), false);
+});
+
+test('nextOf: the next date of what is live, never one that is past', () => {
+  const live = detectRecurring(
+    [netflix('2026-08-03', -12.99), netflix('2026-09-03', -12.99), netflix('2026-10-05', -12.99)],
+    { today: new Date('2026-10-10') },
+  );
+  const [n, ...rest] = nextOf(live, '2026-10-10');
+  assert.deepEqual(rest, []);
+  assert.equal(n.on, live[0].nextDate);
+  assert.equal(n.cents, -1299);
+  assert.equal(n.about, undefined);
+  assert.deepEqual(nextOf(live, '2026-12-24'), []);
+});
+
+test('expected bookings: a new date replaces, what is told stays told, a hidden one goes, a past one too', () => {
+  const now = Date.parse('2026-11-03T12:00:00Z');
+  const item = (id: string, on: string, extra = {}) => ({ id, key: `out|${id}`, on, name: id, cents: -1000, currency: 'EUR', ...extra });
+  const prior = readWatch({
+    contracts: [], income: [],
+    next: [item('a', '2026-11-04', { told: '2026-11-04' }), item('b', '2026-11-04', { told: '2026-11-04' }), item('c', '2026-11-20'), item('d', '2026-11-20'), item('e', '2026-10-20'), item('f', '2026-11-31')],
+  });
+  assert.equal(prior.next?.length, 5, 'a day that does not exist is not kept');
+  const merged = mergeWatch(prior, { contracts: [], income: [], next: [item('a', '2026-11-04'), item('b', '2026-12-04')], drop: ['out|c'] }, now);
+  assert.deepEqual(merged.next?.map((n) => [n.id, n.on, n.told]), [
+    ['a', '2026-11-04', '2026-11-04'], ['b', '2026-12-04', undefined], ['d', '2026-11-20', undefined],
+  ]);
+  assert.deepEqual(dueNext(merged.next, '2026-11-03'), []);
+  assert.deepEqual(dueNext(merged.next, '2026-12-03').map((n) => n.id), ['b']);
+  assert.deepEqual(dueNext(merged.next, '2026-12-04').map((n) => n.id), ['b']);
+  assert.deepEqual(dueNext(merged.next, '2026-12-02'), []);
 });

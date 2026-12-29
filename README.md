@@ -106,7 +106,12 @@ optisch (flicker code), chipTAN QR, photoTAN, chipTAN manuell and smsTAN.
   approval) and says what is new as the system's notification: "2 neue
   Umsätze bei Sparkasse", with the amounts unless switched off; Android's lock
   screen shows only "Neue Umsätze". The first check of an account only learns
-  what is there; bookings already shown in the app count as seen. For this
+  what is there; bookings already shown in the app count as seen. *Was Girovo
+  meldet* picks what is told: every booking, vorgemerkte ones before they book
+  (asked for only where the bank wants no approval for them), transfers, dearer contracts,
+  regular income, a balance below a limit, and expected bookings of *Verträge
+  & Abos* the day before (on the iPhone planned with iOS for nine in the
+  morning, since iOS may leave a check out for days). For this
   the PINs of the banks it was turned on for are kept in one sealed box whose
   key comes from a secret the system protects — DPAPI or the keyring on the
   desktop, an Android Keystore key on the phone — and from nothing else:

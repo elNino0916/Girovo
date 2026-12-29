@@ -21,7 +21,7 @@ final class BridgeViewController: CAPBridgeViewController {
         let own: [CAPPlugin] = [
             device, HttpPlugin(), FilesPlugin(), BiometricPlugin(), BackgroundPlugin(), LaunchPlugin(), SyncPlugin(),
             WidgetPlugin(), ScannerPlugin(), DocScannerPlugin(), TextPlugin(), NanoPlugin(),
-            GemmaPlugin(), UpdaterPlugin(), PlusPlugin(), ReviewPlugin(),
+            GemmaPlugin(), UpdaterPlugin(), PlusPlugin(), ReviewPlugin(), GlancePlugin(),
         ]
         for plugin in own { bridge?.registerPluginInstance(plugin) }
 

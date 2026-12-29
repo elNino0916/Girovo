@@ -12,6 +12,8 @@
 //                  remembered device), Was das Gerät verlässt (company logos,
 //                  usage data)
 //   notifications  Benachrichtigungen: "Neue Umsätze melden" and what it says
+//   glance         Siri & Apple Watch: the balance for them, what Siri
+//                  understands; only in the iPhone app
 //
 //   accounts       Umsätze & Kategorien: Beim Anmelden abrufen (balances,
 //                  Umsätze), Auf diesem Gerät behalten (balances, Umsätze, the
@@ -36,7 +38,7 @@
 import type { SettingsTarget } from './app-types.ts';
 
 export type SettingsPage =
-  | 'ask' | 'api' | 'security' | 'notifications' | 'accounts' | 'devices' | 'appearance' | 'updates' | 'about';
+  | 'ask' | 'api' | 'security' | 'notifications' | 'glance' | 'accounts' | 'devices' | 'appearance' | 'updates' | 'about';
 
 /**
  * The list's order, in the clusters a phone draws apart: Girovo AI and its API
@@ -45,7 +47,7 @@ export type SettingsPage =
  */
 export const PAGE_CLUSTERS: readonly (readonly SettingsPage[])[] = [
   ['ask', 'api'],
-  ['security', 'notifications'],
+  ['security', 'notifications', 'glance'],
   ['accounts', 'devices'],
   ['appearance', 'updates', 'about'],
 ];
@@ -60,6 +62,7 @@ export const PAGE_OF: Record<SettingsTarget, SettingsPage> = {
   logos: 'security',
   usage: 'security',
   alerts: 'notifications',
+  glance: 'glance',
   loginBalances: 'accounts',
   loginBookings: 'accounts',
   keepBalances: 'accounts',

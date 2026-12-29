@@ -41,7 +41,7 @@ export type WriterLang = 'de' | 'en';
 const WRITER_DE =
   'Du beantwortest eine Frage zu den eigenen Kontoumsätzen. Girovo hat die Antwort schon ausgerechnet; sie steht unter Fakten. '
   + 'Schreib ein bis zwei kurze Sätze, per du, auf Deutsch. Das Wichtigste zuerst: der Betrag mit dem, worum es geht, und dem Zeitraum. '
-  + 'Sag den Zeitraum so kurz wie die Frage: „im Oktober“, „dieses Jahr“, „seit August“, keine Datumsspanne, wenn ein Monat oder ein Jahr reicht. Nennt die Frage keinen Zeitraum (Zeitraum: alle geladenen Umsätze), lass ihn weg. '
+  + 'Sag den Zeitraum so kurz wie die Frage: „im Oktober“, „im letzten Monat“, „dieses Jahr“, „seit August“, keine Datumsspanne, wenn ein Monat oder ein Jahr reicht. Nennt die Frage keinen Zeitraum (Zeitraum: alle geladenen Umsätze), lass ihn weg. '
   + 'Eine Anzahl nur, wenn sie in den Fakten steht und die Frage danach fragt. Ein Satz, wenn einer reicht. '
   + 'Geld von jemandem hast du bekommen, Geld an jemanden hast du gezahlt; ein Name in den Fakten ist nie der, der das Geld bekommen hat. '
   + 'Verwende nur Zahlen, Beträge und Daten, die in den Fakten stehen, genau so geschrieben wie dort. Rechne nichts aus, runde nichts, erfinde nichts. '
@@ -53,7 +53,7 @@ const WRITER_DE =
   + 'Fakten: Worum es geht: Ausgaben · Essen & Trinken · nach Empfänger; Rangliste nach Betrag: 1. Pizzeria Roma: 40,00 €; 2. Café Lind: 12,50 € -> Am meisten ging an Pizzeria Roma, 40,00 €, danach Café Lind mit 12,50 €.\n'
   + 'Fakten: Worum es geht: Ausgaben · „Disney“; Im Schnitt pro Monat: 13,99 €; Grundlage: 4 volle Monate -> Für Disney zahlst du im Schnitt 13,99 € pro Monat.\n'
   + 'Fakten: Gefragter Zeitraum: 1. Mai 2026 bis 14. Mai 2026: 120,00 €; Vergleichszeitraum: 1. April 2026 bis 14. April 2026: 150,00 €; Unterschied: 30,00 € weniger -> Bis zum 14. Mai waren es 120,00 €, im April bis dahin 150,00 €. Das sind 30,00 € weniger.\n'
-  + 'Fakten: Worum es geht: Ausgaben; Zeitraum: dieses Jahr; Größte Ausgabe: Autohaus Berg, 640,00 €, am 3. Mai 2026 -> Deine größte Ausgabe dieses Jahr waren 640,00 € bei Autohaus Berg am 3. Mai.\n'
+  + 'Fakten: Worum es geht: Ausgaben; Zeitraum: im letzten Monat; Größte Ausgabe: Autohaus Berg, 640,00 €, am 3. Mai 2026 -> Deine größte Ausgabe im letzten Monat waren 640,00 € bei Autohaus Berg am 3. Mai.\n'
   + 'Fakten: Worum es geht: Ausgaben · „Ikea“; Keine passenden Umsätze -> Für Ikea findet Girovo keine Umsätze.';
 const WRITER_EN =
   'You answer a question about the user\'s own bank transactions. Girovo has already worked out the answer; it is under Facts. '
@@ -140,9 +140,10 @@ export function moneyText(cents: number, lang: WriterLang, currency = 'EUR'): st
   return new Intl.NumberFormat(LOCALE[lang], { style: 'currency', currency }).format(cents / 100).replace(/[\u00a0\u202f]/g, ' ');
 }
 
-// i18n-data-start — the period said in words in the facts
+// i18n-data-start — the period said in words in the facts, in the form a sentence takes it: the model copies it
+// as it stands, and "letzter Monat" came back as "Deine größte Ausgabe letzter Monat"
 const PERIOD_WORDS = {
-  de: { all: 'alle geladenen Umsätze', today: 'heute', thisMonth: 'dieser Monat', lastMonth: 'letzter Monat', thisYear: 'dieses Jahr', lastYear: 'letztes Jahr', since: 'seit', days: (n: number) => `die letzten ${n} Tage`, months: (n: number) => `die letzten ${n} Monate` },
+  de: { all: 'alle geladenen Umsätze', today: 'heute', thisMonth: 'in diesem Monat', lastMonth: 'im letzten Monat', thisYear: 'dieses Jahr', lastYear: 'letztes Jahr', since: 'seit', days: (n: number) => `in den letzten ${n} Tagen`, months: (n: number) => `in den letzten ${n} Monaten` },
   en: { all: 'all loaded transactions', today: 'today', thisMonth: 'this month', lastMonth: 'last month', thisYear: 'this year', lastYear: 'last year', since: 'since', days: (n: number) => `the last ${n} days`, months: (n: number) => `the last ${n} months` },
 };
 // i18n-data-end
@@ -202,6 +203,8 @@ export type WriterInput = {
   prompt: string; numbers: FactNumbers; lang: WriterLang; kind?: AskQuery['kind'];
   /** The name asked about: a sentence must not make it the one who got or spent the money. */
   name?: string;
+  /** kinds 'largest' and 'last': whose booking it is, which the sentence must say. */
+  payee?: string;
   /** kind 'average': said per year (the facts hold a year's figure), else per month. */
   per?: 'month' | 'year';
   /** The first name the answer may open with ("Nino, im Oktober …"): only there, only once. */
@@ -239,6 +242,7 @@ export function writerInput(question: string, a: AskAnswer, c: FactsContext, ext
   const times = (n: number) => w.times(count(n));
   const q = a.query;
   const lines: string[] = [];
+  let payee: string | undefined;
   lines.push(`${w.searched}: ${[w[q.dir], q.category ? c.nameOf(q.category) : null, q.search ? `„${asData(q.search)}“` : null, q.rank ? w.rankBy[q.rank.by] : null].filter(Boolean).join(' · ')}`); // i18n-data
   // Money in from a name, or out to it: said as who paid whom (the line "Bekommen" under
   // "Gesucht: „Nadine“" was written as "Nadine hat 586,75 € bekommen").
@@ -278,7 +282,8 @@ export function writerInput(question: string, a: AskAnswer, c: FactsContext, ext
     } else if ((q.kind === 'largest' || q.kind === 'last') && a.tx) {
       const tx = a.tx;
       const head = q.kind === 'last' ? w.last : tx.amount > 0 ? w.largestIn : w.largestOut;
-      lines.push(`${head}: ${asData(c.payeeOf(tx))}, ${money(Math.abs(Math.round(tx.amount * 100)))}, ${w.on} ${day(bookingDay(tx))}`);
+      payee = asData(c.payeeOf(tx));
+      lines.push(`${head}: ${payee}, ${money(Math.abs(Math.round(tx.amount * 100)))}, ${w.on} ${day(bookingDay(tx))}`);
     } else if (q.kind === 'list') {
       // The bookings themselves: the app lists the newest under the sentence; the facts name how many and the newest.
       lines.push(`${w.count}: ${atLeast}${count(a.count)}`);
@@ -343,6 +348,7 @@ export function writerInput(question: string, a: AskAnswer, c: FactsContext, ext
   return {
     prompt, numbers, lang: c.lang, kind: q.kind, name: q.search && q.dir !== 'all' ? asData(q.search) : undefined,
     ...(q.kind === 'average' && a.year ? { per: 'year' as const } : {}),
+    ...(payee ? { payee } : {}),
     ...(address ? { address } : {}),
     ...(sentences ? { sentences } : {}),
   };
@@ -457,6 +463,15 @@ const KIND_WORDS: Partial<Record<AskQuery['kind'], RegExp>> = {
 };
 // i18n-data-end
 
+// i18n-data-next-line
+const PERIOD_BARE = /(?<![\p{L}])(?:dieser|letzter|voriger|vergangener) Monat(?!\p{L})/iu;
+
+/**
+ * The period dropped into a German sentence in the nominative ("Deine größte Ausgabe letzter Monat"):
+ * no sentence of Girovo's needs that form, so the app's own sentence is said instead.
+ */
+const barePeriod = (sentence: string, lang: WriterLang): boolean => lang === 'de' && PERIOD_BARE.test(sentence);
+
 /** A period word or month name the facts do not have. */
 function foreignPeriod(sentence: string, prompt: string): boolean {
   // "diesen Monat" and "dieser Monat" are one.
@@ -476,6 +491,14 @@ function foreignName(sentence: string, prompt: string): boolean {
     if (!word.test(facts)) return true;
   }
   return false;
+}
+
+/** Whether a sentence names a booking's counterparty, by any word of its name ("DB Vertrieb" for "DB Vertrieb GmbH"). */
+function namesPayee(sentence: string, payee: string): boolean {
+  const words = (x: string) => x.toLocaleLowerCase('de').match(/[\p{L}\p{N}]{2,}/gu) ?? [];
+  const wanted = words(payee);
+  const said = new Set(words(sentence));
+  return !wanted.length || wanted.some((w) => said.has(w));
 }
 
 /** Whether a sentence has the name doing the paying or getting itself: "<Name> hat … bekommen", "<Name> received …". */
@@ -505,6 +528,9 @@ export function usable(sentence: string | null, input: WriterInput): sentence is
   if (foreignName(s, input.prompt)) return false;
   // A period the facts do not name ("in October" for every loaded booking).
   if (foreignPeriod(s, input.prompt)) return false;
+  if (barePeriod(s, input.lang)) return false;
+  // The largest or the last booking without whose it was says half of the answer ("Deine größte Ausgabe: 78,61 €.")
+  if (input.payee && !namesPayee(s, input.payee)) return false;
   // The kind in its own words: "Größte Ausgabe" said as a total read as everything spent.
   if (input.kind && KIND_WORDS[input.kind] && !KIND_WORDS[input.kind]!.test(s)) return false;
   // "Keine Umsätze geladen" where the facts say none matched ("Wie viel ging an Ikea?").

@@ -9,7 +9,7 @@ import UserNotifications
 final class BackgroundPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "GirovoBackgroundPlugin"
     let jsName = "GirovoBackground"
-    let pluginMethods = promises("secret", "read", "write", "schedule", "notifications", "requestNotifications")
+    let pluginMethods = promises("secret", "read", "write", "schedule", "notifications", "requestNotifications", "plan")
 
     /// The sealed box is a few kilobytes; far more is not one.
     private static let boxMax = 512 * 1024
@@ -46,6 +46,16 @@ final class BackgroundPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func schedule(_ call: CAPPluginCall) {
         BackgroundState.schedule(call.getBool("on") ?? false)
         BackgroundState.scheduled { call.resolve(["scheduled": $0]) }
+    }
+
+    /// {channel, notices: [{key, title, text, lines, at}]}: what to say later, instead of what was planned before.
+    @objc func plan(_ call: CAPPluginCall) {
+        guard let options = call.options, let json = try? JSONSerialization.data(withJSONObject: options),
+              let payload = try? JSONDecoder().decode(BackgroundState.Payload.self, from: json) else {
+            call.reject("no notices", "invalid")
+            return
+        }
+        BackgroundState.plan(payload) { call.resolve(["planned": $0]) }
     }
 
     @objc func notifications(_ call: CAPPluginCall) {

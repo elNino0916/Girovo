@@ -17,6 +17,8 @@ the phone talking to the bank directly. No server in between.
 project.yml        the Xcode project, for XcodeGen (Girovo.xcodeproj is not kept in git)
 App/Girovo/        the app
 App/GirovoWidget/  the home screen widget; App/Shared/ is what it and the app share
+App/Watch/         the Apple Watch app
+App/Glance/        what the app keeps for Siri and the watch
 App/GirovoTests/   unit tests
 build.sh           build and test on a Mac; remote.sh does it over SSH
 store/             the pictures for App Store Connect, and what draws them
@@ -47,7 +49,8 @@ background check carry copies.
 
 1. In the Apple Developer account of the team: the App IDs
    `de.mtmedia.apple.girovo` and `de.mtmedia.apple.girovo.widget`, both with
-   the app group `group.de.mtmedia.apple.girovo`.
+   the app group `group.de.mtmedia.apple.girovo`, and
+   `de.mtmedia.apple.girovo.watchkitapp` for the watch, without one.
 2. `App/Signing.xcconfig` (not kept in git):
 
    ```
@@ -91,6 +94,20 @@ banks and shops.
 | Material You | Girovo's green |
 | Any keyboard | iOS's own only (`AppDelegate.swift`): a keyboard from another company would read login names and a PIN being shown |
 | Material 3 | Liquid Glass (DESIGN.md, *The iPhone*): `app/ios.css` for the page, `components/ui/ios.tsx` and `app/ios-controls.css` for its controls, `Symbols.swift` for its icons, `TabBar.swift` for the tab bar, which is iOS's own over the web view. Before iOS 26 the tab bar is the translucent one |
+
+## Siri and Apple Watch
+
+*Einstellungen → Siri & Apple Watch* is off at first. On, the app keeps one
+small file (`App/Glance/GlanceStore.swift`): the Gesamtsaldo and the next
+expected bookings, as the page last showed them. Nobody who reads it asks a
+bank, and turning it off, *Gerät vergessen* and wiping the data delete it.
+
+- **Siri** (`Intents.swift`): balance and next bookings are said only while the
+  iPhone is unlocked. Überweisen, GiroCode scannen and Geld anfordern open the
+  form behind the login; no action sends money.
+- **Apple Watch** (`App/Watch/`, `WatchLink.swift`): the same figures, covered
+  until tapped and again after 15 seconds. The watch has no login. Notices of
+  the iPhone show on it by themselves, as iOS does for every app.
 
 ## The background check
 

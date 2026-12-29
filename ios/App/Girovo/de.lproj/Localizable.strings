@@ -3,3 +3,16 @@
 "scan.hint" = "Halte den GiroCode der Rechnung in den Rahmen.";
 "camera.denied.title" = "Kein Zugriff auf die Kamera";
 "camera.denied.text %@" = "Erlaube %@ die Kamera in den Einstellungen, dann kannst du scannen.";
+"intent.balance" = "Kontostand";
+"intent.balance.about" = "Sagt dir deinen Gesamtsaldo, so wie ihn die App zuletzt gezeigt hat. Dafür wird keine Bank abgefragt.";
+"intent.next" = "Nächste Buchungen";
+"intent.next.about" = "Sagt dir, welche Buchungen als Nächstes zu erwarten sind, so wie die App sie zuletzt gezeigt hat.";
+"intent.next.none" = "In nächster Zeit ist keine Buchung zu erwarten.";
+"intent.transfer" = "Überweisen";
+"intent.transfer.about" = "Öffnet das Überweisungsformular, nachdem du dich angemeldet hast. Es wird kein Geld gesendet: Ausfüllen und freigeben musst du die Überweisung selbst.";
+"intent.scan" = "GiroCode scannen";
+"intent.scan.about" = "Öffnet die Kamera für den GiroCode einer Rechnung, nachdem du dich angemeldet hast. Es wird kein Geld gesendet: Freigeben musst du die Überweisung selbst.";
+"intent.request" = "Geld anfordern";
+"intent.request.about" = "Öffnet das Formular für einen eigenen GiroCode, mit dem dir jemand Geld überweisen kann, nachdem du dich angemeldet hast. Es wird nichts gesendet.";
+"intent.off %@" = "Das ist noch ausgeschaltet. Öffne %@ und schalte es in den Einstellungen unter „Siri & Apple Watch“ ein.";
+"intent.empty %@" = "Dafür fehlen noch deine Daten. Öffne %@ einmal und melde dich an.";

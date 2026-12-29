@@ -189,7 +189,7 @@ function sameParty(a: Item, b: Item): boolean {
  * same real reference or the same counterparty a few days apart; each listed
  * item accounts for one extra item only.
  */
-function notListed<T extends Item>(extra: readonly T[], listed: readonly Item[]): readonly T[] {
+export function notListed<T extends Item>(extra: readonly T[], listed: readonly Item[]): readonly T[] {
   if (!extra.length || !listed.length) return extra;
   const used = new Set<number>();
   const left = extra.filter((e) => {
@@ -247,4 +247,73 @@ export function pendingView<T extends Item>(
     booked: noted.booked + fetched.booked,
     readAt,
   };
+}
+
+// ---------------------------------------------------------------------------
+// What the check for new Umsätze (lib/background-check.ts) remembers of them.
+
+/** A Vormerkposten the check has met: enough to know it again, and its booking. */
+export type KnownPending = Item & {
+  /** Said in a notice: its booking is no news any more. */
+  told?: true;
+  /** Its booking arrived. */
+  booked?: true;
+};
+
+const KNOWN_DAYS = 45;
+const KNOWN_MAX = 200;
+const TEXT_MAX = 140;
+/** How long after its Vormerkposten a booking without a reference may still be it: card payments take days. */
+const LATER_BOOKING_DAYS = 14;
+
+/** An item as it is kept, or null for what is none. */
+export function readKnown(v: unknown): KnownPending | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  const str = (k: string) => (typeof r[k] === 'string' ? (r[k] as string).slice(0, TEXT_MAX) : '');
+  if (typeof r.amount !== 'number' || !Number.isFinite(r.amount)) return null;
+  const entryDate = str('entryDate');
+  const valueDate = str('valueDate');
+  if (!entryDate && !valueDate) return null;
+  return {
+    ...(str('bankDay') ? { bankDay: str('bankDay') } : {}),
+    entryDate, valueDate, amount: r.amount, remoteIban: str('remoteIban'), remoteName: str('remoteName'),
+    e2eReference: str('e2eReference'), bankReference: str('bankReference'),
+    ...(r.told === true ? { told: true as const } : {}), ...(r.booked === true ? { booked: true as const } : {}),
+  } as KnownPending;
+}
+
+/** The kept items with `more` met now: one already kept stays one, and what either says of it holds. */
+export function mergeKnown(kept: readonly KnownPending[], more: readonly KnownPending[], now = Date.now()): KnownPending[] {
+  const out = [...kept];
+  const used = new Set<number>();
+  for (const m of more) {
+    const at = out.findIndex((k, i) => i < kept.length && !used.has(i) && notListed([m], [k]).length === 0);
+    if (at < 0) {
+      out.push(m);
+      continue;
+    }
+    used.add(at);
+    out[at] = { ...out[at], ...(m.told ? { told: true as const } : {}), ...(m.booked ? { booked: true as const } : {}) };
+  }
+  const oldest = dayNumber(dayKey(now)) - KNOWN_DAYS;
+  return out.filter((k) => !(dayOf(k) < oldest)).slice(-KNOWN_MAX);
+}
+
+/**
+ * The kept item a new booking is, by its place in `kept`, or -1. Looser than
+ * unbookedPending: a card payment without a reference books days later, and
+ * hearing of it twice is the worse mistake here.
+ */
+export function pendingOf(kept: readonly KnownPending[], booking: Item): number {
+  const ref = refKey(booking);
+  const day = dayOf(booking);
+  const open = (k: KnownPending) => !k.booked && cents(k.amount) === cents(booking.amount);
+  const exact = kept.findIndex((k) => open(k) && (txKey(k) === txKey(booking) || (!!ref && ref === refKey(k))));
+  if (exact >= 0) return exact;
+  return kept.findIndex((k) => {
+    if (!open(k) || otherOrder(k, booking) || !sameParty(k, booking)) return false;
+    const after = day - dayOf(k);
+    return Number.isNaN(after) || (after >= -EARLIER_BOOKING_DAYS && after <= LATER_BOOKING_DAYS);
+  });
 }

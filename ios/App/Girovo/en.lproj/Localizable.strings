@@ -3,3 +3,16 @@
 "scan.hint" = "Hold the invoice’s GiroCode in the frame.";
 "camera.denied.title" = "No access to the camera";
 "camera.denied.text %@" = "Allow %@ to use the camera in Settings, then you can scan.";
+"intent.balance" = "Balance";
+"intent.balance.about" = "Tells you your total balance as the app last showed it. No bank is asked for this.";
+"intent.next" = "Upcoming payments";
+"intent.next.about" = "Tells you which payments to expect next, as the app last showed them.";
+"intent.next.none" = "No payments are expected any time soon.";
+"intent.transfer" = "Transfer";
+"intent.transfer.about" = "Opens the transfer form once you have logged in. No money is sent: you fill in and approve the transfer yourself.";
+"intent.scan" = "Scan GiroCode";
+"intent.scan.about" = "Opens the camera for an invoice’s GiroCode once you have logged in. No money is sent: you approve the transfer yourself.";
+"intent.request" = "Request money";
+"intent.request.about" = "Opens the form for a GiroCode of your own, with which someone can transfer money to you, once you have logged in. Nothing is sent.";
+"intent.off %@" = "This is still turned off. Open %@ and turn it on in Settings under “Siri & Apple Watch”.";
+"intent.empty %@" = "There is nothing to tell yet. Open %@ once and log in.";

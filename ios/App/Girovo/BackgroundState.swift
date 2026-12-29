@@ -74,6 +74,7 @@ enum BackgroundState {
         } else {
             try? FileManager.default.removeItem(at: marker)
             for id in BackgroundCheck.identifiers { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: id) }
+            dropPlanned {}
         }
     }
 
@@ -117,29 +118,77 @@ enum BackgroundState {
             let title: String
             let text: String?
             let lines: [String]?
+            var kind: String?
+            /// The moment to show it, in milliseconds since 1970 (`plan` only).
+            var at: Double?
         }
         let channel: String
         let notices: [Notice]
     }
 
-    /// What a check found. With previews hidden (on a locked iPhone, as it
-    /// comes out of the box) it says only what it is about — no bank, no amount.
-    static func post(_ payload: Payload) {
-        let center = UNUserNotificationCenter.current()
-        let category = "girovo.bookings"
-        center.setNotificationCategories([
-            UNNotificationCategory(identifier: category, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: payload.channel, options: []),
+    private static let category = "girovo.bookings"
+    /// What is planned ahead, apart from what a check leaves.
+    private static let ahead = "girovo.upcoming."
+
+    /// With previews hidden (on a locked iPhone, as it comes out of the box) a
+    /// notification says only what it is about — no bank, no amount.
+    private static func register(_ channel: String) {
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: category, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: channel, options: []),
         ])
-        for notice in payload.notices {
-            let content = UNMutableNotificationContent()
-            content.title = notice.title
-            let lines = notice.lines ?? []
-            content.body = lines.isEmpty ? notice.text ?? "" : lines.joined(separator: "\n")
-            content.categoryIdentifier = category
-            content.threadIdentifier = category
-            content.sound = .default
+    }
+
+    private static func content(of notice: Payload.Notice) -> UNNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        let lines = notice.lines ?? []
+        content.body = lines.isEmpty ? notice.text ?? "" : lines.joined(separator: "\n")
+        content.categoryIdentifier = category
+        content.threadIdentifier = category
+        content.sound = .default
+        return content
+    }
+
+    /// What a check found.
+    static func post(_ payload: Payload) {
+        register(payload.channel)
+        // Expected bookings are planned with iOS ahead (`plan`): said here too, they would come twice.
+        for notice in payload.notices where notice.kind != "upcoming" {
             // The key is the bank's and the kind's: a later notice replaces an earlier one.
-            center.add(UNNotificationRequest(identifier: "\(category).\(notice.key)", content: content, trigger: nil))
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(category).\(notice.key)", content: content(of: notice), trigger: nil))
+        }
+    }
+
+    /// The expected bookings (lib/background-check.ts plannedNotices), each at
+    /// its moment, instead of those planned before. None while the checks are off.
+    static func plan(_ payload: Payload, _ done: @escaping (Int) -> Void) {
+        register(payload.channel)
+        dropPlanned {
+            let requests = isOn ? planned(payload.notices, after: Date()) : []
+            for request in requests { UNUserNotificationCenter.current().add(request) }
+            done(requests.count)
+        }
+    }
+
+    static func planned(_ notices: [Payload.Notice], after now: Date) -> [UNNotificationRequest] {
+        notices.compactMap { notice in
+            guard let at = notice.at, at.isFinite else { return nil }
+            let moment = Date(timeIntervalSince1970: at / 1000)
+            guard moment > now else { return nil }
+            // By the calendar, not by seconds: nine o'clock stays nine o'clock in another time zone.
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: moment)
+            return UNNotificationRequest(
+                identifier: ahead + notice.key, content: content(of: notice),
+                trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            )
+        }
+    }
+
+    private static func dropPlanned(_ then: @escaping () -> Void) {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { waiting in
+            center.removePendingNotificationRequests(withIdentifiers: waiting.map(\.identifier).filter { $0.hasPrefix(ahead) })
+            then()
         }
     }
 }

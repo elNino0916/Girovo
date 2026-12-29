@@ -161,6 +161,8 @@ declare global {
       schedule(on: boolean): Promise<boolean>;
       notifications(): Promise<boolean>;
       requestNotifications(): Promise<boolean>;
+      /** The iPhone's: notifications planned for their moment (`at`, ms), instead of those planned before. */
+      plan?(channel: string, notices: { key: string; title: string; text: string; lines: string[]; at: number }[]): Promise<void>;
     };
     /**
      * The home screen widget (BalanceWidget.java): the Gesamtsaldo, formatted
@@ -169,6 +171,19 @@ declare global {
      */
     widget: {
       update(amount: string, stamp: string, title: string): Promise<boolean>;
+      clear(): Promise<void>;
+    };
+    /**
+     * The iPhone app's only (GlancePlugin.swift): the Gesamtsaldo and the next
+     * expected bookings for Siri and the Apple Watch, kept only while
+     * the user has it on (`update` answers whether they were). `state` is null
+     * when the app gave no answer; `setOn` answers whether it worked.
+     * Off deletes what was kept, `clear` only the figures.
+     */
+    glance?: {
+      state(): Promise<GirovoGlanceState | null>;
+      setOn(on: boolean): Promise<boolean>;
+      update(snapshot: import('../lib/glance').GlanceSnapshot): Promise<boolean>;
       clear(): Promise<void>;
     };
     launch: {
@@ -195,6 +210,7 @@ declare global {
   /** A further bank's login as a fingerprint opened it: its BLZ, login name and PIN. */
   type GirovoSealedLogin = { blz: string; userId: string; pin: string };
   type GirovoIntegrity = import('../lib/device-integrity').Integrity;
+  type GirovoGlanceState = import('../mobile/native').GlanceState;
   type GirovoNanoStatus = import('../mobile/native').NanoStatus;
   type GirovoNanoProgress = import('../mobile/native').NanoProgress;
 

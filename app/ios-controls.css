@@ -254,7 +254,8 @@
     margin: 0;
     border-radius: 999px;
     background: var(--switch-off);
-    transition: background-color 0.24s;
+    box-shadow: inset 0 0.5px 1.5px rgb(0 0 0 / 0.16), inset 0 -0.5px 0.5px rgb(255 255 255 / 0.28);
+    transition: background-color 0.3s;
     touch-action: manipulation;
   }
   .ios-switch::before {
@@ -265,9 +266,10 @@
     width: 37px;
     height: 24px;
     border-radius: 999px;
-    background: #fff;
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
-    transition: translate 0.44s var(--spring-soft), width 0.3s var(--spring-soft), scale 0.4s var(--spring);
+    background-color: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), inset 0 0 0 0.5px rgb(255 255 255 / 0.9), inset 0 -1px 2px rgb(0 0 0 / 0.05);
+    transition: translate 0.44s var(--spring-soft), width 0.34s var(--spring-soft), scale 0.46s var(--spring) 0.1s,
+      background-color 0.28s 0.2s, box-shadow 0.28s 0.2s;
   }
   .ios-switch::after {
     content: '';
@@ -280,13 +282,20 @@
   .ios-switch:checked::before {
     translate: 21px 0;
   }
-  /* Under a finger the knob stretches towards the other side. */
+  /* Under a finger the knob is a drop of clear glass: larger than its track,
+     which shows through it. Let go, it slides across and turns white on the way. */
   .ios-switch[data-pressed]::before {
-    width: 43px;
-    scale: 1.04 1.1;
+    width: 41px;
+    scale: 1.24 1.42;
+    background-color: rgb(255 255 255 / 0.2);
+    -webkit-backdrop-filter: blur(1.5px) brightness(1.12) saturate(150%);
+    backdrop-filter: blur(1.5px) brightness(1.12) saturate(150%);
+    box-shadow: 0 3px 10px rgb(0 0 0 / 0.2), 0 0 0 0.5px rgb(0 0 0 / 0.07), inset 0 1px 1px rgb(255 255 255 / 0.95), inset 0 -1px 1.5px rgb(255 255 255 / 0.6),
+      inset 2px 0 3px rgb(255 255 255 / 0.35), inset -2px 0 3px rgb(255 255 255 / 0.35);
+    transition: translate 0.3s var(--spring-soft), width 0.3s var(--spring-soft), scale 0.34s var(--spring), background-color 0.08s, box-shadow 0.08s;
   }
   .ios-switch[data-pressed]:checked::before {
-    translate: 15px 0;
+    translate: 17px 0;
   }
   .ios-switch:disabled {
     opacity: 0.4;
@@ -584,21 +593,94 @@
   }
   :root[data-os='ios'] [data-page-tile] {
     --tile: #727a83;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    background: var(--tile);
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    /* Coloured glass: lit from above, bright at the rim. */
+    background: linear-gradient(rgb(255 255 255 / 0.26), rgb(255 255 255 / 0) 62%), var(--tile);
+    box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.32), inset 0 1px 1px rgb(255 255 255 / 0.6), inset 0 -1px 1px rgb(255 255 255 / 0.18), 0 2px 7px color-mix(in srgb, var(--tile) 32%, transparent);
     color: #fff;
+  }
+  /* Girovo AI's own violet, its mark white on it. */
+  :root[data-os='ios'] [data-page-tile='ask'] {
+    --tile: #7446dc;
+    --ai-mark: #fff;
   }
   :root[data-os='ios'] [data-page-tile] .ms-icon {
     font-size: 20px !important;
   }
   :root[data-os='ios'] [data-page-tile='security'] { --tile: #0a7a5f; }
   :root[data-os='ios'] [data-page-tile='notifications'] { --tile: #d93a45; }
+  :root[data-os='ios'] [data-page-tile='glance'] { --tile: #b0388f; }
   :root[data-os='ios'] [data-page-tile='accounts'] { --tile: #2b6be4; }
   :root[data-os='ios'] [data-page-tile='devices'] { --tile: #6a55cc; }
   :root[data-os='ios'] [data-page-tile='appearance'] { --tile: #c25a12; }
   :root[data-os='ios'] [data-page-tile='privacy'] { --tile: #0b7f98; }
+
+  /* Einstellungen are the iPhone's one page of glass (its owner, 2026-12-29):
+     coloured light stands still behind it, and every group is a clear pane
+     that takes on the colour it passes over. The light is smooth, so the pane
+     needs no blur of its own and scrolls for nothing. */
+  :root[data-os='ios'] {
+    --pane: rgb(255 255 255 / 0.56);
+    --pane-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.05);
+    --light-a: color-mix(in srgb, var(--md-primary-container) 92%, transparent);
+    --light-b: rgb(116 70 220 / 0.24);
+    --light-c: rgb(43 107 228 / 0.24);
+  }
+  :root[data-os='ios'][data-theme='dark'] {
+    --pane: color-mix(in srgb, var(--md-surface-container-highest) 46%, transparent);
+    --pane-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.2);
+    --light-a: color-mix(in srgb, var(--md-primary) 26%, transparent);
+    --light-b: rgb(116 70 220 / 0.3);
+    --light-c: rgb(43 107 228 / 0.26);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    :root[data-os='ios'] {
+      --pane: var(--card) !important;
+    }
+  }
+  :root[data-os='ios'] [data-shell]:not([data-frame]) > [data-scroll-root]:has([data-place] [data-settings-group]) {
+    background:
+      radial-gradient(90% 34% at 102% 30%, var(--light-b), transparent),
+      radial-gradient(100% 36% at -8% 58%, var(--light-a), transparent),
+      radial-gradient(95% 34% at 96% 92%, var(--light-c), transparent),
+      linear-gradient(var(--field), var(--ground) 440px);
+  }
+  :root[data-os='ios'] [data-place] [data-settings-group] {
+    border-radius: var(--radius-card);
+    background: var(--pane);
+    box-shadow: var(--glass-edge), var(--pane-shadow);
+  }
+  :root[data-os='ios'] [data-place] [data-settings-group] > [data-item]:not([data-pressed]) {
+    background-color: transparent;
+  }
+  /* A setting's value is pressed: a drop of glass at the row's end. */
+  :root[data-os='ios'] [data-place] [data-item][aria-haspopup='menu'] > span:last-child {
+    min-height: 32px;
+    margin-right: -4px;
+    padding: 0 8px 0 12px;
+    border-radius: 999px;
+    background: var(--glass);
+    box-shadow: var(--glass-edge), 0 0 0 0.5px rgb(0 0 0 / 0.05), 0 2px 8px rgb(0 0 0 / 0.07);
+    color: var(--ink);
+    font-size: 15px;
+  }
+  /* A page's main switch: a capsule of glass, tinted while it is on. */
+  :root[data-os='ios'] [data-place] [data-main-switch] {
+    background: var(--pane);
+    box-shadow: var(--glass-edge), var(--pane-shadow);
+    color: var(--ink);
+    transition: background-color 0.4s;
+  }
+  :root[data-os='ios'] [data-place] [data-main-switch][data-on] {
+    --main-tint: var(--ai-mark);
+    --switch-on: var(--main-tint);
+    background: color-mix(in srgb, var(--main-tint) 22%, var(--pane));
+  }
+  :root[data-os='ios'] [data-place] [data-main-switch][data-on][data-tone='api'] {
+    --main-tint: var(--md-primary);
+  }
 
   /* A choice out of a few (the bank's ways to approve): one card, its rows apart by a hairline. */
   :root[data-os='ios'] [data-options] {

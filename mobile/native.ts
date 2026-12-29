@@ -7,6 +7,7 @@
 
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { IntegrityFacts } from '../lib/device-integrity.ts';
+import type { GlanceSnapshot } from '../lib/glance.ts';
 
 // ---------------------------------------------------------------------------
 // Bank and web requests outside the WebView's origin rules.
@@ -200,6 +201,25 @@ export interface GirovoWidgetPlugin {
 export const GirovoWidget = registerPlugin<GirovoWidgetPlugin>('GirovoWidget');
 
 // ---------------------------------------------------------------------------
+// The iPhone's only (GlancePlugin.swift): the Gesamtsaldo and the next expected
+// bookings for Siri and the Apple Watch, kept only while it is on.
+
+/** `watch`: an Apple Watch is paired. */
+export type GlanceState = { on: boolean; watch: boolean };
+
+export interface GirovoGlancePlugin {
+  state(): Promise<GlanceState>;
+  /** Off deletes what was kept. */
+  setOn(opts: { on: boolean }): Promise<{ on: boolean }>;
+  /** Everything worded and formatted (lib/glance.ts); `stored` is false while it is off. */
+  update(opts: GlanceSnapshot): Promise<{ stored: boolean }>;
+  /** Deletes the figures; the switch stays. */
+  clear(): Promise<void>;
+}
+
+export const GirovoGlance = registerPlugin<GirovoGlancePlugin>('GirovoGlance');
+
+// ---------------------------------------------------------------------------
 // "Neue Umsätze melden" (BackgroundPlugin.java, lib/background-check.ts): the
 // secret its box is sealed with, the box, the six-hourly job, the permission.
 
@@ -211,6 +231,8 @@ export interface GirovoBackgroundPlugin {
   schedule(opts: { on: boolean }): Promise<{ scheduled: boolean }>;
   notifications(): Promise<{ allowed: boolean }>;
   requestNotifications(): Promise<{ allowed: boolean }>;
+  /** The iPhone's only (BackgroundPlugin.swift): the notifications to show at their moment (`at`, ms), instead of those planned before. */
+  plan(opts: { channel: string; notices: { key: string; title: string; text: string; lines: string[]; at: number }[] }): Promise<{ planned: number }>;
 }
 
 export const GirovoBackground = registerPlugin<GirovoBackgroundPlugin>('GirovoBackground');

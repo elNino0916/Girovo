@@ -10,6 +10,7 @@ options:
   bundleIdPrefix: local.eigenerbuild
   deploymentTarget:
     iOS: "17.0"
+    watchOS: "10.0"
   developmentLanguage: de
   createIntermediateGroups: true
   groupSortPosition: top
@@ -43,6 +44,7 @@ targets:
     sources:
       - path: App/Girovo
       - path: App/Shared
+      - path: App/Glance
       - path: App/public
         type: folder
         buildPhase: resources
@@ -50,6 +52,8 @@ targets:
         buildPhase: resources
     dependencies:
       - target: GirovoWidget
+      # Into Girovo.app/Watch.
+      - target: GirovoWatch
       - package: Capacitor
       - package: CapacitorApp
       - package: CapacitorSplashScreen
@@ -148,6 +152,29 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
+  # The Apple Watch app. Its icon is named as the iPhone app's (Edition.xcconfig):
+  # its own asset catalog has both.
+  GirovoWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: App/Watch
+      - path: App/Glance
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "4"
+        PRODUCT_BUNDLE_IDENTIFIER: $(GIROVO_BUNDLE_ID).watchkitapp
+        SKIP_INSTALL: "YES"
+    info:
+      path: App/Watch/Info.plist
+      properties:
+        CFBundleDisplayName: $(GIROVO_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [de, en]
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: $(GIROVO_BUNDLE_ID)
+
   # The app's own files compiled into the tests, not the tests into the app:
   # they need no running app, and run where Xcode finds no simulator of its own (build.sh test).
   GirovoTests:
@@ -159,6 +186,7 @@ targets:
         includes: ["*.swift"]
         excludes: [AppDelegate.swift, SceneDelegate.swift]
       - path: App/Shared
+      - path: App/Glance
     dependencies:
       - package: Capacitor
       - package: CapacitorApp

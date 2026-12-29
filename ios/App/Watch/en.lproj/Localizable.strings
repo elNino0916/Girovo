@@ -1,0 +1,11 @@
+"amount.show" = "Show amounts";
+"amount.hide" = "Hide amounts";
+"amount.hidden" = "Amount hidden";
+"empty.off.title" = "Not turned on yet";
+"empty.off.text %@" = "Turn on Apple Watch on your iPhone: %@ → Settings → Siri & Apple Watch.";
+"empty.waiting.title" = "No balance yet";
+"empty.waiting.text %@" = "Open %@ once on your iPhone and your total balance shows here.";
+"intent.balance.title" = "Account balance";
+"intent.balance.description" = "Says your total balance as the app on your iPhone last showed it.";
+"intent.balance.off" = "This is not turned on yet. You find it in the app on your iPhone, in Settings under Siri & Apple Watch.";
+"intent.balance.waiting" = "Open the app once on your iPhone, then I can tell you your balance.";

@@ -5,7 +5,8 @@
 //   BackgroundAlertsRow  Einstellungen → Sicherheit, under the switch while it
 //                        is on: what the notices are about, and its dialog —
 //                        every new booking, dearer contracts, incoming money,
-//                        a limit per account, amounts in the notices or not
+//                        Vorgemerkte, transfers, expected bookings, a limit per account,
+//                        amounts in the notices or not
 //   AlertWatch           nothing to see: hands the checks Verträge & Abos'
 //                        contracts and regular incomes while the user is in
 //
@@ -17,13 +18,14 @@ import type { SerializedAccount } from '@/lib/fints-types';
 import { dayKey, fmtAmountInput, parseAmount } from '@/lib/format';
 import { useT } from '@/lib/i18n/react';
 import type { Messages } from '@/lib/i18n';
-import { DEFAULT_PREFS, watchOf, type AlertPrefs, type AlertsView } from '@/lib/payment-alerts';
+import { DEFAULT_PREFS, nextOf, watchOf, type AlertPrefs, type AlertsView } from '@/lib/payment-alerts';
+import { IS_IOS } from '@/lib/platform';
 import { seriesTitle } from '@/lib/recurring';
 import { useFints } from '../FintsProvider';
 import { AlertTriangleIcon, BellIcon, FilterIcon } from '../icons';
 import { useRecurringModel } from '../insights/recurring-model';
 import { currencyMark } from '../Money';
-import { Button, Checkbox, Dialog, Input, Spinner } from '../ui';
+import { Button, Checkbox, Dialog, Input, Spinner, Switch } from '../ui';
 import { ActionItem } from './rows';
 
 /** The accounts a limit can be set for: every one whose Umsätze the checks read. */
@@ -36,8 +38,11 @@ function useLimitAccounts(): SerializedAccount[] {
 function summaryOf(view: AlertsView, words: Messages['background']['alerts']): string {
   const parts = [
     view.prefs.every && words.parts.every,
+    view.prefs.pending && words.parts.pending,
     view.prefs.dearer && words.parts.dearer,
     view.prefs.income && words.parts.income,
+    view.prefs.transfers && words.parts.transfers,
+    view.prefs.upcoming && words.parts.upcoming,
     Object.values(view.accounts).some((a) => a.checked && a.cents !== null) && words.parts.low,
   ].filter((p): p is string => !!p);
   if (!parts.length) return words.nothing;
@@ -91,6 +96,15 @@ export function BackgroundAlertsRow() {
       )}
     </>
   );
+}
+
+/** One thing to be told about: a check mark, on the iPhone a switch, as iOS lists what an app may say. */
+function AlertChoice({ label, description, checked, disabled, onChange }: {
+  label: string; description?: string; checked: boolean; disabled: boolean; onChange: (on: boolean) => void;
+}) {
+  return IS_IOS
+    ? <Switch label={label} description={description} checked={checked} disabled={disabled} onChange={onChange} className="py-2" />
+    : <Checkbox label={label} description={description} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />;
 }
 
 function AlertsDialog({ accounts, initial, onClose }: {
@@ -207,21 +221,12 @@ function AlertsDialog({ accounts, initial, onClose }: {
       ) : (
         <>
           <div className="space-y-2">
-            <Checkbox label={words.every} checked={prefs.every} disabled={busy} onChange={(e) => change('every', e.target.checked)} />
-            <Checkbox
-              label={words.dearer}
-              description={words.dearerHint}
-              checked={prefs.dearer}
-              disabled={busy}
-              onChange={(e) => change('dearer', e.target.checked)}
-            />
-            <Checkbox
-              label={words.income}
-              description={words.incomeHint}
-              checked={prefs.income}
-              disabled={busy}
-              onChange={(e) => change('income', e.target.checked)}
-            />
+            <AlertChoice label={words.every} checked={prefs.every} disabled={busy} onChange={(on) => change('every', on)} />
+            <AlertChoice label={words.pending} description={words.pendingHint} checked={prefs.pending} disabled={busy} onChange={(on) => change('pending', on)} />
+            <AlertChoice label={words.transfers} description={words.transfersHint} checked={prefs.transfers} disabled={busy} onChange={(on) => change('transfers', on)} />
+            <AlertChoice label={words.upcoming} description={words.upcomingHint} checked={prefs.upcoming} disabled={busy} onChange={(on) => change('upcoming', on)} />
+            <AlertChoice label={words.income} description={words.incomeHint} checked={prefs.income} disabled={busy} onChange={(on) => change('income', on)} />
+            <AlertChoice label={words.dearer} description={words.dearerHint} checked={prefs.dearer} disabled={busy} onChange={(on) => change('dearer', on)} />
           </div>
 
           {listed.length > 0 && (
@@ -283,13 +288,13 @@ function AlertsDialog({ accounts, initial, onClose }: {
           )}
 
           <div className="mt-4 border-t border-line pt-3">
-            <Checkbox
+            <AlertChoice
               label={t.background.amounts}
               checked={amounts}
               disabled={busy}
-              onChange={(e) => {
+              onChange={(on) => {
                 dirty.current = true;
-                setAmounts(e.target.checked);
+                setAmounts(on);
               }}
             />
           </div>
@@ -333,8 +338,10 @@ export function AlertWatch() {
     [vaultStatus, kept, titles],
   );
   const payload = useMemo(() => {
+    const today = dayKey(new Date());
+    const live = [...model.income, ...model.expense];
     const w = ready
-      ? watchOf([...model.income, ...model.expense], [...model.ended, ...model.dismissed], dayKey(new Date()))
+      ? { ...watchOf(live, [...model.ended, ...model.dismissed], today), next: nextOf(live, today) }
       : { contracts: [], income: [], drop: [] };
     // Nothing to say yet: an empty list would drop nothing anyway.
     if (!reminders && !(w.contracts.length || w.income.length || w.drop.length)) return null;

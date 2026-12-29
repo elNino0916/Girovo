@@ -11,6 +11,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         // iOS wants every background task named before the app has finished launching.
         BackgroundCheck.register()
         UNUserNotificationCenter.current().delegate = self
+        WatchLink.shared.start()
         return true
     }
 

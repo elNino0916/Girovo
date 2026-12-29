@@ -42,6 +42,8 @@ import { LinkedUnlockDialog } from './settings/LinkedUnlock';
 import { CreateProfileDialog } from './settings/ProfileSettings';
 import { BackgroundDialog } from './settings/BackgroundChecks';
 import { AlertWatch } from './settings/BackgroundAlerts';
+import { GlanceFeed } from './settings/Glance';
+import { useGlance } from './settings/glance-store';
 import { SyncDialog } from './settings/Sync';
 import { ForgetDeviceDialog, LogoutConfirmDialog } from './shell/ProfileMenu';
 import { SplitRequests } from './transactions/SplitRequests';
@@ -298,6 +300,7 @@ function ClassicDashboard() {
  */
 function ShellLayers({ frame = false }: { frame?: boolean }) {
   const { transferOpen, shareOpen, shareAll, forgetDeviceOpen, setForgetDeviceOpen, backgroundChecks } = useFints();
+  const glance = useGlance();
   return (
     <>
       {transferOpen && <TransferSheet />}
@@ -313,6 +316,8 @@ function ShellLayers({ frame = false }: { frame?: boolean }) {
       <NightlyUsageDialog />
       {/* Verträge & Abos' contracts for the checks' alerts: only while they are on. */}
       {backgroundChecks === true && <AlertWatch />}
+      {/* The iPhone's Siri and Apple Watch: only while the user has it on. */}
+      {glance?.on && <GlanceFeed />}
       {/* The contracts the user added keep their newest booking (components/insights/AddContract.tsx). */}
       <ManualContractDays />
       <SyncDialog />
