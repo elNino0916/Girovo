@@ -143,6 +143,12 @@ pub struct ModuleStatus {
   /// Whether Girovo cannot run without it.
   pub required: bool,
   pub bytes: u64,
+  /// How many files it holds.
+  pub files: u64,
+  /// Who made it, by its manifest; None when the package cannot be read.
+  pub publisher: Option<String>,
+  /// The folder its files lie in; None when no version of it is in use.
+  pub dir: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -808,7 +814,7 @@ impl Store {
       .map(|id| {
         let required = required.contains(&id.as_str());
         let Some(version) = in_use.get(&id) else {
-          return ModuleStatus { id, version: None, name: Texts::new(), summary: Texts::new(), kind: None, state: "missing", problem: Some(Code::Missing.name()), detail: None, signed_by: None, required, bytes: 0 };
+          return ModuleStatus { id, version: None, name: Texts::new(), summary: Texts::new(), kind: None, state: "missing", problem: Some(Code::Missing.name()), detail: None, signed_by: None, required, bytes: 0, files: 0, publisher: None, dir: None };
         };
         match self.verify(&id, version) {
           Ok(installed) => ModuleStatus {
@@ -826,8 +832,13 @@ impl Store {
             },
             required,
             bytes: installed.manifest.files.iter().map(|f| f.size).sum(),
+            files: installed.manifest.files.len() as u64,
+            publisher: Some(installed.manifest.publisher.name.clone()),
+            dir: Some(installed.dir.display().to_string()),
           },
           Err(problem) => ModuleStatus {
+            // Where it should lie: the place to look when it does not pass.
+            dir: Some(self.package_dir(&id, version).display().to_string()),
             id,
             version: Some(version.clone()),
             name: Texts::new(),
@@ -839,6 +850,8 @@ impl Store {
             signed_by: None,
             required,
             bytes: 0,
+            files: 0,
+            publisher: None,
           },
         }
       })

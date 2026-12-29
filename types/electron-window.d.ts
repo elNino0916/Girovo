@@ -85,6 +85,12 @@ export type ModuleInUse = {
   /** Whether Girovo cannot start without it. */
   required: boolean;
   bytes: number;
+  /** How many files it holds. */
+  files: number;
+  /** Who made it, by its manifest; null when its package cannot be read. */
+  publisher: string | null;
+  /** The folder its files lie in; null when no version of it is in use. */
+  dir: string | null;
 };
 
 /** A newer version of a module in use, as its channel's list offers it (src-tauri/core/src/store.rs Offer). */
@@ -95,6 +101,16 @@ export type ModuleOffer = {
   current: string;
   /** The package's size. */
   bytes: number;
+};
+
+/** What a look at the channel's module list found (src-tauri/src/modules.rs Look). */
+export type ModulesLook = {
+  /** The channel that was asked; null in a build that follows none (a source build). */
+  channel: string | null;
+  /** Every module the list names, with its version there: the newest the channel has. */
+  listed: { id: string; version: string }[];
+  /** Those this copy can take: newer than the module in use. */
+  offers: ModuleOffer[];
 };
 
 /** The modules in use and how they fare (src-tauri/core/src/store.rs Status). */
@@ -205,12 +221,6 @@ declare global {
       canInstall: boolean;
       /** An older stable release, offered as the way back from a preview (the desktop's "Stabil"). */
       back?: boolean;
-      /**
-       * The start will not install this release by itself: its install failed
-       * before, or the user went back to an older version from it. It takes a
-       * click, so nothing may say "at the next start". The desktop app only.
-       */
-      waitsForUser?: boolean;
     } | null;
     received: number;
     total: number;
@@ -490,14 +500,14 @@ declare global {
       register: (salt: string, exclude: string[]) => Promise<{ result: 'registered' | 'canceled' | 'exists' | 'unsupported' | 'unavailable' | 'busy' | 'failed'; credential?: string; key?: string; code?: string }>;
       open: (salt: string, credentials: string[]) => Promise<{ result: 'opened' | 'canceled' | 'wrong' | 'unsupported' | 'unavailable' | 'busy' | 'failed'; credential?: string; key?: string; code?: string }>;
     };
-    /** Core's modules (src-tauri/src/modules.rs), for Einstellungen → Module. Undefined outside the desktop shell. */
+    /** Core's modules (src-tauri/src/modules.rs), for Einstellungen → Updates. Undefined outside the desktop shell. */
     electronModules?: {
       /** Rejects when the modules' folder cannot be opened. */
       status: () => Promise<ModulesStatus>;
       /** Takes the installer's packages again; answers with the state afterwards. */
       repair: () => Promise<ModulesStatus>;
       /** Looks at the channel's module list: one request for the list, none for a package. Rejects with the reason's name ("network", "signature", …). */
-      check: () => Promise<ModuleOffer[]>;
+      check: () => Promise<ModulesLook>;
       /** Fetches this version of the module, when the channel still offers it, and takes it into use; answers with the state afterwards. Rejects with the reason's name ("changed" and "missing" when the channel offers something else by now). */
       install: (id: string, version: string) => Promise<ModulesStatus>;
     };

@@ -1,18 +1,17 @@
-// Updates installed at start ("Updates automatisch installieren", on unless
-// switched off; the installed copy only, never a start with Windows, which
-// shows nothing) — the Electron shell's main.cjs updateAtStart, for the start window
-// (splash.rs). The check starts beside whatever else the start does
-// (start_check); update_at_start then waits for it at most START_CHECK_LIMIT,
-// and a newer release this copy can install is downloaded and installed with
-// the start window showing how far it is. GitHub out of reach, a failed
-// download or nothing new: Girovo opens as always, the app's own update
-// notices saying the rest. The way back to an older release only when it was
-// asked for ("Neu starten und zurück", --update); otherwise that stays a click.
-// So does the one release noted in PREF_FAILED_INSTALL: its install failed,
-// or the user went back to an older version from it with a file. The page
-// hears of it with the release (PublicRelease::waits_for_user).
-// A start window the user closes during the download opens Girovo at once;
-// the download goes on behind it.
+// The update a restart was asked for ("Jetzt neu starten und installieren",
+// --update; the installed copy only), for the start window (splash.rs).
+// Girovo installs nothing by itself (owner, 2026-12-29): a start nobody asked
+// to update checks nothing here and opens the app, and a newer version is
+// only told by the app's own notices. Until then a start installed whatever
+// was newest unless "Updates automatisch installieren" was off.
+//
+// On an asked start the check runs beside whatever else the start does
+// (start_check); update_at_start waits for it at most START_CHECK_LIMIT, and
+// a newer release this copy can install is downloaded and installed with the
+// start window showing how far it is. GitHub out of reach, a failed download
+// or nothing new: Girovo opens as always, the app's own update notices saying
+// the rest. A start window the user closes during the download opens Girovo
+// at once; the download goes on behind it.
 //
 // lib.rs's start() runs on a thread of its own, so the blocking form is what it calls:
 //
@@ -22,9 +21,6 @@
 //   if updater.update_at_start_blocking(check, &*splash) {
 //     return; // the app is quitting, and the installer starts once it has
 //   }
-//
-// Until it does, nothing in the crate calls this file (the allow below).
-#![allow(dead_code)]
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -77,23 +73,24 @@ impl StartWindow for crate::splash::Splash {
 pub struct StartCheck(JoinHandle<UpdateState>);
 
 impl Updater {
+  /// Whether this start installs an update: only the installed app, and only
+  /// when the user asked for it with a restart (--update). The automatic
+  /// check (PREF_AUTO) only looks and tells; it installs nothing.
   fn updates_at_start(&self) -> bool {
-    let state = self.state();
-    !self.config().source_build && state.kind == InstallKind::Nsis && (state.auto || self.config().update_asked)
+    !self.config().source_build && self.state().kind == InstallKind::Nsis && self.config().update_asked
   }
 
-  /// Starts the check for the update at start and says so in the window — or
-  /// None when this start does not update (not the installed app, or the
-  /// switch is off and nobody asked).
+  /// Starts the check for the update at start and says so in the window, or
+  /// None when this start does not update (not the installed app, or nobody
+  /// asked).
   pub fn start_check(self: &Arc<Self>, window: &dyn StartWindow) -> Option<StartCheck> {
     if !self.updates_at_start() {
       return None;
     }
     window.set_checks(true);
     let updater = self.clone();
-    // An asked-for start says why it fails; a routine one stays quiet.
-    let manual = self.config().update_asked;
-    Some(StartCheck(async_runtime::spawn(async move { updater.check(manual).await })))
+    // The user asked for it: a check that fails says why.
+    Some(StartCheck(async_runtime::spawn(async move { updater.check(true).await })))
   }
 
   /// Installs what `check` found, with the window showing it. True when the
@@ -103,20 +100,12 @@ impl Updater {
     if !window.is_open() || !self.updates_at_start() {
       return false;
     }
-    let asked = self.config().update_asked;
     window.step("checking");
     // Too slow: the check goes on behind the app, whose notices say the rest.
     let Ok(Ok(found)) = tokio::time::timeout(START_CHECK_LIMIT, check).await else { return false };
     let Some(release) = found.release.clone() else { return false };
+    // Whatever it is, the way back to an older release too: the user asked for it.
     if !window.is_open()
-      // Its install failed at an earlier start: not again by itself, or a
-      // failing installer would quit Girovo at every start. Or the user went
-      // back to an older version from it: not put back by itself. The app
-      // opens; installing it is the user's click. A release after it is
-      // installed as always, and the note goes when an install has arrived
-      // (read_marker), not before.
-      || (release.waits_for_user && !asked)
-      || (release.back && !asked)
       || !release.can_install
       || !matches!(found.phase, Phase::Available | Phase::Ready)
     {

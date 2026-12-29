@@ -221,7 +221,7 @@ Each step lands on `nightly` and goes out as a 6.0.2 nightly when it works.
   manifests (GitHub's API as the fallback, with the release's signed
   manifest), orders by build number, applies the rollout with a random
   installation id (`fints.updates.installId`) and the switch
-  `fints.updates.early` (Einstellungen → Über Girovo → "Neueste Updates sofort
+  `fints.updates.early` (Einstellungen → Updates → "Neueste Updates sofort
   erhalten"); the GitHub APK does the same in `mobile/bridges/updates.ts`
   with `?kind=apk`. An ignored test asks the real girovo.de:
   `cargo test --lib live_girovo_de -- --ignored`.
@@ -242,7 +242,7 @@ Each step lands on `nightly` and goes out as a 6.0.2 nightly when it works.
   two files), `src/main.rs` holds the window. A debug build draws any moment
   into a picture: `--snapshot out.bmp --light --at 6 [--failed] [--calm]
   [--dpi 144]` and the usual arguments.
-- **5** built 2026-11-07: Einstellungen → Über Girovo → "Update aus Datei
+- **5** built 2026-11-07: Einstellungen → Updates → "Update aus Datei
   installieren" (the installed Windows app) or a `Girovo-*-Setup.exe` dropped
   on the window. `check_file` hashes it and looks for it in girovo.de's
   listings, else in the signed manifest its name points to on GitHub; an

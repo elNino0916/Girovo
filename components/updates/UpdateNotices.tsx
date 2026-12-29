@@ -41,7 +41,7 @@ export function UpdateLayer() {
 
   // "Im Hintergrund laden" closes the dialog on a running download; when it
   // is through, that is said here — once, and only when the dialog is not
-  // open to say it itself. Nothing is installed until the restart.
+  // open to say it itself. Nothing is installed until the user says so.
   const phase = state?.phase;
   const prevPhase = useRef(phase);
   useEffect(() => {
@@ -88,8 +88,6 @@ export type UpdateNotice =
       current: string;
       back?: boolean;
       atStart?: boolean;
-      /** The start leaves this release alone (state.release.waitsForUser): it is not installed "at the next start". */
-      waitsForUser?: boolean;
     }
   | { kind: 'installed'; version: string };
 
@@ -105,11 +103,10 @@ function noticeOf(state: UpdateState | null): UpdateNotice | null {
       kind: 'newer',
       version: state.release.version,
       ready: isReady(state),
-      // The installed Windows app installs at the (re)start, never from here.
+      // The installed Windows app installs at the restart the user asks for, never from here.
       atStart: updatesAtStart(state),
       current: state.current,
       back: !!state.release.back,
-      waitsForUser: !!state.release.waitsForUser,
     };
   }
   if (state?.installed) return { kind: 'installed', version: state.installed.version };
@@ -147,10 +144,8 @@ export function UpdateInboxCard({ notice, onOpen }: { notice: UpdateNotice; onOp
         {newer && (
           <p className="mt-0.5 text-[13px] leading-snug text-ink-3">
             {notice.atStart
-              ? notice.waitsForUser
-                // Only by the restart the button below leads to: the start leaves this one alone.
-                ? rich(u.youUse(<span className="tnum">{notice.current}</span>))
-                : rich(u.atStartNote(<span className="tnum">{notice.current}</span>))
+              // Installed only by the restart the button below leads to: no start installs by itself.
+              ? rich(u.youUse(<span className="tnum">{notice.current}</span>))
               : notice.ready
                 ? rich(u.stillOn(<span className="tnum">{notice.current}</span>))
                 : rich(u.notYetDownloaded(<span className="tnum">{notice.current}</span>))}

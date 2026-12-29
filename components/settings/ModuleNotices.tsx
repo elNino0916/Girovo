@@ -2,7 +2,7 @@
 
 // Mitteilungen: a module's newer version, under the app's own news and in
 // the same quiet row (components/updates/UpdateNotices.tsx UpdateInboxCard).
-// It leads to Einstellungen → Module, where the version is installed;
+// It leads to Einstellungen → Updates, where the version is installed;
 // nothing is fetched from here.
 
 import { useLocale, useT } from '@/lib/i18n/react';
@@ -36,7 +36,7 @@ export function ModuleInboxCards() {
             onClick={() => {
               setInboxOpen(false);
               openSettings();
-              setSettingsPage('modules');
+              setSettingsPage('updates');
             }}
           >
             {words.inboxOpen}

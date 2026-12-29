@@ -1,5 +1,5 @@
 // A stand-in for Core's modules (window.electronModules) in the design
-// preview: Einstellungen → Module without the desktop shell or a store.
+// preview: Einstellungen → Updates without the desktop shell or a store.
 // ?modules=<state> on any view. "Reparieren" works: it makes the module pass
 // after a moment, except in the state where a repair does not help. In the
 // update states the list offers 1.0.1: "Installieren" takes it after a
@@ -24,7 +24,10 @@ const BANKS: ModuleInUse = {
   detail: null,
   signedBy: 'next',
   required: true,
-  bytes: 412_000,
+  bytes: 481_492,
+  files: 1,
+  publisher: 'MT-Media',
+  dir: 'C:\\Users\\Du\\AppData\\Roaming\\Girovo\\modules\\packages\\girovo-bankdata-de\\1.0.0',
 };
 
 const OFFER: ModuleOffer = { id: BANKS.id, version: '1.0.1', current: '1.0.0', bytes: 60_412 };
@@ -33,7 +36,7 @@ function status(state: ModulesPreviewState, version = '1.0.0'): ModulesStatus {
   const bad = state === 'broken' || state === 'stuck';
   const banks: ModuleInUse = state === 'ok' || state.startsWith('update')
     ? { ...BANKS, version }
-    : { ...BANKS, version: state === 'missing' ? null : BANKS.version, name: {}, summary: {}, kind: null, state: bad ? 'broken' : 'missing', problem: bad ? 'content' : 'missing', signedBy: null, bytes: 0 };
+    : { ...BANKS, version: state === 'missing' ? null : BANKS.version, name: {}, summary: {}, kind: null, state: bad ? 'broken' : 'missing', problem: bad ? 'content' : 'missing', signedBy: null, bytes: 0, files: 0, publisher: null, dir: state === 'missing' ? null : BANKS.dir };
   return { core: '1.0.0', generation: 1, confirmed: true, previous: null, previousCreated: null, usable: banks.state === 'ok', modules: [banks] };
 }
 
@@ -51,7 +54,10 @@ export function installFakeModules(state: ModulesPreviewState | null) {
       if (now === 'unreadable') throw new Error('io');
       return status(now, version);
     },
-    check: async () => (now.startsWith('update') && version === '1.0.0' ? [OFFER] : []),
+    check: async () => {
+      const offered = now.startsWith('update');
+      return { channel: 'next', listed: [{ id: BANKS.id, version: offered ? OFFER.version : version }], offers: offered && version === '1.0.0' ? [OFFER] : [] };
+    },
     install: () => new Promise((resolve, reject) => setTimeout(() => {
       if (now === 'update-offline') return reject('network');
       if (now === 'update-refused') return reject('signature');

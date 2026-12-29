@@ -395,9 +395,10 @@ pub fn run() {
 /// Without a start window (a start with Windows) the window stays hidden.
 fn start(app: tauri::AppHandle, splash: Option<Arc<splash::Splash>>, migration: Option<Vec<&'static str>>, loaded: mpsc::Receiver<()>) {
   let Some(splash) = splash else { return };
-  // An update at start (the Electron shell's main.cjs updateAtStart): its check runs
-  // beside the rest of the start; what it found is installed before the app's
-  // window opens — the app then quits for the installer.
+  // A start the user asked to update ("Jetzt neu starten und installieren",
+  // updater/start.rs): its check runs beside the rest of the start; what it
+  // found is installed before the app's window opens, and the app then quits
+  // for the installer. Any other start installs nothing.
   let updater = updater::get(&app);
   // Started by double-clicking a .girovoupdate: that file is what this start
   // is for, not whichever update is newest.

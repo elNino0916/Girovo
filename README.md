@@ -513,7 +513,8 @@ The desktop app updates itself from this repository's
   (`User-Agent: Girovo/<version>`) and nothing about you or your
   accounts; it goes through a session of its own without cookies or cache.
   Switch it off under *Einstellungen → Updates* — a check is then only made when you
-  press "Nach Updates suchen".
+  press "Nach Updates suchen". The check only looks and tells: nothing is
+  downloaded or installed without a press.
 - **Terms of use** — every version, the phone's included, asks
   `girovo.de/terms.json` at every launch for the date of the current terms and
   shows the next login a changed version (`lib/terms.ts`). The request carries
@@ -546,21 +547,21 @@ The desktop app updates itself from this repository's
   hand-made `-preview.N`), before the release itself; the commit names it.
   Run it by hand from the Actions tab too. There is no Android nightly,
   because the release key is not on GitHub.
-- **Only through the start window** (the installed Windows app): the start
-  window adds "Nach Updates suchen" after "Girovo vorbereiten". A newer release
-  on the chosen channel is downloaded there ("Version … herunterladen", with the
-  percentage), the title becoming "Girovo wird aktualisiert", and installed
-  ("Version … installieren") before the window opens; the installer then starts
-  the new version ("Girovo starten"). With *Einstellungen → Updates automatisch
-  installieren* on (the default) every start does this; a version found while
-  the app runs shows up in *Mitteilungen* (and on the login screen's bar) with
-  "Jetzt neu starten und installieren", which quits and starts again into the
-  start window (`--update`) — with the switch off, too, and for the way back
-  from a preview to an older release, which is never automatic. GitHub out of
-  reach (it waits six seconds), a failed download or nothing new: Girovo opens
-  as always. A start with Windows (in the notification area) installs nothing.
-  The restart waits while a TAN approval is open, and says that it signs you out.
-- **Elsewhere nothing happens without a click.** The GitHub APK downloads a
+- **Only through the start window, and only when asked** (the installed
+  Windows app): a version found while the app runs shows up under
+  *Einstellungen → Updates*, in *Mitteilungen* and on the login screen's bar
+  with "Jetzt neu starten und installieren", which quits and starts again
+  into the start window (`--update`). That start adds "Nach Updates suchen"
+  after "Girovo vorbereiten"; the release on the chosen channel is downloaded
+  there ("Version … herunterladen", with the percentage), the title becoming
+  "Girovo wird aktualisiert", and installed ("Version … installieren") before
+  the window opens; the installer then starts the new version ("Girovo
+  starten"). GitHub out of reach (it waits six seconds), a failed download or
+  nothing new: Girovo opens as always. Any other start installs nothing,
+  whatever the switch says (until 8.0 every start installed what was newest
+  unless "Updates automatisch installieren" was off). The restart waits while
+  a TAN approval is open, and says that it signs you out.
+- **Elsewhere it is a click as well.** The GitHub APK downloads a
   newer version in the app and hands it to Android's installer; Linux points to
   the release page.
 - **Verified** — GitHub computes a SHA-256 digest for every file attached to a

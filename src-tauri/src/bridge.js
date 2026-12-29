@@ -129,7 +129,7 @@
   });
 
   // Core's modules (src/modules.rs, docs/modules.md): what is in use and how
-  // each fares, for Einstellungen → Module, and taking the installer's
+  // each fares, for Einstellungen → Updates, and taking the installer's
   // packages again. Each answers with the state. check looks at the
   // channel's module list and answers with what is newer; install fetches
   // one such package, only when the user asked for it.

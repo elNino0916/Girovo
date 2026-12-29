@@ -1,7 +1,7 @@
 // Core's console (docs/modules.md): the window that comes in the start
 // window's place when a module Girovo cannot run without is missing or does
 // not pass its check. While Girovo runs, the modules have their page in
-// Einstellungen (components/settings/Modules.tsx); this window is for the
+// Einstellungen (components/settings/Updates.tsx); this window is for the
 // start that cannot go on.
 //
 // It is the start window's card with the start's path kept (the owner's pick,
@@ -326,6 +326,9 @@ mod tests {
       signed_by: None,
       required,
       bytes: 0,
+      files: 0,
+      publisher: None,
+      dir: None,
     }
   }
 

@@ -209,12 +209,12 @@ with it is not built yet.
 
 | Command | What it does |
 | --- | --- |
-| `modules_status` | the modules in use, each `ok`, `missing` or `broken`, and whether Girovo can run; Einstellungen → Module shows it |
+| `modules_status` | the modules in use, each `ok`, `missing` or `broken`, with its version, size, file count, publisher, signing key and folder, and whether Girovo can run; Einstellungen → Updates shows it |
 | `module_read {id, path}` | one file of a module in use, as bytes; a refusal is the reason's name |
 | `modules_confirm` | the app's word that it runs on this generation |
-| `modules_repair` | takes the installer's packages again; the "Reparieren" of Einstellungen → Module |
+| `modules_repair` | takes the installer's packages again; the "Reparieren" of Einstellungen → Updates |
 | `modules_rollback` | back to the generation before |
-| `modules_check` | reads the channel's module list and answers with the newer versions it offers; fetches no package |
+| `modules_check` | reads the channel's module list and answers with the version it names for each module and with the newer ones this copy can take; fetches no package |
 | `modules_install {id}` | fetches the version the last check offered for this module and takes it into use; answers with the state |
 
 ## The console
@@ -237,10 +237,14 @@ The console is served from the binary and gets everything it says as data
 module. Its commands answer only its own window.
 
 The console is only for a start that cannot go on. While Girovo runs, the
-modules have a page in Einstellungen, drawn by the app
-(`components/settings/Modules.tsx`): the core and the modules in use, their
-versions, "Erneut prüfen", and "Reparieren" at a module that does not pass.
-The desktop app has the page; a phone has no modules yet.
+modules are on Einstellungen → Updates, drawn by the app
+(`components/settings/Updates.tsx`): Girovo itself and each module in use
+with the version installed and the newest its channel has, one "Nach Updates
+suchen" for all of them, "Installieren" at a newer version, "Reparieren" at
+a module that does not pass, and an info button that shows what Core knows
+of a module (state, versions, publisher, signature, size, identifier,
+folder). Until 2026-12-29 they had a page "Module" of their own. The desktop
+app has the rows; a phone has no modules yet.
 
 ## Updates
 
@@ -289,10 +293,12 @@ has to be trusted.
 ### When Girovo looks
 
 After each of the app's own update checks
-(`components/settings/modules-store.ts`), and when the user presses "Erneut
-prüfen" on Einstellungen → Module. Who turned the app's checks off is asked
-nothing by itself here either. The look is one small request. A newer version
-shows on Einstellungen → Module and in Mitteilungen.
+(`components/settings/modules-store.ts`), and when the user presses "Nach
+Updates suchen" on Einstellungen → Updates. Who turned the app's checks off
+is asked nothing by itself here either. The look is one small request. The
+page shows the newest version of each module, and a newer one also shows in
+Mitteilungen. Girovo only looks and tells: no package is fetched and nothing
+is installed without "Installieren".
 
 ### What a look does
 

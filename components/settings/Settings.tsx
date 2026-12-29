@@ -28,9 +28,10 @@
 //   Daten & Sicherung — the sync, the backup, what is kept here, the reset;
 //   Sprache & Darstellung — the language, the appearance (not on Android: the
 //     phone's light and dark), "Schwarzer Hintergrund" and the shortcuts;
-//   Updates — Google Play's update, the channel, staged releases at once, an
-//     update from a file (only in a build with one of them);
-//   Über Girovo — the version and the update's state, the licence and the links.
+//   Updates — Girovo and its modules with the version installed and the
+//     newest, the search for updates, and how they come (./Updates.tsx; only
+//     in a build with one of them);
+//   Über Girovo — the version, the licence and the links.
 //
 // Each page is Material 3 Expressive's grouped list (./rows.tsx), the one place
 // in the app whose rows stand on a ground of their own (DESIGN.md). A row says
@@ -48,7 +49,7 @@ import { SPONSOR_URL, SUPPORT_URL, WEBSITE_URL, imprintUrl, privacyUrl, termsUrl
 import { IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
 import { PAGE_CLUSTERS, PAGE_ORDER, hasUpdateRows, type SettingsPage } from '@/lib/settings-pages';
 import { setBlack, setThemePref } from '@/lib/theme';
-import { FingerprintSwitch, IntegrityRow, NanoRow, PlayUpdateRow, usePlayUpdate } from '../android/AndroidSettings';
+import { FingerprintSwitch, IntegrityRow, NanoRow, usePlayUpdate } from '../android/AndroidSettings';
 import { PlusRow } from '../android/Plus';
 import { IDLE_MINUTE_CHOICES, useFints, type IdleMinutes } from '../FintsProvider';
 import { LanguageSegmented } from '../LanguageToggle';
@@ -57,17 +58,17 @@ import { useBlackBackground, useThemePref } from '../ThemeToggle';
 import { ColorItem } from './ColorItem';
 import { channelInfo, channelName } from '../updates/channels';
 import { setLastBookingShown, useLastBookingShown } from '../overview/row-prefs';
-import { hasNewer, isReady, updates, useUpdates } from '../updates/store';
+import { hasNewer, useUpdates } from '../updates/store';
 import { usageComesWithChannel } from '../telemetry/NightlyUsage';
 import { setUsageConsent, useUsageConsent } from '../telemetry/usage';
 import {
-  ArchiveIcon, BellIcon, BuildingIcon, ChartIcon, CheckCircleIcon, ClockIcon, CodeIcon, DownloadIcon, FileIcon, AiMarkIcon, ApiMarkIcon, GlobeIcon, HeartIcon, HelpIcon, ImageIcon, InfoIcon, KeyboardIcon,
+  BellIcon, BuildingIcon, ChartIcon, ClockIcon, CodeIcon, DownloadIcon, FileIcon, AiMarkIcon, ApiMarkIcon, GlobeIcon, HeartIcon, HelpIcon, ImageIcon, InfoIcon, KeyboardIcon,
   LockIcon, MonitorIcon, MoonIcon, PhoneIcon, ReceiptIcon, RefreshIcon, ShieldIcon, StarIcon, SunIcon, WalletIcon,
 } from '../icons';
 import { AiWordmark, ApiWordmark, BrandName, BrandPlate } from '../shell/BrandMark';
 import { PAGE_TITLE_ID } from '../shell/ids';
 import { useDesktopFrame } from '../shell/frame';
-import { Button, Dot, Kbd, Segmented, Spinner, cx } from '../ui';
+import { Button, Dot, Kbd, Segmented, cx } from '../ui';
 import { KeepRow, KeepOffDialog, ResetDocsDialog, ResetHistoryDialog, ResetVaultDialog, WipeVaultDialog } from './data-dialogs';
 import { ResetAppRow } from './ResetApp';
 import { AskPage, useAskPage } from './AskSettings';
@@ -78,15 +79,14 @@ import { ImportRow } from './ImportDialog';
 import { CategorySettings } from './CategorySettings';
 import { LinkedUnlockSwitch } from './LinkedUnlock';
 import { PublisherCertGroup } from './PublisherCert';
-import { ModulesPage } from './Modules';
-import { hasModulesBridge, passes, useModules } from './modules-store';
+import { hasModulesBridge, openOffers, passes, useModules } from './modules-store';
 import { SecurityKeysRow } from './SecurityKeys';
 import { WindowsHelloSwitch } from './WindowsHello';
 import { ProfileGroup } from './ProfileSettings';
 import { BackgroundSwitch } from './BackgroundChecks';
 import { BackgroundAlertsRow } from './BackgroundAlerts';
 import { SyncRow } from './Sync';
-import { EarlyUpdatesRow, FromFileRow, UpdateChannelRow } from './UpdateChannel';
+import { UpdatesPage } from './Updates';
 import {
   ActionItem, ChoiceItem, GroupHeading, LinkItem, PageItem, SegmentedItem, SettingItem, SettingsGroup, SwitchItem,
 } from './rows';
@@ -112,7 +112,6 @@ const ICONS: Record<SettingsPage, IconComponent> = {
   devices: IS_ANDROID ? PhoneIcon : MonitorIcon,
   appearance: GlobeIcon,
   updates: DownloadIcon,
-  modules: ArchiveIcon,
   about: InfoIcon,
 };
 
@@ -139,8 +138,8 @@ const line = (parts: (string | false | null | undefined)[]) => {
 /**
  * The pages this app has right now, in their order: a page whose every row
  * would be missing is left out (Benachrichtigungen where the checks are not
- * offered, Updates in a build without the updater and without Google Play's
- * newer version).
+ * offered, Updates in a build without the updater, without modules and
+ * without Google Play's newer version).
  */
 export function useSettingsPages(): PageEntry[] {
   const t = useT();
@@ -158,11 +157,11 @@ export function useSettingsPages(): PageEntry[] {
   const apiApps = vault?.apiGrants?.length ?? 0;
   const { state: update } = useUpdates();
   const playUpdate = !!usePlayUpdate()?.available;
-  // Core's modules: the desktop app's; a module that does not pass marks the page.
+  // Core's modules, the desktop app's, are on Updates: one that does not pass marks the page.
   const modules = useModules();
-  const modulesState = modules.unreadable ? 'unreadable' : !modules.status ? 'asking' : passes(modules.status) ? 'ok' : 'bad';
-  const modulesBad = modulesState === 'unreadable' || modulesState === 'bad';
-  const modulesOffered = modulesState === 'ok' && modules.offers.length > 0;
+  const withModules = hasModulesBridge();
+  const modulesBad = modules.unreadable || (!!modules.status && !passes(modules.status));
+  const modulesOffered = openOffers(modules).length;
   const words = t.settings;
   return useMemo(() => {
     const kept = vaultStatus === 'ready' || vaultStatus === 'error' || vaultStatus === 'unavailable';
@@ -175,11 +174,11 @@ export function useSettingsPages(): PageEntry[] {
       accounts: true,
       devices: kept || !!sync || IS_DESKTOP_APP,
       appearance: true,
-      updates: hasUpdateRows({ updater: !!update, playUpdate }),
-      modules: hasModulesBridge(),
+      updates: hasUpdateRows({ updater: !!update, playUpdate, modules: withModules }),
       about: true,
     };
-    const newer = update && hasNewer(update) ? update.release : null;
+    // The way back to an older version is no update: Updates says it on its page.
+    const newer = update && hasNewer(update) && !update.release.back ? update.release : null;
     const summary: Record<SettingsPage, string> = {
       ask: askOff ? words.summary.askOff : words.summary.askOn,
       api: !apiBridge ? words.summary.apiSoon : apiOn ? t.api.summaryOn(apiApps) : t.api.summaryOff,
@@ -194,17 +193,18 @@ export function useSettingsPages(): PageEntry[] {
         // The saved data only when there is no Abgleich and no Sicherung to name: one short line.
         : line([sync && words.summary.sync, vaultStatus === 'ready' && words.summary.backup]) || line([words.summary.kept]),
       appearance: IS_ANDROID ? LOCALE_NAMES[locale] : `${LOCALE_NAMES[locale]} · ${t.common.theme[theme]}`,
-      updates: newer
-        ? t.shell.updates.available(newer.version)
-        : update
-          ? `${words.channel.title}: ${channelName(channelInfo(update, update.channel), update.channel, words.channel, locale)}`
-          : t.android.updates.playUpdate,
-      modules: modulesOffered ? words.modulesPage.summaryUpdate : {
-        asking: words.modulesPage.summary,
-        ok: words.modulesPage.summaryOk,
-        bad: words.modulesPage.summaryBad,
-        unreadable: words.modulesPage.problems.io,
-      }[modulesState],
+      // What needs the user first: a module to repair, then what is newer, else how updates come.
+      updates: modulesBad
+        ? words.modulesPage.summaryBad
+        : newer && !modulesOffered
+          ? t.shell.updates.available(newer.version)
+          : modulesOffered + (newer ? 1 : 0) > 1
+            ? words.updatesPage.summaryUpdates(modulesOffered + (newer ? 1 : 0))
+            : modulesOffered
+              ? words.updatesPage.status.available(1)
+              : update
+                ? `${words.channel.title}: ${channelName(channelInfo(update, update.channel), update.channel, words.channel, locale)}`
+                : withModules ? words.modulesPage.summaryOk : t.android.updates.playUpdate,
       about: APP_VERSION ? t.shell.version(APP_VERSION) : words.licence,
     };
     return PAGE_ORDER.filter((id) => shown[id]).map((id) => ({
@@ -212,11 +212,11 @@ export function useSettingsPages(): PageEntry[] {
       title: words.pages[id],
       short: words.pagesShort[id],
       summary: summary[id],
-      alert: (id === 'devices' && vaultStatus === 'error') || (id === 'modules' && modulesBad),
+      alert: (id === 'devices' && vaultStatus === 'error') || (id === 'updates' && modulesBad),
       brand: id === 'api' ? <ApiWordmark /> : id === 'ask' ? <AiWordmark /> : undefined,
       Icon: ICONS[id],
     }));
-  }, [t, locale, bank, backgroundChecks, windowsHello, sync, vaultStatus, theme, askPage, askOff, apiBridge, apiOn, apiApps, update, playUpdate, modulesState, modulesBad, modulesOffered, words]);
+  }, [t, locale, bank, backgroundChecks, windowsHello, sync, vaultStatus, theme, askPage, askOff, apiBridge, apiOn, apiApps, update, playUpdate, withModules, modulesBad, modulesOffered, words]);
 }
 
 export function Settings() {
@@ -335,7 +335,6 @@ function PageContent({ page, onDialog }: { page: SettingsPage; onDialog: (d: Dat
     case 'devices': return <DevicesPage onDialog={onDialog} />;
     case 'appearance': return <AppearancePage />;
     case 'updates': return <UpdatesPage />;
-    case 'modules': return <ModulesPage />;
     case 'about': return <AboutPage />;
   }
 }
@@ -695,30 +694,10 @@ function LeavesDeviceGroup() {
 }
 
 /**
- * Updates: how they come. Listed only where one of its rows shows
- * (lib/settings-pages.ts hasUpdateRows); the update's state and the button
- * to look for one stay in Über Girovo's head.
- */
-function UpdatesPage() {
-  return (
-    <SettingsGroup>
-      {/* The Google Play build, when Play has a newer version. */}
-      <PlayUpdateRow />
-      {/* Stable or Nightly: with the updater only. */}
-      <UpdateChannelRow />
-      {/* Staged releases at once, like Windows Update's switch. */}
-      <EarlyUpdatesRow />
-      {/* A Setup.exe downloaded by hand, checked against the signed releases. */}
-      <FromFileRow />
-    </SettingsGroup>
-  );
-}
-
-/**
- * Über Girovo: the app's name and version at its head, with the update's
- * state and the one button to look for a newer version; then where to write,
+ * Über Girovo: the app's name and version at its head; then where to write,
  * the legal pages as plain links, and who makes it (owner's pick, 2026-11-11:
- * mock A in .impeccable/mocks/about). How updates come is on Updates.
+ * mock A in .impeccable/mocks/about). Everything about updates is on Updates
+ * (owner, 2026-12-29), the search for a newer version included.
  */
 function AboutPage() {
   const t = useT();
@@ -767,61 +746,21 @@ function AboutPage() {
 }
 
 /**
- * The page's head: the plate, the name (amber "Nightly", violet "Next" or the release's
- * numeral), the version, and with the updater (the desktop app, the GitHub
- * build on Android) what it knows about a newer one. Play and F-Droid bring
- * their own updates: there the head stops at the version.
+ * The page's head: the plate, the name (amber "Nightly", violet "Next" or the
+ * release's numeral) and the version. What is newer is on Updates.
  */
 function AboutHead() {
   const t = useT();
-  const u = t.shell.updates;
   const { state } = useUpdates();
   const version = state?.current || APP_VERSION;
-  const newer = state && hasNewer(state) ? state.release : null;
-  const pct = state && state.total > 0 ? Math.min(100, Math.floor((state.received / state.total) * 100)) : 0;
-  let status: ReactNode = null;
-  if (state?.phase === 'checking') {
-    // The spinner is here, by the words; the button below only waits (owner, 2026-11-11).
-    status = <><Spinner size={16} />{u.checking}</>;
-  } else if (state && newer) {
-    status = (
-      <span className="tnum font-medium text-accent">
-        {state.phase === 'downloading' ? u.loadingPct(pct) : isReady(state) ? u.ready(newer.version) : u.available(newer.version)}
-      </span>
-    );
-  } else if (state?.phase === 'current') {
-    status = <><CheckCircleIcon size={18} className="text-green" strokeWidth={2} />{t.shell.about.upToDate}</>;
-  }
   return (
-    <header data-setting="updates" className="flex flex-col items-center px-4 pt-4 pb-2 text-center">
+    <header className="flex flex-col items-center px-4 pt-4 pb-2 text-center">
       <BrandPlate size={80} />
       <h2 className="mt-4 max-w-full text-[32px] leading-10 font-semibold tracking-[-0.2px] text-ink">
         <BrandName />
       </h2>
       {version && <p className="tnum mt-1 text-[14px] leading-5 text-ink-2">{t.shell.version(version)}</p>}
       {!OFFICIAL && <p className="mt-3 text-[16px] leading-6 text-ink">{t.source.label}</p>}
-      {state && (
-        <>
-          {status && (
-            <p role="status" className="mt-4 flex items-center justify-center gap-2 text-[14px] leading-5 text-ink">{status}</p>
-          )}
-          {newer ? (
-            <Button variant="secondary" className="mt-3" aria-haspopup="dialog" onClick={() => updates.openDialog()}>
-              {u.details}
-            </Button>
-          ) : (
-            <Button
-              variant="secondary"
-              className="mt-3"
-              iconLeft={<RefreshIcon size={16} />}
-              disabled={state.phase === 'checking'}
-              onClick={() => void updates.check()}
-            >
-              {t.shell.checkForUpdates}
-            </Button>
-          )}
-        </>
-      )}
     </header>
   );
 }

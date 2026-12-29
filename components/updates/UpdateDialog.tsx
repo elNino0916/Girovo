@@ -1,14 +1,16 @@
 'use client';
 
-// The one place an update is looked at and acted on: what the new version
-// brings, the download, the restart into it — and whether the app looks for
-// updates on its own. Every other surface (Mitteilungen, the Sitzung panel,
-// the login bar, the palette) only points here.
+// The one place Girovo's own update is looked at and acted on: what the new
+// version brings, the download, the restart into it. Every other surface
+// (Einstellungen → Updates, Mitteilungen, the Sitzung panel, the login bar,
+// the palette) only points here. Whether the app looks for updates on its own
+// is a switch on Einstellungen → Updates.
 //
 // The installed Windows app updates only through its start window (owner,
 // 2026-11-05): here it offers "Jetzt neu starten und installieren", which
 // quits and starts again, the start window downloading and installing the
-// version; with the switch on, the next start does that by itself anyway.
+// version. Nothing is installed without that press (owner, 2026-12-29): a
+// start nobody asked to update installs nothing.
 // The GitHub APK still downloads here ("Herunterladen", then Android's
 // installer). The restart ends the bank session like any quit would, so it
 // waits while an approval is open (the same rule as the automatic logout),
@@ -17,7 +19,7 @@
 // Focus opens on the step the dialog is about when that step is harmless
 // (Herunterladen, Im Hintergrund laden, Nach Updates suchen) and on the way
 // out when it is not (Später before a restart, Schließen before a page that
-// leaves the app) — never on the switch or the GitHub link.
+// leaves the app), never on the GitHub link.
 //
 // A restart over a transfer whose status is unclear is the logout decision
 // again, and gets the same safe answer: "Umsätze prüfen" (or, for several,
@@ -29,7 +31,7 @@ import { rich, useT } from '@/lib/i18n/react';
 import { parseReleaseNotes } from '@/lib/release-notes';
 import { useFints, waitHoldsSession } from '../FintsProvider';
 import { CheckCircleIcon, DownloadIcon, ExternalIcon, InfoIcon, RefreshIcon } from '../icons';
-import { Alert, Button, Dialog, Progress as ProgressBar, Spinner, Switch } from '../ui';
+import { Alert, Button, Dialog, Progress as ProgressBar, Spinner } from '../ui';
 import { fmtSince } from '../shell/session';
 import { useLookAtUnclear } from '../shell/actions';
 import { ReleaseNotes } from './ReleaseNotes';
@@ -56,10 +58,6 @@ function UpdateDialogView({ state, open }: { state: UpdateState; open: boolean }
   const android = state.kind === 'android';
   // The installed Windows app: a restart into the start window, which installs.
   const atStart = updatesAtStart(state);
-  // Whether the next start installs it without being asked. Not the way back
-  // to an older release, and not a release that waits for the user: one whose
-  // install failed before, or one the user went back to an older version from.
-  const comesAtNextStart = !!release && state.auto && !release.back && !release.waitsForUser;
   // The restart is a logout too: what it would take with it is said, as on
   // every other way out of the session.
   const unclear = signedIn ? unclearList.length : 0;
@@ -242,14 +240,9 @@ function UpdateDialogView({ state, open }: { state: UpdateState; open: boolean }
 
         {release?.canInstall && atStart && <SaveAsFile state={state} />}
 
-        {/* The installed Windows app: only what the button doesn't say — the
-            logout, and that the update comes at the next start anyway. */}
-        {release?.canInstall && atStart && (signedIn || comesAtNextStart) && (
-          <Alert tone="info" className="mt-0" role="status">
-            {signedIn && u.restartLogsOut}
-            {signedIn && comesAtNextStart && ' '}
-            {comesAtNextStart && u.orAtNextStart}
-          </Alert>
+        {/* The installed Windows app: only what the button doesn't say, the logout. */}
+        {release?.canInstall && atStart && signedIn && (
+          <Alert tone="info" className="mt-0" role="status">{u.restartLogsOut}</Alert>
         )}
 
         {release && !release.canInstall && (
@@ -278,8 +271,6 @@ function UpdateDialogView({ state, open }: { state: UpdateState; open: boolean }
             {state.error.message}
           </Alert>
         )}
-
-        <AutoCheck state={state} />
       </div>
     </Dialog>
   );
@@ -344,8 +335,9 @@ function Status({ state }: { state: UpdateState }) {
     );
   }
   // Not yet asked in this session (the first automatic check runs shortly
-  // after the start), or the automatic check is off: the switch below says
-  // which. Only a build without that switch says it here.
+  // after the start), or the automatic check is off: the switch on
+  // Einstellungen → Updates says which. Only a build without that switch says
+  // it here.
   if (state.installed || state.kind !== 'dev') return null;
   return (
     <p className="text-[15px] leading-snug text-ink-2">
@@ -403,23 +395,6 @@ function Progress({ received, total }: { received: number; total: number }) {
       <p className="mt-2 text-[13px] leading-snug text-ink-3">
         {u.checksum}
       </p>
-    </div>
-  );
-}
-
-function AutoCheck({ state }: { state: UpdateState }) {
-  const u = useT().shell.updates;
-  // An unpackaged build never checks on its own; a switch would only mislead.
-  if (state.kind === 'dev') return null;
-  return (
-    <div className="border-t border-line pt-4">
-      {/* The installed Windows app also installs at start; the others can only look. */}
-      <Switch
-        checked={state.auto}
-        onChange={(on) => void updates.setAuto(on)}
-        label={state.kind === 'nsis' ? u.autoInstall : u.auto}
-        description={state.kind === 'nsis' ? u.autoInstallHint : u.autoHint}
-      />
     </div>
   );
 }

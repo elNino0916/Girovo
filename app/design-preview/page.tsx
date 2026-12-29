@@ -21,7 +21,7 @@
 //                  &second=linked|loggedOut|remembered   a second bank in the view (Weitere Bank anmelden)
 //                  &update=available|ready|…  a fake desktop updater (./updater.ts)
 //                  &publisher=notInstalled|trusted|invalid|expired|mismatch  MT-Media als Herausgeber (./publisher.ts)
-//                  &modules=ok|broken|missing|stuck|unreadable  Core's modules for Einstellungen → Module (./modules.ts)
+//                  &modules=ok|broken|missing|stuck|unreadable  Core's modules for Einstellungen → Updates (./modules.ts)
 //                  &gemma=absent|partial|downloading|ready|error|nano  Girovo AI's model (./gemma.ts)
 //                  &api=consent|consent-unknown|consent-mcp|apps  the Girovo API's dialog or its apps (./api.ts);
 //                       with view=settings&page=api, Einstellungen → Girovo API
@@ -1220,13 +1220,13 @@ const VIEWS: Record<string, ViewDef> = {
   'update-settings': {
     label: 'In den Einstellungen',
     group: 'Updates',
-    options: { tab: 'settings', settingsPage: 'about' },
+    options: { tab: 'settings', settingsPage: 'updates' },
     update: { scenario: 'available' },
   },
   'update-background': {
     label: 'Im Hintergrund geladen (Android, GitHub-Version)',
     group: 'Updates',
-    // The installed Windows app downloads at its next start (the start window),
+    // The installed Windows app downloads at the restart the user asks for (the start window),
     // so the download in the dialog is the Android app's from GitHub.
     update: { scenario: 'available', dialog: true, kind: 'android' },
     // "Herunterladen", "Im Hintergrund laden" — and the toast once the file is there.
@@ -1239,7 +1239,7 @@ const VIEWS: Record<string, ViewDef> = {
   'update-settings-downloading': {
     label: 'Download in den Einstellungen',
     group: 'Updates',
-    options: { tab: 'settings', settingsPage: 'about' },
+    options: { tab: 'settings', settingsPage: 'updates' },
     update: { scenario: 'downloading' },
   },
   // Einstellungen → Update-Kanal: the dialog, and the page once the preview channel found a preview.

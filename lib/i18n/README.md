@@ -113,7 +113,9 @@ Example — the auto-update switch's hint, before: "Beim Start sucht Girovo
 nach einer neuen Version, lädt sie herunter und installiert sie, bevor das
 Fenster aufgeht; zwischendurch wird alle sechs Stunden nachgesehen. Aus: nur,
 wenn du es sagst. Gefragt wird girovo.de, ersatzweise GitHub; …" — after:
-"Neue Versionen werden beim Start installiert."
+"Neue Versionen werden beim Start installiert." (Since Girovo 8 nothing is
+installed by itself, and the hint reads "Beim Start und alle sechs Stunden,
+ohne Daten über deine Konten. Installiert wird nichts von selbst.")
 
 ## English
 

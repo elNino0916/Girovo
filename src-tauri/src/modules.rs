@@ -260,11 +260,29 @@ pub fn modules_rollback(state: tauri::State<'_, Modules>) -> Result<Status, Stri
   state.rollback()
 }
 
+/// A module as the channel's list names it.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Listed {
+  pub id: String,
+  pub version: String,
+}
+
+/// What a look at the channel's module list found.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct Look {
+  /// The channel that was asked; None in a build that follows none (a source build).
+  pub channel: Option<&'static str>,
+  /// Every module the list names, with its version there: the newest the channel has, in use or not.
+  pub listed: Vec<Listed>,
+  /// Those of them this copy can take: newer than the module in use, and fitting this Core.
+  pub offers: Vec<Offer>,
+}
+
 /// Asks girovo.de for this channel's module list and keeps what it offers:
 /// one small request, answered with the list and its signatures. No package
 /// is fetched. A refusal is its reason's name ("network", "signature", …).
-async fn look(app: &tauri::AppHandle) -> Result<Vec<Offer>, String> {
-  let Some(channel) = channel(edition::edition()) else { return Ok(Vec::new()) };
+async fn look(app: &tauri::AppHandle) -> Result<Look, String> {
+  let Some(channel) = channel(edition::edition()) else { return Ok(Look::default()) };
   app.state::<Modules>().store()?;
   let answer = fetch(&client(app, false)?, &format!("{LIST_BASE}{channel}.json"), girovo_core::list::MAX_SIGNED_BYTES, LIST_WITHIN).await?;
   let app = app.clone();
@@ -275,23 +293,27 @@ async fn look(app: &tauri::AppHandle) -> Result<Vec<Offer>, String> {
     let read = girovo_core::list::unwrap(&answer).and_then(|(list, signatures)| girovo_core::list::verify(&list, &signatures, &policy.keys, &policy.accept, channel));
     let found = read.and_then(|(list, _)| {
       store.note_list(&list)?;
-      Ok(store.offers(&list))
+      Ok(Look {
+        channel: Some(channel),
+        listed: list.modules.iter().map(|entry| Listed { id: entry.id.clone(), version: entry.version.clone() }).collect(),
+        offers: store.offers(&list),
+      })
     });
-    let offers = found.map_err(|problem| {
+    let look = found.map_err(|problem| {
       eprintln!("[modules] the {channel} channel's list was not taken: {problem}");
       problem.code.name().to_owned()
     })?;
-    *modules.offers.lock().unwrap_or_else(|e| e.into_inner()) = offers.clone();
-    Ok::<_, String>(offers)
+    *modules.offers.lock().unwrap_or_else(|e| e.into_inner()) = look.offers.clone();
+    Ok::<_, String>(look)
   })
   .await
   .map_err(|_| "io".to_owned())?
 }
 
-/// Looks at this channel's module list: what it has that is newer than the
-/// modules in use.
+/// Looks at this channel's module list: the version it names for each module,
+/// and which of them are newer than the modules in use.
 #[tauri::command]
-pub async fn modules_check(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<Vec<Offer>, String> {
+pub async fn modules_check(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<Look, String> {
   if window.label() != "main" {
     return Err("denied".into());
   }
@@ -313,7 +335,7 @@ pub async fn modules_install(app: tauri::AppHandle, window: tauri::WebviewWindow
   }
   let modules = app.state::<Modules>();
   let _one = modules.network.lock().await;
-  let offer = look(&app).await?.into_iter().find(|offer| offer.id == id).ok_or_else(|| "missing".to_owned())?;
+  let offer = look(&app).await?.offers.into_iter().find(|offer| offer.id == id).ok_or_else(|| "missing".to_owned())?;
   if offer.version != version {
     return Err("changed".into());
   }

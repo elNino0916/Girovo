@@ -371,9 +371,10 @@ pub fn fallback_offers(candidate: Option<u64>, remembered: Option<Remembered>, n
 // ---- an older version from a file ---------------------------------------------
 //
 // "Update aus Datei installieren" takes an older release too (the way back).
-// The start installs updates by itself, so without a note of it the very next
-// start would put the newer release back. The note is the one version the
-// start never installs unasked (engine::PREF_FAILED_INSTALL), which every 6.x
+// Until Girovo 8 the start installed updates by itself, and the older version
+// stepped back to still does: without a note of it its very next start would
+// put the newer release back. The note is the one version such a start never
+// installs unasked (engine::PREF_FAILED_INSTALL), which every 6.x and 7.x
 // honours: an exact version, so any release after it installs as always.
 
 /// Whether installing the file's release (`file`) over the running one

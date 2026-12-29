@@ -61,11 +61,13 @@ pub const PREF_CHANNELS: &str = "fints.updates.channels";
 /// (logic::moves_to_stable), or the version the user picked a channel in
 /// (set_channel): set, the move does not happen (again).
 pub const PREF_MOVED_TO_STABLE: &str = "fints.updates.movedToStable";
-/// The one version the start never installs by itself (start.rs), until an
-/// install has arrived (read_marker): the one whose install did not complete,
-/// or the one that would come straight back after the user installed an older
-/// release from a file (install_file, logic::comes_back). Every 6.x reads it
-/// this way, so an older version stepped back to honours it too.
+/// The one version a start never installs by itself, until an install has
+/// arrived (read_marker): the one whose install did not complete, or the one
+/// that would come straight back after the user installed an older release
+/// from a file (install_file, logic::comes_back). This Girovo installs
+/// nothing by itself at all (start.rs), so the note is written for the
+/// versions before 8 that still do: every 6.x and 7.x reads it this way, and
+/// an older version stepped back to honours it.
 pub const PREF_FAILED_INSTALL: &str = "fints.updates.failedInstall";
 /// "on": "Neueste Updates erhalten, sobald sie verfügbar sind" — a staged
 /// release reaches this copy at once (trust::reaches).
@@ -158,10 +160,6 @@ pub struct PublicRelease {
   /// What the download costs: only the part not on disk when there is a plan; None when no file fits.
   pub size: Option<u64>,
   pub can_install: bool,
-  /// The start will not install this one by itself (PREF_FAILED_INSTALL): its
-  /// install failed before, or the user went back to an older version from
-  /// it. It stays a click, so the page must not promise "at the next start".
-  pub waits_for_user: bool,
 }
 
 /// Why a picked file is not installed (find_signed).
@@ -813,7 +811,6 @@ impl Updater {
       published_at: release.published_at.clone(),
       size: asset.map(|a| plan.map_or(a.size, |p| p.plan.fetch_bytes)),
       can_install: self.installable() && asset.is_some(),
-      waits_for_user: self.host.pref(PREF_FAILED_INSTALL).is_some_and(|v| !v.is_empty() && v == release.version),
     }
   }
 
@@ -1799,7 +1796,6 @@ impl Updater {
   }
 
   /// Downloads the release found, to the end; answers the state then.
-  #[allow(dead_code)] // start.rs's, until lib.rs calls it
   pub async fn download(&self) -> UpdateState {
     match self.begin_download() {
       Some(job) => job.run().await,
@@ -1881,7 +1877,7 @@ impl Updater {
   }
 
   /// install(). `comes_back`: this is the user's step back to an older release
-  /// from a file, and that is the version the next start would put back.
+  /// from a file, and that is the version the older release's next start would put back.
   /// Instead of the marker, that version is noted as not to be installed
   /// unasked (PREF_FAILED_INSTALL). No marker, for two reasons: the older
   /// version's read_marker would take one naming it as an update that arrived
@@ -2247,8 +2243,8 @@ impl Updater {
     if matches!(self.state().phase, Phase::Downloading) {
       self.cancel();
     }
-    // An older release, on purpose: the next start must not put the newer one
-    // back by itself (start.rs). Which one that would be is read here, while
+    // An older release, on purpose: its next start must not put the newer one
+    // back by itself (a version before 8 installs at start). Which one that would be is read here, while
     // the state still holds the release on offer.
     let current = &self.cfg.current_version;
     let comes_back = logic::steps_back(trust::build_number(&release.version), trust::build_number(current)).then(|| {

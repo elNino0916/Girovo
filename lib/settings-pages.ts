@@ -21,25 +21,27 @@
 //                  be read, resetting it all)
 //
 //   appearance     Sprache & Darstellung
-//   updates        Updates: Google Play's update, the channel, staged releases
-//                  at once, an update from a file; only in a build that has one
-//                  of them (hasUpdateRows)
-//   modules        Module: the core and the modules in use, each with its
-//                  version and whether it passes its check; the desktop app
-//                  only (components/settings/Modules.tsx)
-//   about          Über Girovo: the version and the update's state, the
-//                  contact links, the legal pages
+//   updates        Updates: Girovo and its modules, each with the version
+//                  installed and the newest, the one "Nach Updates suchen",
+//                  a module's information and repair, then how updates come
+//                  (the automatic look, the channel, staged releases at once,
+//                  an update from a file); Google Play's update in the Play
+//                  build; only in a build that has one of them (hasUpdateRows;
+//                  components/settings/Updates.tsx)
+//   about          Über Girovo: the version, the contact links, the legal pages
 //
 // The search opens one setting (SettingsTarget): its page is PAGE_OF it.
 // Before 2026-11-14 there was a page 'privacy' (Datenschutz): its switches are
 // on 'security' now, and a page named by its old id opens there (pageFrom).
+// Until 2026-12-29 the modules had a page 'modules' of their own, and the
+// update's state sat in Über Girovo: both are on 'updates' now.
 //
 // Pure: no path aliases, `.ts` on sibling imports.
 
 import type { SettingsTarget } from './app-types.ts';
 
 export type SettingsPage =
-  | 'ask' | 'api' | 'security' | 'notifications' | 'accounts' | 'devices' | 'appearance' | 'updates' | 'modules' | 'about';
+  | 'ask' | 'api' | 'security' | 'notifications' | 'accounts' | 'devices' | 'appearance' | 'updates' | 'about';
 
 /**
  * The list's order, in the clusters a phone draws apart: Girovo AI and its API
@@ -50,7 +52,7 @@ export const PAGE_CLUSTERS: readonly (readonly SettingsPage[])[] = [
   ['ask', 'api'],
   ['security', 'notifications'],
   ['accounts', 'devices'],
-  ['appearance', 'updates', 'modules', 'about'],
+  ['appearance', 'updates', 'about'],
 ];
 
 export const PAGE_ORDER: readonly SettingsPage[] = PAGE_CLUSTERS.flat();
@@ -79,8 +81,8 @@ export const PAGE_OF: Record<SettingsTarget, SettingsPage> = {
   askTone: 'ask',
   askLength: 'ask',
   askName: 'ask',
-  // The update's state and "Nach Updates suchen" stay in Über Girovo's head.
-  updates: 'about',
+  // The update's state and "Nach Updates suchen": the Updates page's first row.
+  updates: 'updates',
   channel: 'updates',
   early: 'updates',
   fromFile: 'updates',
@@ -89,6 +91,7 @@ export const PAGE_OF: Record<SettingsTarget, SettingsPage> = {
 /** Pages that are gone, and where their settings are now. */
 const MOVED: Readonly<Record<string, SettingsPage>> = {
   privacy: 'security',
+  modules: 'updates',
 };
 
 export const isSettingsPage = (v: unknown): v is SettingsPage => typeof v === 'string' && (PAGE_ORDER as readonly string[]).includes(v);
@@ -101,9 +104,11 @@ export function pageFrom(v: unknown): SettingsPage | null {
 
 /**
  * Whether the Updates page has a row: the updater's (the desktop app, the
- * GitHub APK: Update-Kanal, and with it the others that need it), or Google
- * Play's while Play has a newer version (the Play build). F-Droid has neither.
+ * GitHub APK: the version, Update-Kanal, and with it the others that need
+ * it), the modules' (the desktop app, the Microsoft Store copy included,
+ * which has no updater of its own), or Google Play's while Play has a newer
+ * version (the Play build). F-Droid has none of them.
  */
-export function hasUpdateRows(build: { updater: boolean; playUpdate: boolean }): boolean {
-  return build.updater || build.playUpdate;
+export function hasUpdateRows(build: { updater: boolean; playUpdate: boolean; modules?: boolean }): boolean {
+  return build.updater || build.playUpdate || !!build.modules;
 }

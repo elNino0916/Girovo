@@ -15,7 +15,7 @@ release file, as under Electron.
 | `updater/logic.rs` | `electron/update-logic.cjs`, function for function: versions (`X.Y.Z-preview.N`, nightly `X.Y.Z-preview.<yyyymmddhhmm>.g<sha7>`, CI's `-dev.N`), Stabil / 6.0-Vorschau, the way back from a preview, which file fits which install, blockmaps, the install arguments |
 | `updater/engine.rs` | `electron/updater.cjs`: check (with the one retry on 502/503/504), download with progress, stall limit and cancel, the digest check, the differential download, install, the marker across the restart, auto check every 6 h, the channel switch |
 | `updater/chunks.rs` | the content-defined chunker for differential downloads (below) |
-| `updater/start.rs` | the update at start, for the start window |
+| `updater/start.rs` | the update at a start that was asked for it (`--update`), for the start window |
 | `updater/texts.rs` | the messages, German and English (`electron/i18n.cjs` `updates`) |
 | `updater/mod.rs` | the Tauri side: plugin, commands, `updater:state` event, starting the installer once the app has quit |
 | `updater/tests.rs` | `electron/updater.test.cjs` against a local stand-in for GitHub |
@@ -52,9 +52,13 @@ if updater.update_at_start_blocking(check, &*splash) {
 
 `splash::Splash` implements `updater::StartWindow` (`step("checking" |
 "downloading" | "installing")`, `set_update`, `progress`). The rules are
-`updateAtStart`'s: the installed app only, the switch on or `--update` given,
-6 s for GitHub's answer, the way back only with `--update`. Never call it for
-a start with Windows (`--background`).
+these: the installed app only, and only a start that was asked to update
+(`--update`, "Jetzt neu starten und installieren"); 6 s for GitHub's answer.
+Any other start installs nothing and makes no check in the start window:
+Girovo looks and tells (the timed check), it does not install by itself
+(owner, 2026-12-29; before that every start of the installed app installed
+what was newest unless the switch was off). Never call it for a start with
+Windows (`--background`).
 
 ### For the install window
 
@@ -309,9 +313,10 @@ next 6.x install. Both shells use the same data folder.
 
 ## Verified
 
-- `cargo test --lib updater` (src-tauri): 79 tests pass. They cover logic,
+- `cargo test --lib updater` (src-tauri): the tests pass. They cover logic,
   chunks, texts and the whole flow against a local server, including the
-  update at start and the at-exit paths.
+  update at a start that was asked for it, a start nobody asked that installs
+  nothing, and the at-exit paths.
 - `cargo test --lib live_github -- --ignored --nocapture`: a read-only dry run
   against the real releases, 2026-11-06:
 
@@ -341,7 +346,7 @@ next 6.x install. Both shells use the same data folder.
   installer with that line.
 - The differential download against real uncompressed installers. The tests
   use synthetic files.
-- The update at start in the real start window: `lib.rs` does not call it yet.
+- The update at start in the real start window, after `--update`.
 - The install window hook.
 - `CREATE_BREAKAWAY_FROM_JOB` inside a job object.
 - The Linux build.

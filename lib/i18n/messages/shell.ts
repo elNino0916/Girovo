@@ -115,7 +115,6 @@ export const de = {
   version: (v: string) => `Version ${v}`,
   /** Einstellungen → Über Girovo: the head's update line and the footer. */
   about: {
-    upToDate: 'Auf dem neuesten Stand',
     /** After "© 2026 elNino0916": the publisher's name is a link. */
     publishedBy: (name: ReactNode) => ['Herausgegeben von ', name],
   },
@@ -470,10 +469,9 @@ export const de = {
     percent: (n: number) => `${n} Prozent`,
     checksum: 'Girovo prüft die Datei vor der Installation.',
     auto: 'Automatisch nach Updates suchen',
+    /** Girovo looks and tells; nothing is installed without a press (owner, 2026-12-29). */
     autoHint:
-      'Beim Start und alle sechs Stunden. Über deine Konten wird nichts gesendet.',
-    /** The installed Windows app: the same switch, which also installs at start (src-tauri/src/updater/start.rs). */
-    autoInstall: 'Updates automatisch installieren',
+      'Beim Start und alle sechs Stunden, ohne Daten über deine Konten. Installiert wird nichts von selbst.',
     /** "Update aus Datei installieren" (components/updates/FileUpdateDialog.tsx). */
     file: {
       checking: 'Datei wird geprüft …',
@@ -495,10 +493,8 @@ export const de = {
       saved: (name: string) => `Gespeichert als ${name}.`,
       failed: 'Das Update ließ sich nicht als Datei speichern.',
     },
-    autoInstallHint:
-      'Neue Versionen werden beim Start installiert.',
     // The toasts, the Mitteilungen row, the Sitzung panel's row and the login bar's button.
-    downloaded: (v: string) => `Version ${v} ist heruntergeladen. Sie wird beim Neustart installiert.`,
+    downloaded: (v: string) => `Version ${v} ist heruntergeladen.`,
     details: 'Details',
     /** The first start after the update from a version called Sooskasse-FinTS. */
     renamed: (v: string) => `Sooskasse-FinTS heißt jetzt Girovo. Version ${v} ist installiert.`,
@@ -519,8 +515,6 @@ export const de = {
     /** Short: a nightly's version is too long for a button, and the dialog names it already. */
     restartToGoBack: 'Neu starten und zurückwechseln',
     restartLogsOut: 'Beim Neustart wirst du abgemeldet.',
-    orAtNextStart: 'Ohne Neustart wird das Update beim nächsten Start installiert.',
-    atStartNote: (current: ReactNode) => ['Du nutzt Version ', current, '. Installiert wird beim nächsten Start oder gleich mit einem Neustart.'],
     whatsNewOpen: 'Was ist neu? …',
     loadingPct: (pct: number) => `Lädt … ${pct} %`,
     readyTag: 'Bereit zur Installation',
@@ -624,7 +618,6 @@ export const en: typeof de = {
   ctrl: 'Ctrl',
   version: (v) => `Version ${v}`,
   about: {
-    upToDate: 'Up to date',
     publishedBy: (name) => ['Published by ', name],
   },
   greeting: (hour) => (hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'),
@@ -904,8 +897,7 @@ export const en: typeof de = {
     checksum: 'Girovo checks the file before installing it.',
     auto: 'Check for updates automatically',
     autoHint:
-      'At start-up and every six hours. Nothing about your accounts is sent.',
-    autoInstall: 'Install updates automatically',
+      'At start-up and every six hours, with no data about your accounts. Nothing is installed by itself.',
     file: {
       checking: 'Checking the file …',
       checkingHint: 'Girovo checks that it’s genuine.',
@@ -924,9 +916,7 @@ export const en: typeof de = {
       saved: (name) => `Saved as ${name}.`,
       failed: 'The update couldn’t be saved as a file.',
     },
-    autoInstallHint:
-      'New versions are installed at start-up.',
-    downloaded: (v) => `Version ${v} is downloaded. It’s installed when you restart.`,
+    downloaded: (v) => `Version ${v} is downloaded.`,
     details: 'Details',
     renamed: (v) => `Sooskasse-FinTS is now called Girovo. Version ${v} is installed.`,
     updated: (v) => `Girovo has been updated to version ${v}.`,
@@ -942,8 +932,6 @@ export const en: typeof de = {
     restartToInstall: 'Restart and install now',
     restartToGoBack: 'Restart and switch back',
     restartLogsOut: 'Restarting logs you out.',
-    orAtNextStart: 'Without a restart, it’s installed the next time you open Girovo.',
-    atStartNote: (current) => ['You’re using version ', current, '. It’s installed at the next start or right away with a restart.'],
     whatsNewOpen: 'See what’s new…',
     loadingPct: (pct) => `Downloading… ${pct}%`,
     readyTag: 'Ready to install',

@@ -22,7 +22,7 @@ test('the pages come in four clusters, each page once', () => {
     ['ask', 'api'],
     ['security', 'notifications'],
     ['accounts', 'devices'],
-    ['appearance', 'updates', 'modules', 'about'],
+    ['appearance', 'updates', 'about'],
   ]);
   assert.equal(new Set(PAGE_ORDER).size, PAGE_ORDER.length);
 });
@@ -51,11 +51,16 @@ test('a page is read from a link as it is, anything else as none', () => {
   assert.equal(pageFrom(undefined), null);
 });
 
-test('the update rows live on Updates, the check stays in Über Girovo', () => {
+test('everything about updates lives on Updates, the check included', () => {
   assert.equal(PAGE_OF.channel, 'updates');
   assert.equal(PAGE_OF.early, 'updates');
   assert.equal(PAGE_OF.fromFile, 'updates');
-  assert.equal(PAGE_OF.updates, 'about');
+  assert.equal(PAGE_OF.updates, 'updates');
+});
+
+test('the modules have no page of their own any more: its id leads to Updates', () => {
+  assert.equal(isSettingsPage('modules'), false);
+  assert.equal(pageFrom('modules'), 'updates');
 });
 
 test('Updates shows only with the updater or Google Play\'s newer version', () => {
@@ -63,4 +68,6 @@ test('Updates shows only with the updater or Google Play\'s newer version', () =
   assert.equal(hasUpdateRows({ updater: false, playUpdate: true }), true);
   // F-Droid, the Play build with nothing new, the web demo without a shell.
   assert.equal(hasUpdateRows({ updater: false, playUpdate: false }), false);
+  // The Microsoft Store copy: no updater of its own, but modules to show.
+  assert.equal(hasUpdateRows({ updater: false, playUpdate: false, modules: true }), true);
 });

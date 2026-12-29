@@ -3,15 +3,19 @@
 // Core's modules as the desktop shell reports them (window.electronModules,
 // src-tauri/src/modules.rs): what is in use and whether each still passes its
 // check. One answer for the page's life, asked when the page first needs it
-// and again by "Erneut prüfen" and after a repair.
+// and again by "Nach Updates suchen" (Einstellungen → Updates) and after a
+// repair.
 //
-// Newer versions of modules come from the channel's module list. The shell
-// looks at it whenever the app's own update check has run, so a user who
-// turned those checks off is asked nothing here either. Nothing but the list
-// is fetched until the user presses "Installieren".
+// The newest version of each module comes from the channel's module list.
+// The shell looks at it whenever the app's own update check has run, so a
+// user who turned those checks off is asked nothing here either. Nothing but
+// the list is fetched until the user presses "Installieren".
 
 import { useSyncExternalStore } from 'react';
 import type { ModuleOffer, ModulesStatus } from '@/types/electron-window';
+
+/** A look by itself is left out this soon after another: "Nach Updates suchen" looks, and so does the app's check it starts. */
+const LOOKED_JUST_NOW_MS = 5000;
 
 /** Whether this shell has modules at all: the desktop app, or the design preview's fake. */
 export const hasModulesBridge = (): boolean => typeof window !== 'undefined' && !!window.electronModules;
@@ -26,6 +30,14 @@ export type ModulesState = {
   repairFailed: boolean;
   /** Newer versions of modules in use, as the channel's list offers them. */
   offers: ModuleOffer[];
+  /** The version the channel's list names for each module, newer or not; empty until a look has told. */
+  newest: Record<string, string>;
+  /** The list is being asked for. */
+  looking: boolean;
+  /** When the list was last had. */
+  looked: number | null;
+  /** The last look did not get the list (offline, or a list this build does not take). */
+  lookFailed: boolean;
   /** The module whose newer version is being fetched and taken into use. */
   installing: string | null;
   /** The last install that did not work: which module, and why by the shell's word ("network", "signature", …). */
@@ -39,13 +51,20 @@ export type ModulesState = {
 /** A check is over in a blink: it is shown at work this long, so the answer is seen to be a new one. */
 const CHECK_SHOWN_MS = 600;
 
-const SERVER: ModulesState = { status: null, unreadable: false, busy: null, repairFailed: false, offers: [], installing: null, installFailed: null, installed: [], seen: null };
+const SERVER: ModulesState = {
+  status: null, unreadable: false, busy: null, repairFailed: false, offers: [], newest: {}, looking: false, looked: null, lookFailed: false,
+  installing: null, installFailed: null, installed: [], seen: null,
+};
 
 let state: ModulesState = SERVER;
 /** The app's update check this store last looked at the module list after (its checkedAt). */
 let followed: number | null = null;
 let following = false;
 let asked = false;
+/** The look under way: a second one asked for meanwhile is this one. */
+let look: Promise<void> | null = null;
+/** Counts the looks: an answer that comes after another bridge took over (the design preview) is dropped. */
+let lookRun = 0;
 const listeners = new Set<() => void>();
 
 function set(change: Partial<ModulesState>) {
@@ -92,18 +111,36 @@ export async function repairModules(): Promise<void> {
   }
 }
 
-/** Looks at the channel's module list. A list that cannot be had changes nothing: the next look may fare better. */
-export async function lookForModuleUpdates(): Promise<void> {
+/** Looks at the channel's module list. A list that cannot be had leaves what was known: the next look may fare better. */
+export function lookForModuleUpdates(): Promise<void> {
   const bridge = typeof window !== 'undefined' ? window.electronModules : undefined;
   // An install asks for the list itself and says what is left afterwards.
-  if (!bridge || state.installing) return;
-  try {
-    const offers = await bridge.check();
-    if (state.installing) return;
-    set({ offers, installFailed: state.installFailed && offers.some((o) => o.id === state.installFailed?.id) ? state.installFailed : null });
-  } catch {
-    /* offline, or a list this build does not take: what was known stays */
-  }
+  if (!bridge || state.installing) return Promise.resolve();
+  if (look) return look;
+  set({ looking: true });
+  const run = ++lookRun;
+  look = (async () => {
+    try {
+      const { listed, offers } = await bridge.check();
+      // Another bridge took this one's place meanwhile (the design preview): its answer is stale.
+      if (run !== lookRun) return;
+      look = null;
+      if (state.installing) return set({ looking: false });
+      set({
+        looking: false,
+        looked: Date.now(),
+        lookFailed: false,
+        offers,
+        newest: Object.fromEntries(listed.map((l) => [l.id, l.version])),
+        installFailed: state.installFailed && offers.some((o) => o.id === state.installFailed?.id) ? state.installFailed : null,
+      });
+    } catch {
+      if (run !== lookRun) return;
+      look = null;
+      set({ looking: false, lookFailed: true });
+    }
+  })();
+  return look;
 }
 
 /** Fetches the version offered for a module and takes it into use. */
@@ -131,6 +168,7 @@ function follow() {
   const after = (update: { checkedAt: number | null } | null | undefined) => {
     if (!update?.checkedAt || update.checkedAt === followed) return;
     followed = update.checkedAt;
+    if (state.looked != null && Date.now() - state.looked < LOOKED_JUST_NOW_MS) return;
     void lookForModuleUpdates();
   };
   try {
@@ -182,6 +220,8 @@ export function useModules(): ModulesState {
 /** The design preview installs another fake: the next look asks it afresh, the list included. */
 export function resetModules(): void {
   asked = false;
+  look = null;
+  lookRun += 1;
   state = SERVER;
   for (const l of listeners) l();
   if (hasModulesBridge()) {

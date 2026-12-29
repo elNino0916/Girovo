@@ -411,7 +411,6 @@ async fn the_page_gets_the_state_in_electrons_shape() {
   assert_eq!(s["release"]["canInstall"], true);
   assert_eq!(s["release"]["publishedAt"], "2026-10-10T12:00:00.000Z");
   assert_eq!(s["release"]["back"], false);
-  assert_eq!(s["release"]["waitsForUser"], false);
 }
 
 #[tokio::test]
@@ -1064,9 +1063,6 @@ async fn an_install_that_failed_days_ago_is_not_run_again_unasked_and_no_longer_
   let check = updater.start_check(&window);
   assert!(!updater.update_at_start(check, &window).await, "not installed again by itself");
   assert_eq!(host.installs().len(), 0);
-  // The page is told, so it does not promise "at the next start".
-  let release = updater.state().release.unwrap();
-  assert_eq!((release.version.as_str(), release.waits_for_user), ("9.9.9", true));
   updater.stop();
 }
 
@@ -1253,11 +1249,13 @@ impl StartWindow for FakeWindow {
 }
 
 #[tokio::test]
-async fn at_start_a_newer_release_is_checked_downloaded_and_installed_with_the_window_saying_so() {
+async fn a_start_asked_to_update_checks_downloads_and_installs_with_the_window_saying_so() {
   let srv = Server::start(github_like(rel("9.9.9")));
   let cache = TempDir::new();
   let host = Arc::new(FakeHost::default());
-  let updater = make(config(&srv.base, cache.path()), &host);
+  let mut cfg = config(&srv.base, cache.path());
+  cfg.update_asked = true;
+  let updater = make(cfg, &host);
   let window = FakeWindow::default();
   let check = updater.start_check(&window);
   assert!(check.is_some());
@@ -1271,23 +1269,39 @@ async fn at_start_a_newer_release_is_checked_downloaded_and_installed_with_the_w
 }
 
 #[tokio::test]
-async fn at_start_nothing_new_a_switch_turned_off_or_a_linux_package_opens_girovo_as_always() {
+async fn a_start_nobody_asked_to_update_installs_nothing_whatever_the_switch_says() {
+  // 9.9.9 is out, this copy is the installed 4.0.0, and "Automatisch nach Updates suchen" is on.
+  let srv = Server::start(github_like(rel("9.9.9")));
+  let cache = TempDir::new();
+  let window = FakeWindow::default();
+  for auto in ["on", "off"] {
+    let host = FakeHost::with_pref(PREF_AUTO, auto);
+    let updater = make(config(&srv.base, cache.path()), &host);
+    let check = updater.start_check(&window);
+    assert!(check.is_none(), "no check before the app opens");
+    assert!(!updater.update_at_start(check, &window).await);
+    assert_eq!(host.installs().len(), 0);
+  }
+  assert!(window.log.lock().unwrap().is_empty(), "and the start window says nothing of an update");
+}
+
+#[tokio::test]
+async fn a_start_asked_to_update_opens_girovo_when_there_is_nothing_new_and_a_linux_package_never_updates() {
   let srv = Server::start(github_like(rel("4.0.0")));
   let cache = TempDir::new();
   let window = FakeWindow::default();
-  let current = make(config(&srv.base, cache.path()), &Arc::new(FakeHost::default()));
-  let check = current.start_check(&window);
-  assert!(!current.update_at_start(check, &window).await);
-
-  let off = make(config(&srv.base, cache.path()), &FakeHost::with_pref(PREF_AUTO, "off"));
-  assert!(off.start_check(&window).is_none());
-  let mut cfg = config(&srv.base, cache.path());
-  cfg.kind = InstallKind::Manual;
-  assert!(make(cfg, &Arc::new(FakeHost::default())).start_check(&window).is_none());
   // Asked for (--update), even with the switch off.
   let mut cfg = config(&srv.base, cache.path());
   cfg.update_asked = true;
-  assert!(make(cfg, &FakeHost::with_pref(PREF_AUTO, "off")).start_check(&window).is_some());
+  let current = make(cfg, &FakeHost::with_pref(PREF_AUTO, "off"));
+  let check = current.start_check(&window);
+  assert!(check.is_some());
+  assert!(!current.update_at_start(check, &window).await);
+
+  let mut cfg = config(&srv.base, cache.path());
+  cfg.kind = InstallKind::Manual;
+  cfg.update_asked = true;
+  assert!(make(cfg, &Arc::new(FakeHost::default())).start_check(&window).is_none());
 }
 
 #[tokio::test]
@@ -1348,48 +1362,35 @@ async fn at_start_a_release_whose_install_just_failed_is_not_installed_again_una
 }
 
 #[tokio::test]
-async fn at_start_the_one_release_noted_waits_for_the_user_a_newer_one_installs() {
+async fn at_start_the_release_noted_is_installed_when_asked_and_the_note_stays_until_it_has_arrived() {
   let srv = Server::start(github_like(rel("9.9.9")));
   let cache = TempDir::new();
   let window = FakeWindow::default();
   let noted = |host: &Arc<FakeHost>| host.pref(PREF_FAILED_INSTALL);
-  // 9.9.9 is the one noted — the user went back to an older version from it,
-  // or its install failed, however long ago: it waits for the user.
+  // 9.9.9 is the one noted: the user went back to an older version from it,
+  // or its install failed. A start nobody asked to update leaves it alone, as it leaves every release.
   let host = FakeHost::with_pref(PREF_FAILED_INSTALL, "9.9.9");
   let updater = make(config(&srv.base, cache.path()), &host);
   let check = updater.start_check(&window);
   assert!(!updater.update_at_start(check, &window).await);
   assert_eq!(host.installs().len(), 0);
-  // The app still knows of the release, and the page hears that the start leaves it alone.
-  let release = updater.state().release.unwrap();
-  assert_eq!((release.version.as_str(), release.waits_for_user), ("9.9.9", true));
   assert_eq!(noted(&host).as_deref(), Some("9.9.9"));
 
-  // The one noted is 9.9.8: 9.9.9 came out after it and is installed as always…
-  let host = FakeHost::with_pref(PREF_FAILED_INSTALL, "9.9.8");
-  let updater = make(config(&srv.base, cache.path()), &host);
-  let check = updater.start_check(&window);
-  assert!(updater.update_at_start(check, &window).await);
-  assert_eq!(host.installs().len(), 1);
-  assert!(!updater.state().release.unwrap().waits_for_user);
-  // …and the note stays until that install has arrived.
-  assert_eq!(noted(&host).as_deref(), Some("9.9.8"), "nothing cleared before the install");
-  let mut cfg = config(&srv.base, cache.path());
-  cfg.current_version = "9.9.9".into();
-  let arrived = make(cfg, &host);
-  arrived.start();
-  arrived.stop();
-  assert_eq!(noted(&host).as_deref(), Some(""));
-
-  // Asked for ("Jetzt neu starten und installieren", --update): the noted release is installed.
-  let host = FakeHost::with_pref(PREF_FAILED_INSTALL, "9.9.9");
+  // Asked for ("Jetzt neu starten und installieren", --update): it is installed…
   let mut cfg = config(&srv.base, cache.path());
   cfg.update_asked = true;
   let updater = make(cfg, &host);
   let check = updater.start_check(&window);
   assert!(updater.update_at_start(check, &window).await);
   assert_eq!(host.installs().len(), 1);
-  assert_eq!(noted(&host).as_deref(), Some("9.9.9"), "noted until it has arrived");
+  // …and the note stays until that install has arrived.
+  assert_eq!(noted(&host).as_deref(), Some("9.9.9"), "nothing cleared before the install");
+  let mut cfg = config(&srv.base, cache.path());
+  cfg.current_version = "9.9.9".into();
+  let arrived = make(cfg, &host);
+  arrived.start();
+  arrived.stop();
+  assert_eq!(noted(&host).as_deref(), Some(""));
 }
 
 #[tokio::test]
@@ -1398,7 +1399,9 @@ async fn at_start_closing_the_window_during_the_download_opens_girovo_at_once() 
   let srv = Server::start(with_previews(true));
   let cache = TempDir::new();
   let host = Arc::new(FakeHost::default());
-  let updater = make(config(&srv.base, cache.path()), &host);
+  let mut cfg = config(&srv.base, cache.path());
+  cfg.update_asked = true;
+  let updater = make(cfg, &host);
   let window = Arc::new(FakeWindow::default());
   let check = updater.start_check(&*window);
   let user = window.clone();
@@ -2087,11 +2090,9 @@ mod signed {
     let since = down_since(&host, "stable").expect("the outage is noted");
     assert!(since >= away && since <= now());
     assert_eq!(listed_note(&host, "stable"), Some((noted, at)));
-    // At the next start, with nothing on offer yet: nothing is installed, and the outage keeps its start.
+    // After the next start, with nothing on offer yet: the automatic check finds nothing, and the outage keeps its start.
     let again = make(signed_config(&srv.base, cache.path()), &host);
-    let window = FakeWindow::default();
-    let check = again.start_check(&window);
-    assert!(!again.update_at_start(check, &window).await);
+    again.check(false).await;
     assert!(host.installs().is_empty());
     assert_eq!((again.state().phase, again.state().release), (Phase::Current, None));
     assert_eq!(down_since(&host, "stable"), Some(since));
@@ -2508,8 +2509,6 @@ mod signed {
     let check = older.start_check(&window);
     assert!(!older.update_at_start(check, &window).await);
     assert_eq!(host.installs().len(), 1, "nothing installed by itself");
-    let release = older.state().release.unwrap();
-    assert_eq!((release.version.as_str(), release.waits_for_user), ("9.9.9", true), "and the page hears that it waits");
     // "Jetzt neu starten und installieren" is the user asking for it. The note stays for now…
     older.restart_to_update([]);
     assert_eq!(noted(&host).as_deref(), Some("9.9.9"));
