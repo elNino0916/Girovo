@@ -8,7 +8,8 @@
    stand beside it. See DESIGN.md, "The iPhone", and ios/README.md.
 
    Glass is for what floats: bars, their buttons, menus, dialogs, sheets,
-   notices. A card is never glass, and glass never lies on glass.
+   notices. A card is never glass, and glass never lies on glass. The one page
+   that is glass throughout is Einstellungen (app/ios-controls.css).
    ========================================================================== */
 
 /* ---- what WebKit does on its own --------------------------------------- */
