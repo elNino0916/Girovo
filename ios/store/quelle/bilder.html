@@ -33,7 +33,7 @@ const shot = (img, text, dunkel) => () => {
 const bilder = {
   kopfzeile: () => size(3840, 1646) + phone('analyse', 860, 130, 330) + phone('ki', 860, 2850, 330) + marke(1920, 605, .87),
   universal: () => size(5244, 2950) + phone('analyse', 1300, 260, 560) + phone('ki', 1300, 3684, 560) + phone('uebersicht', 1300, 1972, 1800) + marke(2622, 885, .86),
-  suche: () => size(3840, 2560) + `<div class="abs" style="left:850px;top:930px;width:1120px"><img class="icon" src="icon.png" width="210"><h1 style="font-size:158px;margin-top:56px">Alle Konten auf einen Blick</h1><p style="font-size:78px;margin-top:44px;line-height:1.25">Direkt mit deiner Bank.</p></div>` + phone('uebersicht', 1000, 2000, 640),
+  suche: () => size(3840, 2560) + `<div class="abs" style="left:850px;top:930px;width:1120px"><img class="icon" src="icon.png" width="210"><h1 style="font-size:158px;margin-top:56px">Alle Konten auf einen Blick</h1><p style="font-size:78px;margin-top:44px;line-height:1.25">Direkt mit deiner Bank.</p></div>` + phone('suche', 1000, 2000, 640),
   '1-uebersicht': shot('uebersicht', 'Alle Konten auf einen Blick'),
   '2-konto': shot('konto', 'Jeder Umsatz, klar sortiert'),
   '3-analyse': shot('analyse', 'Sieh, wohin dein Geld geht'),
