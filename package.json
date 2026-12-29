@@ -22,6 +22,9 @@
 		"android:fdroid-repo": "node scripts/fdroid-repo.mjs",
 		"android:revoked": "node scripts/attestation-revoked.mjs",
 		"android:preview": "cross-env GIROVO_TARGET=android next dev -p 3100",
+		"ios:build": "node scripts/build-ios.mjs",
+		"ios:web": "node scripts/build-ios.mjs --web-only",
+		"ios:assets": "node scripts/build-ios-assets.mjs",
 		"owner-key": "node scripts/owner-key.mjs",
 		"postinstall": "patch-package && node scripts/ocr-assets.mjs",
 		"test": "node --test \"lib/**/*.test.ts\" \"mobile/**/*.test.ts\" \"mobile/**/*.test.cjs\" \"scripts/**/*.test.mjs\""
@@ -41,6 +44,7 @@
 		"@capacitor/core": "^9.2.0",
 		"@capacitor/filesystem": "^9.0.0",
 		"@capacitor/haptics": "^9.0.0",
+		"@capacitor/ios": "^9.2.1",
 		"@capacitor/preferences": "^9.0.3",
 		"@capacitor/share": "^9.0.3",
 		"@capacitor/splash-screen": "^9.0.3",

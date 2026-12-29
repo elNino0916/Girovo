@@ -86,7 +86,15 @@ export function nanoGeneration(model: string | null | undefined): number | null 
   return m ? +m[1] : null;
 }
 
-export const asksWith = (model: string | null | undefined) => (nanoGeneration(model) ?? 0) >= ASK_MIN_NANO;
+/**
+ * The iPhone's own model, by the name ios/App/Girovo/NanoPlugin.swift gives it.
+ * With the planner's prompt (lib/ask-planner.ts) it reads scripts/eval-fragen's
+ * holdout set to 93 % and the blind one to 85 % (2026-12-29, iOS 27's model):
+ * between the rules alone (79 % blind) and Gemma 4 E2B (90 %).
+ */
+const APPLE = 'Apple Intelligence';
+
+export const asksWith = (model: string | null | undefined) => model === APPLE || (nanoGeneration(model) ?? 0) >= ASK_MIN_NANO;
 
 // i18n-data-start — the prompt is the model's input, written in German
 /**

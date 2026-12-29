@@ -1,0 +1,6 @@
+"widget.title" = "Gesamtsaldo";
+"widget.description" = "Dein Gesamtsaldo, verdeckt, bis du tippst";
+"widget.empty %@" = "Melde dich in „%@“ an, dann steht dein Gesamtsaldo hier.";
+"widget.show" = "Betrag zeigen";
+"widget.hide" = "Betrag verbergen";
+"widget.hidden" = "Betrag verborgen";

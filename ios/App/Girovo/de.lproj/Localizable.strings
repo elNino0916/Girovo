@@ -1,0 +1,5 @@
+"cancel" = "Abbrechen";
+"settings" = "Einstellungen";
+"scan.hint" = "Halte den GiroCode der Rechnung in den Rahmen.";
+"camera.denied.title" = "Kein Zugriff auf die Kamera";
+"camera.denied.text %@" = "Erlaube %@ die Kamera in den Einstellungen, dann kannst du scannen.";

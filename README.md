@@ -758,6 +758,18 @@ How it is built, signed and published —
 and what Google Play asks of an app like this — is in
 [android/README.md](android/README.md).
 
+## iPhone app
+
+The same app for the iPhone (iOS 17 and later), built like the Android one: the
+page in a web view, the route handlers beside it, the bank reached directly.
+Face ID instead of the fingerprint, Apple Intelligence instead of Gemini Nano,
+and iOS decides when the check for new Umsätze runs. What differs, how it is
+built and what the App Store asks is in [ios/README.md](ios/README.md).
+
+```bash
+npm run ios:build    # on a Mac; elsewhere the page alone, then ios/remote.sh <mac>
+```
+
 ## FinTS product registration (important)
 
 FinTS requires a **product registration ID** issued (free) by the ZKA — some

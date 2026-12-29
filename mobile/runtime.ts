@@ -10,6 +10,7 @@
 // window.girovoMobile (types/mobile-window.d.ts) is how the page reaches the
 // Android-only parts; lib/client-api.ts waits for it before its first call.
 
+import { IS_IOS } from '../lib/platform.ts';
 import { MOBILE_READY_EVENT } from '../lib/runtime-ready.ts';
 import { startAppearance } from './bridges/appearance';
 import { installBack } from './bridges/back';
@@ -89,8 +90,8 @@ window.girovoMobile = {
   ask: (system, text, maxTokens) => GirovoNano.prompt({ system, text, maxTokens }).then((r) => r.text, () => null),
   // What the other devices of a sync group call this phone.
   deviceName: () => GirovoDevice.deviceName().then((r) => r.name, () => null),
-  // Where Nano is missing or too old: AICore's page in Google Play, to update it.
-  openAICore: () => GirovoDevice.openExternal({ url: AICORE_IN_PLAY }).catch(() => {}),
+  // Where Nano is missing or too old: AICore's page in Google Play, to update it. On the iPhone, Einstellungen (Apple Intelligence).
+  openAICore: () => (IS_IOS ? GirovoDevice.openSettings() : GirovoDevice.openExternal({ url: AICORE_IN_PLAY })).catch(() => {}),
   approval: {
     hold: (texts) => GirovoDevice.holdForApproval(texts).then((r) => r.held, () => false),
     release: () => GirovoDevice.releaseApproval().catch(() => {}),
