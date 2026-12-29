@@ -72,11 +72,15 @@ A dedicated package key comes with the repository stage.
 | Girovo Next | stable, next |
 | Eigener Build | any of the three, and unsigned ones |
 
-A package without a signature is taken only by a build from source, or by a
-build whose own packages are unsigned (`src-tauri/modules/seeds.json`, read
-by `build.rs`). An official build in CI stops when its packages would be
-unsigned. A package with a signature that does not hold is refused
-everywhere, also where unsigned ones are taken.
+A package without a signature is taken by a build from source. An official
+build made by hand without a key takes the unsigned packages it was built
+with and no other: `build.rs` reads their manifests' SHA-256 from
+`src-tauri/modules/seeds.json` and builds them in. An official build in CI
+stops when its packages would be unsigned. A package with a signature that
+does not hold is refused everywhere, also where unsigned ones are taken.
+
+The build checks its packages with the keys its edition takes, so a package
+signed with a key the finished app would refuse stops the build.
 
 ## The store
 
@@ -90,8 +94,17 @@ staging/                   packages while they are unpacked
 ```
 
 Versions lie side by side. Taking a package in never changes one that is
-there. A generation names one version per module; changing a module makes a
-new generation and leaves the old one.
+there: a whole package stays as it is, and another package under the same
+version is refused. Only a copy that no longer passes its check makes way. A
+generation names one version per module; changing a module makes a new
+generation and leaves the old one.
+
+A version's identifiers after the hyphen are lower case, since a version is
+a folder's name and Windows takes `RC` and `rc` for one.
+
+The store's folders are folders of its own. A link or junction in the place
+of one is taken away before Core reads, writes or removes anything through
+it, so nothing done in the store reaches a folder outside.
 
 `current.json` is replaced in one step (written beside, synced, renamed), so
 a start finds either the old state or the new one.
@@ -105,10 +118,14 @@ refused.
 Every start is counted (`begin_start`). The app confirms the generation once
 it runs on it (`modules_confirm`, sent when the server has the bank
 directory). A generation that was started more than three times without that
-word is given up: Core goes back to the generation before and marks the
-versions that came new with it as refused, so the next start does not take
-them again. `modules_repair` clears those marks and takes the installer's
-packages again.
+word is given up: Core goes back and marks the versions that came new with
+it as refused, so the next start does not take them again, also when the
+module was not there before. `modules_repair` clears those marks and takes
+the installer's packages again.
+
+The way back leads to the last generation the app confirmed. A generation
+that never ran well is not kept as the way back when another change comes on
+top of it.
 
 ### What the installer brings
 
@@ -174,3 +191,10 @@ with it is not built yet.
 - Official builds in CI: the build job has no signing key, so the workflow
   needs a step that signs the packages before the page is built.
 - Core keeps one generation to go back to.
+- Someone who can write into the data folder can point the store at an older
+  package that MT-Media once signed, and mark the newer one as refused. Core
+  takes it, since its signature holds. Closing that needs either a lowest
+  version per module that the build or a signed list gives, or a keyed check
+  over the store's own files. Not built.
+- Where unsigned packages are taken (a build from source), nothing bounds how
+  large a small package may unpack, beyond the 4 GB a package may hold.

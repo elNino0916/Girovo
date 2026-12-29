@@ -77,13 +77,25 @@ export function keyEnvFor(version) {
   return pre.startsWith('next.') ? 'GIROVO_NEXT_SIGNING_KEY' : 'GIROVO_NIGHTLY_SIGNING_KEY';
 }
 
-const keyArgs = () => Object.entries(TRUSTED_KEYS).flatMap(([role, key]) => ['--key', `${role}=${key}`]);
+/** The roles whose packages a build of `version` takes (src-tauri/src/modules.rs, accepted). A build from source takes all three. */
+export function rolesFor(version, official = true) {
+  if (!official) return ['stable', 'nightly', 'next'];
+  const pre = version.split('-')[1];
+  if (!pre) return ['stable'];
+  return pre.startsWith('next.') ? ['stable', 'next'] : ['stable', 'nightly'];
+}
+
+const keyArgs = (roles) =>
+  Object.entries(TRUSTED_KEYS)
+    .filter(([role]) => !roles || roles.includes(role))
+    .flatMap(([role, key]) => ['--key', `${role}=${key}`]);
 
 /**
  * Packs every module into `out`. Returns what it made: [{ id, version, file, signed }].
- * `key`: { file } or { env }, or null for unsigned packages.
+ * `key`: { file } or { env }, or null for unsigned packages. `roles`: the
+ * keys the build these are for takes packages from; all of them when not given.
  */
-export function buildModules({ out = SEEDS_DIR, key = null, gvm = null, log = console.log } = {}) {
+export function buildModules({ out = SEEDS_DIR, key = null, roles = null, gvm = null, log = console.log } = {}) {
   const program = gvmProgram(gvm);
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'girovo-modules-'));
   fs.rmSync(out, { recursive: true, force: true });
@@ -129,9 +141,9 @@ export function buildModules({ out = SEEDS_DIR, key = null, gvm = null, log = co
       const file = path.join(out, `${name}-${module.version}.gvm`);
       run(program, [...packArgs, '--out', file]);
       // Read back as the app will read it.
-      const checked = run(program, ['verify', file, ...keyArgs(), ...(key ? [] : ['--allow-unsigned'])]);
+      const checked = run(program, ['verify', file, ...keyArgs(roles), ...(key ? [] : ['--allow-unsigned'])]);
       log(`  ${checked}`);
-      made.push({ id: name, version: module.version, file: path.basename(file), signed: Boolean(key) });
+      made.push({ id: name, version: module.version, file: path.basename(file), signed: Boolean(key), manifest: digest });
     }
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
@@ -145,7 +157,7 @@ export function buildModules({ out = SEEDS_DIR, key = null, gvm = null, log = co
  * project: each module at its version, as the app's keys read it. Writes
  * seeds.json beside them.
  */
-export function checkModules({ dir = SEEDS_DIR, gvm = null, log = console.log } = {}) {
+export function checkModules({ dir = SEEDS_DIR, roles = null, gvm = null, log = console.log } = {}) {
   const program = gvmProgram(gvm);
   const made = [];
   for (const name of moduleDirs()) {
@@ -156,8 +168,8 @@ export function checkModules({ dir = SEEDS_DIR, gvm = null, log = console.log } 
     const shown = run(program, ['show', file]);
     // gvm prints the manifest's bytes; its trailing line break is cut by run().
     if (sha256(`${shown}\n`) !== released[module.version]) throw new Error(`${path.basename(file)} is not ${name} ${module.version} as modules/${name}/released.json names it`);
-    log(`  ${run(program, ['verify', file, ...keyArgs()])}`);
-    made.push({ id: name, version: module.version, file: path.basename(file), signed: true });
+    log(`  ${run(program, ['verify', file, ...keyArgs(roles)])}`);
+    made.push({ id: name, version: module.version, file: path.basename(file), signed: true, manifest: released[module.version] });
   }
   fs.writeFileSync(path.join(dir, SEEDS_FILE), `${JSON.stringify({ signed: true, modules: made }, null, '\t')}\n`);
   return made;

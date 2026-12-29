@@ -17,6 +17,10 @@
 //! checks each file's bytes against the manifest before handing them out.
 //! The generation files themselves are plain local state: someone who can
 //! write here can pick among installed packages, never add an unsigned one.
+//!
+//! The store's folders are folders of its own. A link or junction in the
+//! place of one is taken away before anything is read, written or removed
+//! through it, so a change in here never reaches a folder outside.
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -39,6 +43,8 @@ pub const UNCONFIRMED_STARTS: u32 = 3;
 /// The kinds this Core can put to use. The others install once Core can run them.
 const USABLE_KINDS: [Kind; 1] = [Kind::Data];
 const GENERATIONS_KEPT: usize = 10;
+/// No generation Core writes comes near it; a file numbered higher is not counted.
+const MAX_GENERATION: u64 = 1 << 53;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Generation {
@@ -145,12 +151,30 @@ fn missing(detail: impl Into<String>) -> Problem {
   Problem::new(Code::Missing, detail)
 }
 
+/// Whether `path` is a folder of its own: a link or junction to one is not.
+fn plain_dir(path: &Path) -> bool {
+  fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_dir())
+}
+
+/// A folder of the store, made if it is missing. A link or a file in its
+/// place goes first: the link itself, never what it points to.
+fn own_dir(path: &Path) -> io::Result<()> {
+  if fs::symlink_metadata(path).is_ok() && !plain_dir(path) {
+    // remove_dir takes a junction or a folder link, remove_file a file or a link to one.
+    fs::remove_dir(path).or_else(|_| fs::remove_file(path))?;
+  }
+  fs::create_dir_all(path)?;
+  if plain_dir(path) { Ok(()) } else { Err(io::Error::new(io::ErrorKind::InvalidInput, "a folder of the store is a link")) }
+}
+
 /// `bytes` at `path`, whole or not at all: written beside it, on the disk, then moved over it.
 fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
   let mut beside = path.as_os_str().to_owned();
   beside.push(".new");
   let beside = PathBuf::from(beside);
-  let mut file = File::create(&beside)?;
+  // A new file each time: what a start left there, or a link put there, is not written through.
+  let _ = fs::remove_file(&beside);
+  let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&beside)?;
   file.write_all(bytes)?;
   file.sync_all()?;
   drop(file);
@@ -166,8 +190,9 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
 impl Store {
   /// The store in `root`, made if it is not there yet.
   pub fn open(root: &Path, policy: Policy) -> io::Result<Store> {
+    fs::create_dir_all(root)?;
     for dir in ["packages", "generations", "staging"] {
-      fs::create_dir_all(root.join(dir))?;
+      own_dir(&root.join(dir))?;
     }
     let store = Store { root: root.to_path_buf(), policy, platform: manifest::this_platform(), changing: Mutex::new(()) };
     // Whatever a start that ended early left on its way in.
@@ -178,7 +203,8 @@ impl Store {
   fn clear_staging(&self) {
     if let Ok(entries) = fs::read_dir(self.root.join("staging")) {
       for entry in entries.flatten() {
-        let _ = fs::remove_dir_all(entry.path());
+        // Of a link only the link goes (remove_dir_all does not follow one).
+        let _ = fs::remove_dir_all(entry.path()).or_else(|_| fs::remove_file(entry.path()));
       }
     }
   }
@@ -249,6 +275,19 @@ impl Store {
     Ok(Installed { manifest, trust, dir })
   }
 
+  /// One file of an installed package held to its manifest, read through without being kept.
+  fn check_installed(&self, installed: &Installed, path: &str) -> Result<()> {
+    let listed = installed.manifest.file(path).ok_or_else(|| missing(format!("{} has no file \"{path}\"", installed.manifest.id)))?;
+    let content = |what: &str| Problem::new(Code::Content, format!("\"{path}\" of {} {} {what}", installed.manifest.id, installed.manifest.version));
+    let file = File::open(package::file_path(&installed.dir, path)).map_err(|_| content("is gone"))?;
+    let mut sha = Sha256::new();
+    let size = io::copy(&mut file.take(listed.size.saturating_add(1)), &mut sha)?;
+    if size != listed.size || hex(&sha.finalize()) != listed.sha256 {
+      return Err(content("is not the file its manifest names"));
+    }
+    Ok(())
+  }
+
   /// One file of an installed package, checked against its manifest.
   fn read_installed(&self, installed: &Installed, path: &str) -> Result<Vec<u8>> {
     let listed = installed.manifest.file(path).ok_or_else(|| missing(format!("{} has no file \"{path}\"", installed.manifest.id)))?;
@@ -267,7 +306,7 @@ impl Store {
   pub fn verify(&self, id: &str, version: &str) -> Result<Installed> {
     let installed = self.load(id, version)?;
     for file in &installed.manifest.files {
-      self.read_installed(&installed, &file.path)?;
+      self.check_installed(&installed, &file.path)?;
     }
     Ok(installed)
   }
@@ -290,32 +329,40 @@ impl Store {
     self.usable(&package.manifest)?;
     let (id, version) = (package.manifest.id.clone(), package.manifest.version.clone());
     let target = self.package_dir(&id, &version);
-    // The same package, whole: nothing to do.
-    if self.verify(&id, &version).is_ok() && fs::read(target.join(package::MANIFEST_NAME)).is_ok_and(|bytes| bytes == package.manifest_bytes) {
-      return Ok((id, version));
+    if self.verify(&id, &version).is_ok() {
+      // The same package, whole: nothing to do.
+      if fs::read(target.join(package::MANIFEST_NAME)).is_ok_and(|bytes| bytes == package.manifest_bytes) {
+        return Ok((id, version));
+      }
+      // One version is one content: a whole package is never changed where it lies.
+      return Err(Problem::new(Code::Content, format!("{id} {version} is installed with other content")));
     }
+    own_dir(&self.root.join("packages").join(&id))?;
     let staging = self.root.join("staging").join(format!("{id}-{version}-{}-{}", std::process::id(), STAGED.fetch_add(1, Ordering::Relaxed)));
     let _ = fs::remove_dir_all(&staging);
     if let Err(problem) = package.extract(&staging) {
       let _ = fs::remove_dir_all(&staging);
       return Err(problem);
     }
-    // A broken or different copy under this version makes way.
-    if target.exists() {
-      let aside = self.root.join("staging").join(format!("old-{id}-{version}-{}-{}", std::process::id(), STAGED.fetch_add(1, Ordering::Relaxed)));
-      fs::rename(&target, &aside)?;
-      let _ = fs::remove_dir_all(&aside);
+    // A broken copy under this version makes way.
+    let placed = (|| {
+      if fs::symlink_metadata(&target).is_ok() {
+        let aside = self.root.join("staging").join(format!("old-{id}-{version}-{}-{}", std::process::id(), STAGED.fetch_add(1, Ordering::Relaxed)));
+        fs::rename(&target, &aside)?;
+        let _ = fs::remove_dir_all(&aside);
+      }
+      fs::rename(&staging, &target)
+    })();
+    if let Err(err) = placed {
+      let _ = fs::remove_dir_all(&staging);
+      return Err(err.into());
     }
-    if let Some(parent) = target.parent() {
-      fs::create_dir_all(parent)?;
-    }
-    fs::rename(&staging, &target)?;
     Ok((id, version))
   }
 
   fn highest_generation(&self) -> u64 {
     fs::read_dir(self.root.join("generations"))
-      .map(|entries| entries.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".json")?.parse::<u64>().ok()).max().unwrap_or(0))
+      .map(|entries| entries.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".json")?.parse::<u64>().ok()).filter(|n| *n < MAX_GENERATION).max().unwrap_or(0))
       .unwrap_or(0)
   }
 
@@ -342,7 +389,13 @@ impl Store {
         }
       }
     }
-    let generation = Generation { format: "girovo-generation".to_owned(), v: 1, n: self.highest_generation() + 1, created: now(), reason: reason.to_owned(), modules };
+    let n = self.highest_generation() + 1;
+    // The way back is the last generation the app called good: one that never ran well is not kept as it.
+    let previous = match &state {
+      Some(state) if !state.confirmed => state.previous,
+      _ => before.as_ref().map(|g| g.n),
+    };
+    let generation = Generation { format: "girovo-generation".to_owned(), v: 1, n, created: now(), reason: reason.to_owned(), modules };
     replace(&self.generation_path(generation.n), serde_json::to_string_pretty(&generation).unwrap_or_default().as_bytes())?;
     self.write_state(&State {
       format: "girovo-store".to_owned(),
@@ -350,7 +403,7 @@ impl Store {
       generation: generation.n,
       confirmed: false,
       starts: 0,
-      previous: before.map(|g| g.n),
+      previous,
       refused: state.map(|s| s.refused).unwrap_or_default(),
       rolled_back: None,
     })?;
@@ -389,7 +442,7 @@ impl Store {
     if state.confirmed {
       return None;
     }
-    state.starts += 1;
+    state.starts = state.starts.saturating_add(1);
     if state.starts > UNCONFIRMED_STARTS
       && let Some(rolled_back) = self.roll_back(&state)
     {
@@ -450,7 +503,9 @@ impl Store {
       let refused = state.as_ref().is_some_and(|s| s.refused.get(&id).is_some_and(|versions| versions.contains(&package.manifest.version)));
       // A second seed of the same module: the higher version wins.
       let planned = changes.iter().find(|(planned, _)| *planned == id).and_then(|(_, v)| v.as_deref()).and_then(Version::parse);
-      if planned.is_some_and(|p| p >= version) || (works && (!newer || refused)) {
+      // A refused version stays out while the module works without it, and
+      // while the module is not in use at all: the way back took it out.
+      if planned.is_some_and(|p| p >= version) || (works && !newer) || (refused && (works || used.is_none())) {
         continue;
       }
       match self.install_locked(&mut package) {
@@ -554,6 +609,10 @@ impl Store {
     if let Ok(ids) = fs::read_dir(self.root.join("packages")) {
       for id_dir in ids.flatten() {
         let id = id_dir.file_name().to_string_lossy().into_owned();
+        // Only a module's own folder is looked into: never through a link, never a stray name.
+        if !manifest::valid_id(&id) || !plain_dir(&id_dir.path()) {
+          continue;
+        }
         let Ok(versions) = fs::read_dir(id_dir.path()) else { continue };
         for version_dir in versions.flatten() {
           let version = version_dir.file_name().to_string_lossy().into_owned();
@@ -569,6 +628,11 @@ impl Store {
       .map(|entries| entries.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".json")?.parse::<u64>().ok()).collect())
       .unwrap_or_default();
     numbers.sort_unstable();
+    // A file numbered beyond what Core writes is not a generation.
+    for n in numbers.iter().filter(|n| **n >= MAX_GENERATION) {
+      let _ = fs::remove_file(self.generation_path(*n));
+    }
+    numbers.retain(|n| *n < MAX_GENERATION);
     let old = numbers.len().saturating_sub(GENERATIONS_KEPT);
     for n in numbers.into_iter().take(old).filter(|n| !kept.iter().any(|g| g.n == *n)) {
       let _ = fs::remove_file(self.generation_path(n));
@@ -839,5 +903,158 @@ mod tests {
     let again = f.store();
     assert_eq!(fs::read_dir(f.folder.0.join("modules").join("staging")).unwrap().count(), 0);
     assert_eq!(again.read(BANKS, "banks.json").unwrap(), b"[1]");
+  }
+
+  /// A link at `link` to the folder `to`: a junction on Windows, which needs no right, a symlink elsewhere.
+  fn link_dir(to: &Path, link: &Path) -> bool {
+    #[cfg(windows)]
+    return std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(link).arg(to).output().is_ok_and(|made| made.status.success());
+    #[cfg(not(windows))]
+    return std::os::unix::fs::symlink(to, link).is_ok();
+  }
+
+  /// A folder outside the store with something in it that must still be there afterwards.
+  fn outside(f: &Fixture, name: &str) -> PathBuf {
+    let dir = f.folder.0.join(name);
+    fs::create_dir_all(dir.join("documents")).unwrap();
+    fs::write(dir.join("documents").join("letter.txt"), b"kept").unwrap();
+    dir
+  }
+
+  #[test]
+  fn a_link_in_place_of_a_store_folder_is_not_followed() {
+    let f = Fixture::new();
+    let root = f.folder.0.join("modules");
+    let seeds = f.seeds("a", "1.0.0", b"[1]");
+    f.store().seed(&seeds);
+    for name in ["staging", "packages", "generations"] {
+      let victim = outside(&f, &format!("outside-{name}"));
+      fs::remove_dir_all(root.join(name)).unwrap();
+      assert!(link_dir(&victim, &root.join(name)), "no link could be made here");
+      let store = f.store();
+      assert!(plain_dir(&root.join(name)), "{name} is the store's own folder again");
+      store.seed(&seeds);
+      store.confirm();
+      store.tidy();
+      assert_eq!(fs::read(victim.join("documents").join("letter.txt")).unwrap(), b"kept", "{name}");
+      assert_eq!(fs::read_dir(&victim).unwrap().count(), 1, "nothing was put there through {name}");
+      assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]", "{name}");
+    }
+  }
+
+  #[test]
+  fn tidying_does_not_look_through_a_linked_module_folder() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm();
+    let victim = outside(&f, "outside");
+    assert!(link_dir(&victim, &f.folder.0.join("modules").join("packages").join("evil")), "no link could be made here");
+    // A stray name is left alone as well.
+    fs::create_dir_all(f.folder.0.join("modules").join("packages").join("Not A Module").join("x")).unwrap();
+    store.tidy();
+    assert_eq!(fs::read(victim.join("documents").join("letter.txt")).unwrap(), b"kept");
+    // A package is not laid out through a module folder that is a link either.
+    let other = build(&crate::package::tests::MODULE.replace(BANKS, "evil"), &[("banks.json", b"[3]")], Some(&f.next));
+    let mut package = Package::open(Cursor::new(other), &next_policy(&f.next)).unwrap();
+    store.install(&mut package).unwrap();
+    assert_eq!(fs::read_dir(&victim).unwrap().count(), 1);
+    assert!(store.verify("evil", "1.0.0").is_ok());
+  }
+
+  #[test]
+  fn the_pointer_is_not_written_through_a_link() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    let victim = f.folder.0.join("victim.txt");
+    fs::write(&victim, b"kept").unwrap();
+    let beside = f.folder.0.join("modules").join("current.json.new");
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_file(&victim, &beside).is_ok();
+    #[cfg(not(windows))]
+    let linked = std::os::unix::fs::symlink(&victim, &beside).is_ok();
+    if !linked {
+      // Windows gives the right to link files only to some accounts: a plain file stands in.
+      fs::write(&beside, b"left by a start that ended early").unwrap();
+    }
+    store.confirm();
+    assert_eq!(fs::read(&victim).unwrap(), b"kept");
+    assert!(store.status(&[BANKS]).confirmed);
+  }
+
+  #[test]
+  fn a_module_the_way_back_took_out_stays_out_until_a_repair() {
+    let f = Fixture::new();
+    let store = f.store();
+    let seeds = f.seeds("a", "1.0.0", b"[1]");
+    store.seed(&seeds);
+    store.confirm();
+    let other = crate::package::tests::MODULE.replace(BANKS, "girovo-other");
+    fs::write(seeds.join("girovo-other-1.0.0.gvm"), build(&other, &[("data.json", b"{}")], Some(&f.next))).unwrap();
+    assert_eq!(changed(&store.seed(&seeds)), [("girovo-other", "1.0.0")]);
+    for _ in 0..UNCONFIRMED_STARTS {
+      assert_eq!(store.begin_start(), None);
+    }
+    assert!(store.begin_start().is_some());
+    // The same start's seed does not put it straight back.
+    assert_eq!(store.seed(&seeds), Seeded::default());
+    assert_eq!(store.read("girovo-other", "data.json").err().map(|p| p.code), Some(Code::Missing));
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    assert_eq!(changed(&store.repair(&seeds)), [("girovo-other", "1.0.0")]);
+  }
+
+  #[test]
+  fn the_way_back_is_the_last_generation_that_was_called_good() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"1.0.0"));
+    store.confirm();
+    store.seed(&f.seeds("b", "1.1.0", b"1.1.0"));
+    // 1.1.0 never ran well, and 1.2.0 comes on top of it.
+    let newest = f.seeds("c", "1.2.0", b"1.2.0");
+    store.seed(&newest);
+    assert_eq!(store.status(&[BANKS]).previous, Some(1));
+    store.tidy();
+    for _ in 0..UNCONFIRMED_STARTS {
+      assert_eq!(store.begin_start(), None);
+    }
+    assert_eq!(store.begin_start().map(|back| (back.from, back.to)), Some((3, 1)));
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"1.0.0");
+    assert_eq!(store.seed(&newest), Seeded::default());
+  }
+
+  #[test]
+  fn numbers_out_of_range_in_the_store_do_no_harm() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm();
+    let generations = f.folder.0.join("modules").join("generations");
+    fs::write(generations.join(format!("{}.json", u64::MAX)), b"{}").unwrap();
+    assert_eq!(changed(&store.seed(&f.seeds("b", "1.1.0", b"[1,2]"))), [(BANKS, "1.1.0")]);
+    assert_eq!(store.status(&[BANKS]).generation, Some(2));
+    let state = fs::read_to_string(store.state_path()).unwrap();
+    assert!(state.contains("\"starts\": 0"));
+    fs::write(store.state_path(), state.replace("\"starts\": 0", &format!("\"starts\": {}", u32::MAX))).unwrap();
+    assert_eq!(store.begin_start().map(|back| back.to), Some(1));
+    store.tidy();
+    assert!(!generations.join(format!("{}.json", u64::MAX)).exists());
+  }
+
+  #[test]
+  fn a_whole_package_is_never_changed_where_it_lies() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm();
+    let mut other = Package::open(Cursor::new(bank_package("1.0.0", b"[9]", Some(&f.next))), &next_policy(&f.next)).unwrap();
+    assert_eq!(store.install(&mut other).err().map(|p| p.code), Some(Code::Content));
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    assert_eq!(fs::read_dir(f.folder.0.join("modules").join("staging")).unwrap().count(), 0);
+    // A broken copy does make way.
+    fs::write(package::file_path(&store.package_dir(BANKS, "1.0.0"), "banks.json"), b"[0]").unwrap();
+    assert!(store.install(&mut other).is_ok());
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[9]");
   }
 }

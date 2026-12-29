@@ -68,7 +68,8 @@ impl Version {
     let mut idents = Vec::new();
     if let Some(pre) = pre {
       for part in pre.split('.') {
-        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        // Lower case only: a version is a folder's name, and Windows takes "RC" and "rc" for one.
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
           return None;
         }
         idents.push(if part.bytes().all(|b| b.is_ascii_digit()) {
@@ -211,7 +212,7 @@ mod tests {
     for text in ["0.0.0", "1.2.3", "10.20.30", "8.0.0-next.202612291200.g8471380", "1.0.0-preview.3", "1.0.0-rc-1"] {
       assert_eq!(v(text).to_string(), text);
     }
-    for text in ["", "1", "1.2", "1.2.3.4", "01.2.3", "1.02.3", "v1.2.3", "1.2.3+build", "1.2.3-", "1.2.3-a..b", "1.2.3-01", "1.2.3 ", "1.2.-3", "1.2.3-ä"] {
+    for text in ["", "1", "1.2", "1.2.3.4", "01.2.3", "1.02.3", "v1.2.3", "1.2.3+build", "1.2.3-", "1.2.3-a..b", "1.2.3-01", "1.2.3 ", "1.2.-3", "1.2.3-ä", "1.0.0-RC", "1.0.0-next.G8471380"] {
       assert!(Version::parse(text).is_none(), "{text}");
     }
   }

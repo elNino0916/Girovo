@@ -38,6 +38,9 @@ pub struct Policy {
   /// Whether a package without signatures is taken: only in a build that
   /// carries unsigned packages itself (a build from source).
   pub unsigned: bool,
+  /// Manifests taken without a signature all the same, by SHA-256 in hex:
+  /// the very packages a build made without a key brought itself.
+  pub pinned: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,7 +55,7 @@ pub enum Trust {
 pub fn trust(manifest: &[u8], signatures: Option<&[u8]>, policy: &Policy) -> Result<Trust> {
   match signatures {
     Some(signatures) => sign::verify(manifest, signatures, &policy.keys, &policy.accept).map(Trust::Signed),
-    None if policy.unsigned => Ok(Trust::Unsigned),
+    None if policy.unsigned || policy.pinned.contains(&hex(&Sha256::digest(manifest))) => Ok(Trust::Unsigned),
     None => Err(Problem::new(Code::Signature, "the package is not signed")),
   }
 }
@@ -290,7 +293,7 @@ pub(crate) mod tests {
   }
 
   pub fn next_policy(next: &SecretKey) -> Policy {
-    Policy { keys: vec![trusted("next", next)], accept: vec!["next".to_owned()], unsigned: false }
+    Policy { keys: vec![trusted("next", next)], accept: vec!["next".to_owned()], unsigned: false, pinned: Vec::new() }
   }
 
   #[test]
@@ -327,6 +330,17 @@ pub(crate) mod tests {
     // Signed by a key the build does not hold: refused even where unsigned would pass.
     let foreign = bank_package("1.0.0", b"[]", Some(&key(7)));
     assert_eq!(Package::open(Cursor::new(foreign), &source_build).err().map(|p| p.code), Some(Code::Signature));
+  }
+
+  #[test]
+  fn a_build_made_without_a_key_takes_its_own_packages_and_no_other() {
+    let next = key(1);
+    let own = bank_package("1.0.0", b"[1]", None);
+    let pinned = Policy { pinned: vec![hex(&Sha256::digest(peek(Cursor::new(own.clone())).unwrap()))], ..next_policy(&next) };
+    assert!(matches!(Package::open(Cursor::new(own), &pinned).map(|p| p.trust), Ok(Trust::Unsigned)));
+    // Another unsigned package, even of the same module and version, is none of them.
+    let other = bank_package("1.0.0", b"[2]", None);
+    assert_eq!(Package::open(Cursor::new(other), &pinned).err().map(|p| p.code), Some(Code::Signature));
   }
 
   /// `bytes` with the archive rebuilt after `change` had its way with the entries.

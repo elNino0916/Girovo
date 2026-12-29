@@ -17,13 +17,19 @@ fn main() {
   let pkg = std::fs::read_to_string("../package.json").expect("package.json");
   let version = pkg.split("\"version\"").nth(1).and_then(|rest| rest.split('"').nth(1)).unwrap_or("0.0.0").to_string();
   println!("cargo:rustc-env=GIROVO_VERSION={version}");
-  // Whether the packages this build brings are signed (scripts/build-modules.mjs
-  // writes modules/seeds.json), for src/modules.rs. The folder is a bundle
-  // resource, so it is there for tauri-build even before the first packing.
+  // The packages this build brings without a signature (scripts/build-modules.mjs
+  // writes modules/seeds.json), for src/modules.rs: each by its manifest's
+  // SHA-256, so the build takes exactly these unsigned and no other. None when
+  // they are signed. The folder is a bundle resource, so it is there for
+  // tauri-build even before the first packing.
   println!("cargo:rerun-if-changed=modules/seeds.json");
   std::fs::create_dir_all("modules").unwrap();
   let seeds: Value = std::fs::read_to_string("modules/seeds.json").ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
-  println!("cargo:rustc-env=GIROVO_SEEDS={}", if seeds["signed"] == true { "signed" } else { "unsigned" });
+  let unsigned: Vec<&str> = seeds["modules"]
+    .as_array()
+    .map(|modules| modules.iter().filter(|m| m["signed"] != true).filter_map(|m| m["manifest"].as_str()).filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())).collect())
+    .unwrap_or_default();
+  println!("cargo:rustc-env=GIROVO_SEED_PINS={}", unsigned.join(","));
   // The icons the program, its windows and tray carry: scripts/dist-desktop.mjs
   // swaps in src-tauri/icons-nightly for a nightly and src-tauri/icons-next for
   // a Next build, and tauri-build doesn't watch them itself, so a build with the other set must recompile.

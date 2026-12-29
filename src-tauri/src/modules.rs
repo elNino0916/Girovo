@@ -10,10 +10,11 @@
 //
 // Which keys a build takes packages from follows its edition, as the updater's
 // channels do: a release only the stable key, a nightly the nightly key too,
-// a Next build the Next key too. Packages without a signature are taken only
-// where the build's own are unsigned (GIROVO_SEEDS, build.rs): a build from
-// source, or one made by hand without a key. Official builds from CI sign
-// theirs (scripts/build-modules.mjs).
+// a Next build the Next key too. Packages without a signature are taken by a
+// build from source. An official build made by hand without a key takes its
+// own unsigned packages and no other: build.rs gives it their manifests'
+// hashes (GIROVO_SEED_PINS). Official builds from CI sign theirs
+// (scripts/build-modules.mjs).
 
 use std::path::{Path, PathBuf};
 
@@ -28,8 +29,8 @@ use crate::edition::{self, Edition};
 pub const REQUIRED: [&str; 1] = ["girovo-bankdata-de"];
 /// The packages the installer brought, under the resources.
 const SEEDS_DIR: &str = "modules";
-/// Whether this build's own packages are signed (build.rs reads modules/seeds.json).
-const SEEDS_SIGNED: bool = matches!(env!("GIROVO_SEEDS").as_bytes(), b"signed");
+/// The manifests of the packages this build brought unsigned, by SHA-256 (build.rs reads modules/seeds.json). Empty when they are signed.
+const SEED_PINS: &str = env!("GIROVO_SEED_PINS");
 
 pub struct Modules {
   store: Option<Store>,
@@ -51,7 +52,8 @@ fn policy() -> Policy {
   Policy {
     keys: crate::updater::signing_keys().into_iter().map(|(role, public)| TrustedKey { role: role.to_owned(), public }).collect(),
     accept: accepted(edition).iter().map(|r| (*r).to_owned()).collect(),
-    unsigned: edition == Edition::Source || !SEEDS_SIGNED,
+    unsigned: edition == Edition::Source,
+    pinned: SEED_PINS.split(',').filter(|pin| !pin.is_empty()).map(str::to_owned).collect(),
   }
 }
 

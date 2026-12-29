@@ -102,7 +102,7 @@ fn run(args: &Args) -> Result<()> {
         let public = BASE64.decode(public).ok().filter(|k| k.len() == 32).ok_or_else(|| Problem::new(Code::Signature, "a public key is 32 bytes, in base64"))?;
         keys.push(TrustedKey { role: role.to_owned(), public });
       }
-      let policy = Policy { accept: keys.iter().map(|k| k.role.clone()).collect(), keys, unsigned: args.flags.iter().any(|f| f == "--allow-unsigned") };
+      let policy = Policy { accept: keys.iter().map(|k| k.role.clone()).collect(), keys, unsigned: args.flags.iter().any(|f| f == "--allow-unsigned"), pinned: Vec::new() };
       let mut package = package::open(Path::new(file), &policy)?;
       package.check_files()?;
       let by = match &package.trust {

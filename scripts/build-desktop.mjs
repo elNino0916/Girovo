@@ -30,7 +30,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { ALIASES, noStrayBuiltins, serverOnly, virtualWith } from './build-mobile.mjs';
-import { SEEDS_DIR, buildModules, checkModules, keyEnvFor } from './build-modules.mjs';
+import { SEEDS_DIR, buildModules, checkModules, keyEnvFor, rolesFor } from './build-modules.mjs';
 import { fetchModel } from './fetch-model.mjs';
 import { officialOrExit } from './official.ts';
 
@@ -127,7 +127,7 @@ console.log(`✓ ${path.relative(ROOT, DIST)}`);
 // key is at hand. An official build in CI never ships unsigned ones.
 if (process.env.GIROVO_MODULES === 'prebuilt') {
   console.log('› modules (made before, checked here)');
-  checkModules({ dir: SEEDS_DIR });
+  checkModules({ dir: SEEDS_DIR, roles: rolesFor(version, Boolean(official)) });
 } else {
   const keyEnv = keyEnvFor(version);
   const key = keyEnv && process.env[keyEnv] ? { env: keyEnv } : null;
@@ -136,7 +136,7 @@ if (process.env.GIROVO_MODULES === 'prebuilt') {
     process.exit(1);
   }
   console.log(`› modules${key ? '' : ' (unsigned)'}`);
-  buildModules({ out: SEEDS_DIR, key, log: (line) => console.log(line) });
+  buildModules({ out: SEEDS_DIR, key, roles: rolesFor(version, Boolean(official)), log: (line) => console.log(line) });
 }
 
 // The category model's weights run in the shell, on ONNX Runtime loaded at

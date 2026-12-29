@@ -160,8 +160,9 @@ fn bad(detail: impl Into<String>) -> Problem {
 }
 
 /// A module's name: lower-case words joined by hyphens, "girovo-bankdata-de".
+/// It is a folder's name in the store, so never one Windows keeps for itself.
 pub fn valid_id(id: &str) -> bool {
-  id.len() <= 64 && !id.is_empty() && id.split('-').all(|word| !word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())) && id.as_bytes()[0].is_ascii_lowercase()
+  id.len() <= 64 && !id.is_empty() && !RESERVED.contains(&id) && id.split('-').all(|word| !word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())) && id.as_bytes()[0].is_ascii_lowercase()
 }
 
 /// A contract's name: lower-case words joined by dots, "bankdata.directory".
@@ -363,6 +364,8 @@ pub(crate) mod tests {
     assert!(with(|v| v["format"] = json!("girovo-update")).is_err());
     assert!(with(|v| v["formatVersion"] = json!(2)).is_err());
     assert!(with(|v| v["kind"] = json!("plugin")).is_err());
+    // A module's name is a folder's name: none of Windows' own.
+    assert!(valid_id("girovo-bankdata-de") && valid_id("con-fig") && !valid_id("nul") && !valid_id("com1") && !valid_id("Girovo") && !valid_id("a--b"));
     assert!(with(|v| v["platform"] = json!("macos")).is_err());
     assert!(with(|v| v["version"] = json!("1.0")).is_err());
     assert!(with(|v| v["name"] = json!({})).is_err());
