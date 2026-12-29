@@ -1,0 +1,38 @@
+[package]
+name = "girovo-core"
+version = "1.0.0"
+edition = "2024"
+description = "Girovo Core's module store: reads, checks, installs and activates .gvm packages (docs/modules.md)"
+publish = false
+
+# No Tauri, no window: the part of Core that decides which module code and
+# data may be used at all. The app links it (src-tauri/Cargo.toml), and the
+# same code is the `gvm` tool the build packs and signs packages with
+# (scripts/build-modules.mjs).
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "gvm"
+path = "src/bin/gvm.rs"
+# The tests are the library's.
+test = false
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+base64 = "0.22"
+# A package's entries are stored or deflated (zip.rs); the CRC a ZIP carries.
+flate2 = "1"
+crc32fast = "1.5"
+# Ed25519, the app's own crypto (the updater checks its releases with it).
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

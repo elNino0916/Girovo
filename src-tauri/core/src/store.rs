@@ -1,0 +1,843 @@
+//! The module store on this computer.
+//!
+//!   <root>/packages/<id>/<version>/    an installed package, laid out (package.rs)
+//!   <root>/generations/<n>.json        which version of each module is in use
+//!   <root>/current.json                the generation in use, and how its starts went
+//!   <root>/staging/                    packages on their way in
+//!
+//! Installing a package changes nothing that runs: it only puts a checked
+//! copy beside the others. Using it is a new generation, written whole and
+//! then pointed at, so modules change together or not at all. A generation
+//! counts as good once the app says so (confirm); one that is started a few
+//! times without that is left for the one before it, and the versions it
+//! brought are not taken from a seed again until a repair asks for them.
+//!
+//! Nothing is believed because it lies in the store. Every use reads the
+//! package's manifest again, checks its signature by the build's policy, and
+//! checks each file's bytes against the manifest before handing them out.
+//! The generation files themselves are plain local state: someone who can
+//! write here can pick among installed packages, never add an unsigned one.
+
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::manifest::{self, Kind, Manifest, Texts};
+use crate::package::{self, Package, Policy, Trust};
+use crate::version::{Range, Version};
+use crate::{CORE_API, Code, Problem, Result, hex};
+
+/// How often a generation may start without the app calling it good before the one before it comes back.
+pub const UNCONFIRMED_STARTS: u32 = 3;
+/// The kinds this Core can put to use. The others install once Core can run them.
+const USABLE_KINDS: [Kind; 1] = [Kind::Data];
+const GENERATIONS_KEPT: usize = 10;
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Generation {
+  pub format: String,
+  pub v: u64,
+  pub n: u64,
+  /// Seconds since 1970.
+  pub created: u64,
+  /// "seed", "install", "repair": what made it.
+  pub reason: String,
+  /// Module → version.
+  pub modules: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RolledBack {
+  pub from: u64,
+  pub to: u64,
+  pub at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct State {
+  format: String,
+  v: u64,
+  generation: u64,
+  confirmed: bool,
+  starts: u32,
+  #[serde(default)]
+  previous: Option<u64>,
+  /// Module → the versions a rollback left behind: a seed does not bring them back by itself.
+  #[serde(default)]
+  refused: BTreeMap<String, Vec<String>>,
+  #[serde(default)]
+  rolled_back: Option<RolledBack>,
+}
+
+/// An installed package that passed its checks.
+#[derive(Clone, Debug)]
+pub struct Installed {
+  pub manifest: Manifest,
+  pub trust: Trust,
+  dir: PathBuf,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Seeded {
+  /// What a seed put in use: module and version.
+  pub changed: Vec<(String, String)>,
+  /// Seed files that were refused, by file name.
+  pub problems: Vec<(String, Problem)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModuleStatus {
+  pub id: String,
+  pub version: Option<String>,
+  pub name: Texts,
+  pub kind: Option<String>,
+  /// "ok", "missing" or "broken".
+  pub state: &'static str,
+  /// Why it is broken: a Code's name.
+  pub problem: Option<&'static str>,
+  pub detail: Option<String>,
+  /// The role of the key that signed it; None for an unsigned package.
+  pub signed_by: Option<String>,
+  /// Whether Girovo cannot run without it.
+  pub required: bool,
+  pub bytes: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+  pub core: &'static str,
+  pub generation: Option<u64>,
+  pub confirmed: bool,
+  /// The generation a way back leads to, if there is one.
+  pub previous: Option<u64>,
+  pub rolled_back: Option<RolledBack>,
+  /// Every required module is there and whole.
+  pub usable: bool,
+  pub modules: Vec<ModuleStatus>,
+}
+
+pub struct Store {
+  root: PathBuf,
+  policy: Policy,
+  platform: &'static str,
+  /// One change at a time.
+  changing: Mutex<()>,
+}
+
+static STAGED: AtomicU32 = AtomicU32::new(0);
+
+fn now() -> u64 {
+  SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn missing(detail: impl Into<String>) -> Problem {
+  Problem::new(Code::Missing, detail)
+}
+
+/// `bytes` at `path`, whole or not at all: written beside it, on the disk, then moved over it.
+fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+  let mut beside = path.as_os_str().to_owned();
+  beside.push(".new");
+  let beside = PathBuf::from(beside);
+  let mut file = File::create(&beside)?;
+  file.write_all(bytes)?;
+  file.sync_all()?;
+  drop(file);
+  fs::rename(&beside, path)
+}
+
+fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
+  let mut text = String::new();
+  File::open(path).ok()?.take(1024 * 1024).read_to_string(&mut text).ok()?;
+  serde_json::from_str(&text).ok()
+}
+
+impl Store {
+  /// The store in `root`, made if it is not there yet.
+  pub fn open(root: &Path, policy: Policy) -> io::Result<Store> {
+    for dir in ["packages", "generations", "staging"] {
+      fs::create_dir_all(root.join(dir))?;
+    }
+    let store = Store { root: root.to_path_buf(), policy, platform: manifest::this_platform(), changing: Mutex::new(()) };
+    // Whatever a start that ended early left on its way in.
+    store.clear_staging();
+    Ok(store)
+  }
+
+  fn clear_staging(&self) {
+    if let Ok(entries) = fs::read_dir(self.root.join("staging")) {
+      for entry in entries.flatten() {
+        let _ = fs::remove_dir_all(entry.path());
+      }
+    }
+  }
+
+  fn package_dir(&self, id: &str, version: &str) -> PathBuf {
+    self.root.join("packages").join(id).join(version)
+  }
+
+  fn generation_path(&self, n: u64) -> PathBuf {
+    self.root.join("generations").join(format!("{n}.json"))
+  }
+
+  fn state_path(&self) -> PathBuf {
+    self.root.join("current.json")
+  }
+
+  fn state(&self) -> Option<State> {
+    read_json::<State>(&self.state_path()).filter(|s| s.format == "girovo-store" && s.v == 1)
+  }
+
+  fn write_state(&self, state: &State) -> io::Result<()> {
+    replace(&self.state_path(), serde_json::to_string_pretty(state).unwrap_or_default().as_bytes())
+  }
+
+  pub fn generation(&self, n: u64) -> Option<Generation> {
+    read_json::<Generation>(&self.generation_path(n))
+      .filter(|g| g.format == "girovo-generation" && g.v == 1 && g.n == n)
+      .filter(|g| g.modules.iter().all(|(id, version)| manifest::valid_id(id) && Version::parse(version).is_some()))
+  }
+
+  /// The generation in use.
+  pub fn current(&self) -> Option<Generation> {
+    self.generation(self.state()?.generation)
+  }
+
+  /// Whether this Core, on this computer, can put the package to use.
+  fn usable(&self, manifest: &Manifest) -> Result<()> {
+    let unsupported = |detail: String| Err(Problem::new(Code::Unsupported, detail));
+    if !USABLE_KINDS.contains(&manifest.kind) {
+      return unsupported(format!("a package of kind \"{}\", which this Core does not run yet", manifest.kind.name()));
+    }
+    if manifest.platform != "any" && manifest.platform != self.platform {
+      return unsupported(format!("a package for {}", manifest.platform));
+    }
+    if let Some(range) = &manifest.requires.core {
+      let core = Version::parse(CORE_API).unwrap_or_else(|| Version::new(0, 0, 0));
+      if !Range::parse(range).is_some_and(|r| r.holds(&core)) {
+        return unsupported(format!("a package for Core {range}; this is Core {CORE_API}"));
+      }
+    }
+    Ok(())
+  }
+
+  /// The installed package's manifest, once its signature and its name are checked. Its files are not read.
+  pub fn load(&self, id: &str, version: &str) -> Result<Installed> {
+    if !manifest::valid_id(id) || Version::parse(version).is_none() {
+      return Err(missing(format!("\"{id}\" {version} is no module")));
+    }
+    let dir = self.package_dir(id, version);
+    let manifest_bytes = read_small(&dir.join(package::MANIFEST_NAME), manifest::MAX_BYTES).map_err(|_| missing(format!("{id} {version} is not installed")))?;
+    let signatures = read_small(&dir.join(package::SIGNATURES_NAME), crate::sign::MAX_BYTES).ok();
+    let trust = package::trust(&manifest_bytes, signatures.as_deref(), &self.policy)?;
+    let manifest = Manifest::parse(&manifest_bytes)?;
+    if manifest.id != id || manifest.version != version {
+      return Err(Problem::new(Code::Content, format!("the folder of {id} {version} holds {} {}", manifest.id, manifest.version)));
+    }
+    self.usable(&manifest)?;
+    Ok(Installed { manifest, trust, dir })
+  }
+
+  /// One file of an installed package, checked against its manifest.
+  fn read_installed(&self, installed: &Installed, path: &str) -> Result<Vec<u8>> {
+    let listed = installed.manifest.file(path).ok_or_else(|| missing(format!("{} has no file \"{path}\"", installed.manifest.id)))?;
+    let content = |what: &str| Problem::new(Code::Content, format!("\"{path}\" of {} {} {what}", installed.manifest.id, installed.manifest.version));
+    let mut file = File::open(package::file_path(&installed.dir, path)).map_err(|_| content("is gone"))?;
+    // One byte more than the manifest gives would already be too many.
+    let mut bytes = Vec::with_capacity(usize::try_from(listed.size).unwrap_or(0).min(64 * 1024 * 1024));
+    Read::by_ref(&mut file).take(listed.size.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != listed.size || hex(&Sha256::digest(&bytes)) != listed.sha256 {
+      return Err(content("is not the file its manifest names"));
+    }
+    Ok(bytes)
+  }
+
+  /// The installed package with every file read through and checked.
+  pub fn verify(&self, id: &str, version: &str) -> Result<Installed> {
+    let installed = self.load(id, version)?;
+    for file in &installed.manifest.files {
+      self.read_installed(&installed, &file.path)?;
+    }
+    Ok(installed)
+  }
+
+  /// A file of the module in use, checked on its way out.
+  pub fn read(&self, id: &str, path: &str) -> Result<Vec<u8>> {
+    let generation = self.current().ok_or_else(|| missing("no modules are in use yet"))?;
+    let version = generation.modules.get(id).ok_or_else(|| missing(format!("{id} is not in use")))?;
+    let installed = self.load(id, version)?;
+    self.read_installed(&installed, path)
+  }
+
+  /// Puts an opened package into the store, beside what is there. Nothing uses it until a generation names it.
+  pub fn install<F: Read + io::Seek>(&self, package: &mut Package<F>) -> Result<(String, String)> {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    self.install_locked(package)
+  }
+
+  fn install_locked<F: Read + io::Seek>(&self, package: &mut Package<F>) -> Result<(String, String)> {
+    self.usable(&package.manifest)?;
+    let (id, version) = (package.manifest.id.clone(), package.manifest.version.clone());
+    let target = self.package_dir(&id, &version);
+    // The same package, whole: nothing to do.
+    if self.verify(&id, &version).is_ok() && fs::read(target.join(package::MANIFEST_NAME)).is_ok_and(|bytes| bytes == package.manifest_bytes) {
+      return Ok((id, version));
+    }
+    let staging = self.root.join("staging").join(format!("{id}-{version}-{}-{}", std::process::id(), STAGED.fetch_add(1, Ordering::Relaxed)));
+    let _ = fs::remove_dir_all(&staging);
+    if let Err(problem) = package.extract(&staging) {
+      let _ = fs::remove_dir_all(&staging);
+      return Err(problem);
+    }
+    // A broken or different copy under this version makes way.
+    if target.exists() {
+      let aside = self.root.join("staging").join(format!("old-{id}-{version}-{}-{}", std::process::id(), STAGED.fetch_add(1, Ordering::Relaxed)));
+      fs::rename(&target, &aside)?;
+      let _ = fs::remove_dir_all(&aside);
+    }
+    if let Some(parent) = target.parent() {
+      fs::create_dir_all(parent)?;
+    }
+    fs::rename(&staging, &target)?;
+    Ok((id, version))
+  }
+
+  fn highest_generation(&self) -> u64 {
+    fs::read_dir(self.root.join("generations"))
+      .map(|entries| entries.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".json")?.parse::<u64>().ok()).max().unwrap_or(0))
+      .unwrap_or(0)
+  }
+
+  /// A new generation: the one in use with `changes` applied (a version to
+  /// use, or None to take the module out). Every package it names is checked
+  /// whole first. It starts unconfirmed, with the old one as the way back.
+  pub fn activate(&self, changes: &[(String, Option<String>)], reason: &str) -> Result<Generation> {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    self.activate_locked(changes, reason)
+  }
+
+  fn activate_locked(&self, changes: &[(String, Option<String>)], reason: &str) -> Result<Generation> {
+    let state = self.state();
+    let before = state.as_ref().and_then(|s| self.generation(s.generation));
+    let mut modules = before.as_ref().map(|g| g.modules.clone()).unwrap_or_default();
+    for (id, version) in changes {
+      match version {
+        Some(version) => {
+          self.verify(id, version)?;
+          modules.insert(id.clone(), version.clone());
+        }
+        None => {
+          modules.remove(id);
+        }
+      }
+    }
+    let generation = Generation { format: "girovo-generation".to_owned(), v: 1, n: self.highest_generation() + 1, created: now(), reason: reason.to_owned(), modules };
+    replace(&self.generation_path(generation.n), serde_json::to_string_pretty(&generation).unwrap_or_default().as_bytes())?;
+    self.write_state(&State {
+      format: "girovo-store".to_owned(),
+      v: 1,
+      generation: generation.n,
+      confirmed: false,
+      starts: 0,
+      previous: before.map(|g| g.n),
+      refused: state.map(|s| s.refused).unwrap_or_default(),
+      rolled_back: None,
+    })?;
+    Ok(generation)
+  }
+
+  /// Back to the generation before, with what the left one brought marked as refused.
+  fn roll_back(&self, state: &State) -> Option<RolledBack> {
+    let to = state.previous?;
+    let (left, back) = (self.generation(state.generation), self.generation(to)?);
+    // The way back has to work itself.
+    if back.modules.iter().any(|(id, version)| self.verify(id, version).is_err()) {
+      return None;
+    }
+    let mut refused = state.refused.clone();
+    for (id, version) in left.iter().flat_map(|g| &g.modules) {
+      if back.modules.get(id) != Some(version) {
+        let versions = refused.entry(id.clone()).or_default();
+        if !versions.contains(version) {
+          versions.push(version.clone());
+        }
+      }
+    }
+    let rolled_back = RolledBack { from: state.generation, to, at: now() };
+    let next = State { generation: to, confirmed: true, starts: 0, previous: None, refused, rolled_back: Some(rolled_back.clone()), ..state.clone() };
+    self.write_state(&next).ok()?;
+    Some(rolled_back)
+  }
+
+  /// Counts this start. A generation started more than UNCONFIRMED_STARTS
+  /// times without a confirm is left for the one before it; what is returned
+  /// then says so.
+  pub fn begin_start(&self) -> Option<RolledBack> {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    let mut state = self.state()?;
+    if state.confirmed {
+      return None;
+    }
+    state.starts += 1;
+    if state.starts > UNCONFIRMED_STARTS
+      && let Some(rolled_back) = self.roll_back(&state)
+    {
+      return Some(rolled_back);
+    }
+    let _ = self.write_state(&state);
+    None
+  }
+
+  /// The app's word that the generation in use works.
+  pub fn confirm(&self) {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(mut state) = self.state().filter(|s| !s.confirmed) {
+      state.confirmed = true;
+      state.starts = 0;
+      let _ = self.write_state(&state);
+    }
+  }
+
+  /// The way back, asked for: the generation before, if there is one that works.
+  pub fn rollback(&self) -> Result<RolledBack> {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    let state = self.state().ok_or_else(|| missing("no modules are in use yet"))?;
+    self.roll_back(&state).ok_or_else(|| missing("there is no earlier state to go back to"))
+  }
+
+  /// Takes the packages in `dir` (the ones the installer brought) into use
+  /// where they are newer than what is in use, or where what is in use is
+  /// missing or broken. Never steps a working module back, and leaves a
+  /// version a rollback refused alone while the module works without it.
+  pub fn seed(&self, dir: &Path) -> Seeded {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    self.seed_locked(dir)
+  }
+
+  fn seed_locked(&self, dir: &Path) -> Seeded {
+    let mut seeded = Seeded::default();
+    let mut files: Vec<PathBuf> = fs::read_dir(dir)
+      .map(|entries| entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(package::EXTENSION))).collect())
+      .unwrap_or_default();
+    files.sort();
+    let state = self.state();
+    let in_use = state.as_ref().and_then(|s| self.generation(s.generation)).map(|g| g.modules).unwrap_or_default();
+    let mut changes: Vec<(String, Option<String>)> = Vec::new();
+    for file in files {
+      let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+      let mut package = match package::open(&file, &self.policy) {
+        Ok(package) => package,
+        Err(problem) => {
+          seeded.problems.push((name, problem));
+          continue;
+        }
+      };
+      let (id, version) = (package.manifest.id.clone(), package.manifest.parsed_version());
+      let used = in_use.get(&id);
+      let works = used.is_some_and(|v| self.verify(&id, v).is_ok());
+      let newer = used.and_then(|v| Version::parse(v)).is_none_or(|v| version > v);
+      let refused = state.as_ref().is_some_and(|s| s.refused.get(&id).is_some_and(|versions| versions.contains(&package.manifest.version)));
+      // A second seed of the same module: the higher version wins.
+      let planned = changes.iter().find(|(planned, _)| *planned == id).and_then(|(_, v)| v.as_deref()).and_then(Version::parse);
+      if planned.is_some_and(|p| p >= version) || (works && (!newer || refused)) {
+        continue;
+      }
+      match self.install_locked(&mut package) {
+        Ok((id, version)) => {
+          changes.retain(|(planned, _)| *planned != id);
+          if used != Some(&version) {
+            changes.push((id, Some(version)));
+          }
+        }
+        Err(problem) => seeded.problems.push((name, problem)),
+      }
+    }
+    if !changes.is_empty() {
+      match self.activate_locked(&changes, "seed") {
+        Ok(_) => seeded.changed = changes.into_iter().filter_map(|(id, version)| Some((id, version?))).collect(),
+        Err(problem) => seeded.problems.push(("generation".to_owned(), problem)),
+      }
+    }
+    seeded
+  }
+
+  /// Seeds again with nothing refused: what "Reparieren" does.
+  pub fn repair(&self, dir: &Path) -> Seeded {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(mut state) = self.state().filter(|s| !s.refused.is_empty()) {
+      state.refused.clear();
+      let _ = self.write_state(&state);
+    }
+    self.seed_locked(dir)
+  }
+
+  /// What is in use and how it fares, with `required` modules listed even when they are missing.
+  pub fn status(&self, required: &[&str]) -> Status {
+    let state = self.state();
+    let generation = state.as_ref().and_then(|s| self.generation(s.generation));
+    let in_use = generation.as_ref().map(|g| g.modules.clone()).unwrap_or_default();
+    let mut ids: Vec<String> = in_use.keys().cloned().collect();
+    for id in required {
+      if !in_use.contains_key(*id) {
+        ids.push((*id).to_owned());
+      }
+    }
+    ids.sort();
+    let modules: Vec<ModuleStatus> = ids
+      .into_iter()
+      .map(|id| {
+        let required = required.contains(&id.as_str());
+        let Some(version) = in_use.get(&id) else {
+          return ModuleStatus { id, version: None, name: Texts::new(), kind: None, state: "missing", problem: Some(Code::Missing.name()), detail: None, signed_by: None, required, bytes: 0 };
+        };
+        match self.verify(&id, version) {
+          Ok(installed) => ModuleStatus {
+            id,
+            version: Some(version.clone()),
+            name: installed.manifest.name.clone(),
+            kind: Some(installed.manifest.kind.name().to_owned()),
+            state: "ok",
+            problem: None,
+            detail: None,
+            signed_by: match &installed.trust {
+              Trust::Signed(signer) => Some(signer.role.clone()),
+              Trust::Unsigned => None,
+            },
+            required,
+            bytes: installed.manifest.files.iter().map(|f| f.size).sum(),
+          },
+          Err(problem) => ModuleStatus {
+            id,
+            version: Some(version.clone()),
+            name: Texts::new(),
+            kind: None,
+            state: if problem.code == Code::Missing { "missing" } else { "broken" },
+            problem: Some(problem.code.name()),
+            detail: Some(problem.detail),
+            signed_by: None,
+            required,
+            bytes: 0,
+          },
+        }
+      })
+      .collect();
+    Status {
+      core: CORE_API,
+      generation: generation.as_ref().map(|g| g.n),
+      confirmed: state.as_ref().is_some_and(|s| s.confirmed),
+      previous: state.as_ref().and_then(|s| s.previous).filter(|n| self.generation(*n).is_some()),
+      rolled_back: state.and_then(|s| s.rolled_back),
+      usable: required.iter().all(|id| modules.iter().any(|m| m.id == *id && m.state == "ok")),
+      modules,
+    }
+  }
+
+  /// Removes packages neither the generation in use nor the way back names, and old generation files.
+  pub fn tidy(&self) {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(state) = self.state() else { return };
+    let kept: Vec<Generation> = [Some(state.generation), state.previous].into_iter().flatten().filter_map(|n| self.generation(n)).collect();
+    if kept.is_empty() {
+      return;
+    }
+    if let Ok(ids) = fs::read_dir(self.root.join("packages")) {
+      for id_dir in ids.flatten() {
+        let id = id_dir.file_name().to_string_lossy().into_owned();
+        let Ok(versions) = fs::read_dir(id_dir.path()) else { continue };
+        for version_dir in versions.flatten() {
+          let version = version_dir.file_name().to_string_lossy().into_owned();
+          if !kept.iter().any(|g| g.modules.get(&id) == Some(&version)) {
+            let _ = fs::remove_dir_all(version_dir.path());
+          }
+        }
+        // Empty once its last version went.
+        let _ = fs::remove_dir(id_dir.path());
+      }
+    }
+    let mut numbers: Vec<u64> = fs::read_dir(self.root.join("generations"))
+      .map(|entries| entries.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".json")?.parse::<u64>().ok()).collect())
+      .unwrap_or_default();
+    numbers.sort_unstable();
+    let old = numbers.len().saturating_sub(GENERATIONS_KEPT);
+    for n in numbers.into_iter().take(old).filter(|n| !kept.iter().any(|g| g.n == *n)) {
+      let _ = fs::remove_file(self.generation_path(n));
+    }
+  }
+}
+
+fn read_small(path: &Path, max_bytes: usize) -> io::Result<Vec<u8>> {
+  let mut bytes = Vec::new();
+  File::open(path)?.take(max_bytes as u64 + 1).read_to_end(&mut bytes)?;
+  if bytes.len() > max_bytes {
+    return Err(io::Error::new(io::ErrorKind::InvalidData, "too large"));
+  }
+  Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+  use std::io::Cursor;
+
+  use super::*;
+  use crate::package::tests::{bank_package, build, next_policy};
+  use crate::sign::SecretKey;
+  use crate::sign::tests::key;
+  use crate::testing::Folder;
+
+  const BANKS: &str = "girovo-bankdata-de";
+
+  struct Fixture {
+    folder: Folder,
+    next: SecretKey,
+  }
+
+  impl Fixture {
+    fn new() -> Fixture {
+      Fixture { folder: Folder::new("store"), next: key(1) }
+    }
+
+    fn store(&self) -> Store {
+      Store::open(&self.folder.0.join("modules"), next_policy(&self.next)).unwrap()
+    }
+
+    /// A seed folder holding the bank directory at `version`.
+    fn seeds(&self, name: &str, version: &str, banks: &[u8]) -> PathBuf {
+      let dir = self.folder.0.join(name);
+      fs::create_dir_all(&dir).unwrap();
+      fs::write(dir.join(format!("{BANKS}-{version}.gvm")), bank_package(version, banks, Some(&self.next))).unwrap();
+      dir
+    }
+  }
+
+  fn changed(seeded: &Seeded) -> Vec<(&str, &str)> {
+    seeded.changed.iter().map(|(id, version)| (id.as_str(), version.as_str())).collect()
+  }
+
+  #[test]
+  fn a_first_start_takes_the_seed_into_use() {
+    let f = Fixture::new();
+    let store = f.store();
+    assert!(store.current().is_none());
+    assert_eq!(store.read(BANKS, "banks.json").err().map(|p| p.code), Some(Code::Missing));
+    assert!(!store.status(&[BANKS]).usable);
+
+    let seeded = store.seed(&f.seeds("seeds", "1.0.0", b"[1]"));
+    assert_eq!((changed(&seeded), seeded.problems.len()), (vec![(BANKS, "1.0.0")], 0));
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    let status = store.status(&[BANKS]);
+    assert!(status.usable && !status.confirmed);
+    assert_eq!((status.generation, status.previous), (Some(1), None));
+    assert_eq!((status.modules[0].state, status.modules[0].signed_by.as_deref(), status.modules[0].required), ("ok", Some("next"), true));
+
+    // The same seed again changes nothing.
+    assert_eq!(store.seed(&f.folder.0.join("seeds")), Seeded::default());
+    assert_eq!(store.current().unwrap().n, 1);
+  }
+
+  #[test]
+  fn a_newer_seed_is_a_new_generation_and_an_older_one_is_left() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm();
+    let seeded = store.seed(&f.seeds("b", "1.1.0", b"[1,2]"));
+    assert_eq!(changed(&seeded), [(BANKS, "1.1.0")]);
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1,2]");
+    let status = store.status(&[BANKS]);
+    assert_eq!((status.generation, status.previous, status.confirmed), (Some(2), Some(1), false));
+    // An installer older than what is in use steps nothing back.
+    assert_eq!(store.seed(&f.folder.0.join("a")), Seeded::default());
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1,2]");
+  }
+
+  #[test]
+  fn a_file_changed_in_the_store_is_never_handed_out() {
+    let f = Fixture::new();
+    let store = f.store();
+    let seeds = f.seeds("seeds", "1.0.0", b"[1]");
+    store.seed(&seeds);
+    let file = package::file_path(&store.package_dir(BANKS, "1.0.0"), "banks.json");
+    fs::write(&file, b"[9]").unwrap();
+    assert_eq!(store.read(BANKS, "banks.json").err().map(|p| p.code), Some(Code::Content));
+    fs::write(&file, b"[1] and more").unwrap();
+    assert_eq!(store.read(BANKS, "banks.json").err().map(|p| p.code), Some(Code::Content));
+    let status = store.status(&[BANKS]);
+    assert_eq!((status.usable, status.modules[0].state, status.modules[0].problem), (false, "broken", Some("content")));
+    // The seed puts it right, under the same generation: the version did not change.
+    assert_eq!(store.seed(&seeds), Seeded::default());
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    assert_eq!(store.current().unwrap().n, 1);
+
+    // A manifest rewritten to fit changed files no longer carries its signature.
+    let dir = store.package_dir(BANKS, "1.0.0");
+    let forged = String::from_utf8(fs::read(dir.join(package::MANIFEST_NAME)).unwrap()).unwrap().replace(&hex(&Sha256::digest(b"[1]")), &hex(&Sha256::digest(b"[9]")));
+    fs::write(dir.join(package::MANIFEST_NAME), forged).unwrap();
+    fs::write(&file, b"[9]").unwrap();
+    assert_eq!(store.read(BANKS, "banks.json").err().map(|p| p.code), Some(Code::Signature));
+    fs::remove_file(dir.join(package::SIGNATURES_NAME)).unwrap();
+    assert_eq!(store.read(BANKS, "banks.json").err().map(|p| p.code), Some(Code::Signature));
+  }
+
+  #[test]
+  fn a_generation_nobody_confirms_gives_way_to_the_one_before() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    assert_eq!(store.begin_start(), None);
+    store.confirm();
+    let newer = f.seeds("b", "1.1.0", b"[1,2]");
+    store.seed(&newer);
+    for _ in 0..UNCONFIRMED_STARTS {
+      assert_eq!(store.begin_start(), None);
+      assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1,2]");
+    }
+    let rolled_back = store.begin_start().expect("the start after the last allowed one");
+    assert_eq!((rolled_back.from, rolled_back.to), (2, 1));
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    let status = store.status(&[BANKS]);
+    assert_eq!((status.generation, status.confirmed, status.previous, status.rolled_back.is_some()), (Some(1), true, None, true));
+    // The seed that brought the refused version does not bring it back by itself…
+    assert_eq!(store.seed(&newer), Seeded::default());
+    assert_eq!(store.begin_start(), None);
+    // …a repair does.
+    assert_eq!(changed(&store.repair(&newer)), [(BANKS, "1.1.0")]);
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1,2]");
+    assert!(store.status(&[BANKS]).rolled_back.is_none());
+  }
+
+  #[test]
+  fn a_first_generation_has_nowhere_to_go_back_to() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    for _ in 0..UNCONFIRMED_STARTS + 3 {
+      assert_eq!(store.begin_start(), None);
+    }
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    assert_eq!(store.rollback().err().map(|p| p.code), Some(Code::Missing));
+  }
+
+  #[test]
+  fn the_way_back_can_be_asked_for() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm();
+    store.seed(&f.seeds("b", "1.1.0", b"[1,2]"));
+    store.confirm();
+    let rolled_back = store.rollback().unwrap();
+    assert_eq!((rolled_back.from, rolled_back.to), (2, 1));
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    assert!(store.rollback().is_err(), "one step back, not two");
+  }
+
+  #[test]
+  fn a_broken_module_takes_an_older_seed_over_nothing() {
+    let f = Fixture::new();
+    let store = f.store();
+    let older = f.seeds("a", "1.0.0", b"[1]");
+    store.seed(&older);
+    store.confirm();
+    store.seed(&f.seeds("b", "1.1.0", b"[1,2]"));
+    store.confirm();
+    fs::remove_dir_all(store.package_dir(BANKS, "1.1.0")).unwrap();
+    assert_eq!(store.status(&[BANKS]).modules[0].state, "missing");
+    assert_eq!(changed(&store.seed(&older)), [(BANKS, "1.0.0")]);
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+  }
+
+  #[test]
+  fn seeds_that_do_not_pass_are_reported_and_left_out() {
+    let f = Fixture::new();
+    let store = f.store();
+    let dir = f.folder.0.join("seeds");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("a-unsigned.gvm"), bank_package("3.0.0", b"[3]", None)).unwrap();
+    fs::write(dir.join("b-foreign.gvm"), bank_package("4.0.0", b"[4]", Some(&key(8)))).unwrap();
+    fs::write(dir.join("c-garbage.gvm"), b"not an archive").unwrap();
+    fs::write(dir.join("d-good.gvm"), bank_package("1.0.0", b"[1]", Some(&f.next))).unwrap();
+    fs::write(dir.join("readme.txt"), b"not a package").unwrap();
+    let service = crate::package::tests::MODULE.replace("\"data\"", "\"service\"").replace(BANKS, "girovo-fints");
+    fs::write(dir.join("e-service.gvm"), build(&service, &[("dist/fints.js", b"x")], Some(&f.next))).unwrap();
+    let future = crate::package::tests::MODULE.replace("^1.0", "^2.0").replace(BANKS, "girovo-later");
+    fs::write(dir.join("f-future.gvm"), build(&future, &[("a.json", b"x")], Some(&f.next))).unwrap();
+
+    let seeded = store.seed(&dir);
+    assert_eq!(changed(&seeded), [(BANKS, "1.0.0")]);
+    let codes: Vec<(&str, Code)> = seeded.problems.iter().map(|(name, problem)| (name.as_str(), problem.code)).collect();
+    assert_eq!(codes, [("a-unsigned.gvm", Code::Signature), ("b-foreign.gvm", Code::Signature), ("c-garbage.gvm", Code::Archive), ("e-service.gvm", Code::Unsupported), ("f-future.gvm", Code::Unsupported)]);
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    assert!(store.current().unwrap().modules.keys().eq([BANKS]));
+  }
+
+  #[test]
+  fn the_higher_of_two_seeds_of_one_module_wins() {
+    let f = Fixture::new();
+    let store = f.store();
+    f.seeds("seeds", "1.0.0", b"[1]");
+    let dir = f.seeds("seeds", "1.2.0", b"[1,2]");
+    assert_eq!(changed(&store.seed(&dir)), [(BANKS, "1.2.0")]);
+    assert_eq!(store.current().unwrap().n, 1);
+  }
+
+  #[test]
+  fn a_package_file_installs_beside_and_is_used_when_activated() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm();
+    let mut package = Package::open(Cursor::new(bank_package("2.0.0", b"[2]", Some(&f.next))), &next_policy(&f.next)).unwrap();
+    assert_eq!(store.install(&mut package).unwrap(), (BANKS.to_owned(), "2.0.0".to_owned()));
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]", "installed, not in use");
+    store.activate(&[(BANKS.to_owned(), Some("2.0.0".to_owned()))], "install").unwrap();
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[2]");
+    // A version that is not installed cannot be named.
+    assert_eq!(store.activate(&[(BANKS.to_owned(), Some("9.9.9".to_owned()))], "install").err().map(|p| p.code), Some(Code::Missing));
+    assert_eq!(store.activate(&[("../x".to_owned(), Some("1.0.0".to_owned()))], "install").err().map(|p| p.code), Some(Code::Missing));
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[2]");
+  }
+
+  #[test]
+  fn tidying_keeps_what_is_in_use_and_the_way_back() {
+    let f = Fixture::new();
+    let store = f.store();
+    for (name, version) in [("a", "1.0.0"), ("b", "1.1.0"), ("c", "1.2.0")] {
+      store.seed(&f.seeds(name, version, version.as_bytes()));
+      store.confirm();
+    }
+    store.tidy();
+    assert!(!store.package_dir(BANKS, "1.0.0").exists());
+    assert!(store.package_dir(BANKS, "1.1.0").exists() && store.package_dir(BANKS, "1.2.0").exists());
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"1.2.0");
+    assert_eq!(store.rollback().map(|r| r.to).ok(), Some(2));
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"1.1.0");
+  }
+
+  #[test]
+  fn a_store_that_lost_its_pointer_starts_over_from_the_seed() {
+    let f = Fixture::new();
+    let store = f.store();
+    let seeds = f.seeds("a", "1.0.0", b"[1]");
+    store.seed(&seeds);
+    fs::write(store.state_path(), b"{ not json").unwrap();
+    assert!(store.current().is_none());
+    assert_eq!(changed(&store.seed(&seeds)), [(BANKS, "1.0.0")]);
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    // A start that ended while a package was on its way in leaves nothing behind.
+    fs::create_dir_all(f.folder.0.join("modules").join("staging").join("half")).unwrap();
+    let again = f.store();
+    assert_eq!(fs::read_dir(f.folder.0.join("modules").join("staging")).unwrap().count(), 0);
+    assert_eq!(again.read(BANKS, "banks.json").unwrap(), b"[1]");
+  }
+}

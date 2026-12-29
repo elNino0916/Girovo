@@ -7,3 +7,6 @@
 /update-helper/target/
 /cert-helper/target/
 /mcp-helper/target/
+/core/target/
+# The packages the installer brings, built by scripts/build-modules.mjs
+/modules/
