@@ -22,10 +22,10 @@ export type ColorPref = ThemeColor | 'auto';
 
 export const COLOR_KEY = 'fints.color';
 
-export const MAJOR_COLORS: Readonly<Record<number, ThemeColor>> = { 6: 'blue', 7: 'green' };
+export const MAJOR_COLORS: Readonly<Record<number, ThemeColor>> = { 6: 'blue', 7: 'green', 8: 'violet' };
 
 /** The major version this source is, whose colour is the default. */
-export const COLOR_MAJOR = 7;
+export const COLOR_MAJOR = 8;
 export const DEFAULT_COLOR: ThemeColor = MAJOR_COLORS[COLOR_MAJOR];
 
 export const isThemeColor = (v: unknown): v is ThemeColor => (THEME_COLORS as readonly unknown[]).includes(v);
