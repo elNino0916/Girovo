@@ -19,15 +19,24 @@
 // They can be installed here as well. A module Girovo runs without has
 // "Entfernen" in its information; it then stands under "Weitere Module" again.
 //
+// Each module shows its own icon. What a module is handed of the user's data
+// stands with it before it is installed, in its information afterwards, and
+// at an update that asks for more. A version its publisher took back is said
+// in its row: stopped when it is a security matter, else only told.
+//
 // The Play build has neither the updater nor modules: only Google Play's row,
 // while Play has a newer version.
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { fmtBytes } from '@/lib/format';
 import { rich, useLocale, useT } from '@/lib/i18n/react';
+import { CONTRACT_DATA } from '@/lib/contracts';
+import { heldBack } from '@/lib/kernel/modules';
 import type { ModuleAvailable, ModuleInUse } from '@/types/electron-window';
 import { PlayUpdateRow } from '../android/AndroidSettings';
-import { AlertCircleIcon, ArchiveIcon, CheckCircleIcon, DownloadIcon, InfoIcon, RefreshIcon } from '../icons';
+import { AlertCircleIcon, CheckCircleIcon, DownloadIcon, InfoIcon, RefreshIcon } from '../icons';
+import { ModuleIcon } from '../modules/ModuleIcon';
+import { useAccessWords } from '../modules/ModuleNeeded';
 import { BrandName, BrandPlate } from '../shell/BrandMark';
 import { fmtSince } from '../shell/session';
 import { Button, Dialog, IconButton, Spinner, cx } from '../ui';
@@ -44,6 +53,7 @@ export function UpdatesPage() {
   const m = t.settings.modulesPage;
   const { state } = useUpdates();
   const modules = useModules();
+  const accessOf = useAccessWords();
   // The module whose information is open; it stays named while its dialog closes.
   const [info, setInfo] = useState<{ id: string; open: boolean } | null>(null);
   const withModules = hasModulesBridge();
@@ -69,6 +79,7 @@ export function UpdatesPage() {
   const back = offered?.back ? offered : null;
   const count = (newer ? 1 : 0) + offers.length;
   const broken = withModules && (unreadable || (!!status && !passes(status)));
+  const takenBack = withModules && !!status?.modules.some((mod) => mod.state === 'ok' && mod.withdrawn);
   const searching = state?.phase === 'checking' || looking || busy === 'check';
   const checkedAt = state?.checkedAt ?? looked;
   const pct = state && state.total > 0 ? Math.min(100, Math.floor((state.received / state.total) * 100)) : 0;
@@ -98,6 +109,9 @@ export function UpdatesPage() {
   } else if (!state && lookFailed) {
     // No updater of Girovo's own here (a Store copy): the modules' list is all that was asked.
     head = { icon: <InfoIcon />, title: words.status.failed, summary: since };
+  } else if (takenBack) {
+    // Nothing to install, and a version in use was taken back: not "Alles ist aktuell".
+    head = { icon: <AlertCircleIcon className="text-red" />, title: m.taken.head, summary: since, alert: true };
   } else if (state ? state.phase === 'current' : looked != null) {
     // Girovo's own answer came, the modules' list did not: said as it is.
     head = withModules && lookFailed
@@ -165,14 +179,26 @@ export function UpdatesPage() {
           // One it cannot take (an older one, or one for a newer Girovo) is not shown as a goal nobody can reach.
           const listed = newest[mod.id] ?? null;
           const newestShown = offer ? offer.version : listed === mod.version ? listed : null;
+          // A version taken back: stopped, or only told. Either way its newer version is what helps.
+          const taken = good && mod.withdrawn ? (mod.stopped ? m.taken.stopped : m.taken[mod.withdrawn]) : null;
+          // A version that does not name the data its contracts carry is not asked (lib/kernel/modules.ts heldBack).
+          // Only the contracts this build knows count: a module may offer one from a newer Girovo.
+          const held = good && !taken && !!mod.script && Object.keys(mod.provides).some((contract) => Object.prototype.hasOwnProperty.call(CONTRACT_DATA, contract) && heldBack(mod, contract) === 'access');
+          // Data the newer version asks for that this one does not have: said before it is installed, whatever else the row says.
+          const wider = offer ? (offer.data ?? []).filter((kind) => !(mod.data ?? []).includes(kind)) : [];
+          // "There is no update" is only said once the list was looked at.
+          const notice = taken
+            ? [taken, offer ? m.taken.update : looked != null ? m.taken.noUpdate : ''].filter(Boolean).join(' ')
+            : held ? (offer ? m.taken.held : looked != null ? m.taken.heldNoUpdate : m.taken.heldUnknown) : null;
+          const quiet = installing === mod.id || !!failed;
           const repairWord = (anew ? anewFailed : repairFailed) ? m.again : m.repair;
           const installWord = failed ? m.again : m.install;
           return (
             <SettingItem
               key={mod.id}
-              icon={<ArchiveIcon />}
+              icon={<ModuleIcon svg={mod.icon} />}
               title={name}
-              alert={!good}
+              alert={!good || !!taken}
               summary={anew
                 ? `${problemOf(mod)}. ${installing === mod.id ? m.installing : anewFailed ? whyNot(anewFailed, true) : m.reinstallHint}`
                 : !good
@@ -184,8 +210,15 @@ export function UpdatesPage() {
                     : removeFailed === mod.id
                       ? <span role="status">{m.removeFailed}</span>
                       : <Versions installed={mod.version} newest={newestShown} newer={!!offer} />}
-              // A version installed just now is used from the next start.
-              below={good && !offer && installed.includes(mod.id) ? <span className="block text-[14px] leading-5 text-ink-2">{m.afterRestart}</span> : undefined}
+              below={!quiet && (notice || wider.length > 0)
+                ? (
+                  <>
+                    {notice && <span className={cx('block text-[14px] leading-5', taken ? 'text-red' : 'text-ink-2')}>{notice}</span>}
+                    {wider.length > 0 && <span className="block text-[14px] leading-5 text-ink-2">{m.newAccess(accessOf(wider))}</span>}
+                  </>
+                )
+                // A version installed just now is used from the next start.
+                : good && !offer && installed.includes(mod.id) ? <span className="block text-[14px] leading-5 text-ink-2">{m.afterRestart}</span> : undefined}
               trailing={(
                 <span className="flex items-center gap-1">
                   {anew ? (
@@ -223,8 +256,10 @@ export function UpdatesPage() {
             return (
               <SettingItem
                 key={mod.id}
-                icon={<ArchiveIcon />}
+                icon={<ModuleIcon svg={mod.icon} />}
                 title={name}
+                // What it would be handed: said before "Installieren", which is the yes to it.
+                below={installing !== mod.id && !failed ? <span className="block text-[14px] leading-5 text-ink-2">{m.accessLine(accessOf(mod.data ?? []))}</span> : undefined}
                 summary={installing === mod.id
                   ? <span role="status">{m.installing}</span>
                   : failed
@@ -326,6 +361,8 @@ function ModuleInfo({ open, module: mod, name, problem, newest, onClose, onRemov
   const t = useT();
   const { locale } = useLocale();
   const rows = t.settings.updatesPage.infoRows;
+  const accessOf = useAccessWords();
+  const access = accessOf(mod.data ?? []);
   const label = 'text-ink-2';
   const value = 'min-w-0 text-ink';
   return (
@@ -333,19 +370,20 @@ function ModuleInfo({ open, module: mod, name, problem, newest, onClose, onRemov
       open={open}
       onClose={onClose}
       size="sm"
-      icon={<ArchiveIcon size={20} />}
+      picture={<ModuleIcon svg={mod.icon} size={40} />}
       title={name}
       description={mod.summary[locale] || mod.summary.de || undefined}
+      // Removing is the one thing here that takes something away: red, and the focus stays on the way out.
       actions={(
         <>
-          {onRemove && <Button variant="secondary" busy={removing} onClick={onRemove}>{t.settings.modulesPage.remove}</Button>}
-          <Button variant="primary" data-autofocus disabled={removing} onClick={onClose}>{t.common.close}</Button>
+          <Button variant={onRemove ? 'secondary' : 'primary'} data-autofocus disabled={removing} onClick={onClose}>{t.common.close}</Button>
+          {onRemove && <Button variant="danger" busy={removing} onClick={onRemove}>{t.settings.modulesPage.remove}</Button>}
         </>
       )}
     >
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-[14px] leading-5">
           <dt className={label}>{rows.state}</dt>
-          <dd className={cx(value, problem && 'text-red')}>{problem ?? rows.ok}</dd>
+          <dd className={cx(value, (problem || mod.withdrawn) && 'text-red')}>{problem ?? (mod.stopped ? rows.stopped : mod.withdrawn ? rows.withdrawn : rows.ok)}</dd>
           {mod.version && (
             <>
               <dt className={label}>{rows.version}</dt>
@@ -370,6 +408,18 @@ function ModuleInfo({ open, module: mod, name, problem, newest, onClose, onRemov
               <dd className={value}>{mod.signedBy ? rows.signedBy((rows.keys as Record<string, string>)[mod.signedBy] ?? mod.signedBy) : rows.unsigned}</dd>
               <dt className={label}>{rows.size}</dt>
               <dd className={cx(value, 'tnum')}>{rows.sizeOf(fmtBytes(mod.bytes), mod.files)}</dd>
+            </>
+          )}
+          {mod.state === 'ok' && (
+            <>
+              <dt className={label}>{rows.access}</dt>
+              <dd className={value}>{access.charAt(0).toLocaleUpperCase(locale) + access.slice(1)}</dd>
+              {mod.script && (
+                <>
+                  <dt className={label}>{rows.internet}</dt>
+                  <dd className={value}>{rows.noInternet}</dd>
+                </>
+              )}
             </>
           )}
           <dt className={label}>{rows.id}</dt>

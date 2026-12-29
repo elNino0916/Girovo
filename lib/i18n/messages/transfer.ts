@@ -134,12 +134,6 @@ export const de = {
     module: {
       needs: (name: string, size: string) => (size ? `Zum Lesen fehlt das Modul ${name} (${size}).` : `Zum Lesen fehlt das Modul ${name}.`),
       needsOne: 'Zum Lesen fehlt ein Modul.',
-      install: 'Installieren',
-      installing: 'Girovo lädt und prüft es.',
-      offline: 'Download fehlgeschlagen. Versuch es später noch einmal.',
-      unavailable: 'Für diese Version gibt es das Modul nicht.',
-      failed: 'Installieren hat nicht geklappt. Nichts wurde geändert.',
-      again: 'Erneut versuchen',
     },
   },
   /** One wording for the hint under Betrag and the warning on Prüfen. */
@@ -596,12 +590,6 @@ export const en: typeof de = {
     module: {
       needs: (name, size) => (size ? `Reading this needs the ${name} module (${size}).` : `Reading this needs the ${name} module.`),
       needsOne: 'Reading this needs another module.',
-      install: 'Install',
-      installing: 'Girovo is downloading and checking it.',
-      offline: 'Download failed. Try again later.',
-      unavailable: 'This version has no such module.',
-      failed: 'Installing did not work. Nothing was changed.',
-      again: 'Try again',
     },
   },
   funds: {

@@ -36,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { MODULE_WORKER, buildModuleWorker } from './build-kernel.mjs';
 import { ALIASES, noStrayBuiltins, serverOnly, virtualWith } from './build-mobile.mjs';
-import { SEEDS_DIR, buildModules, keyEnvFor, rolesFor } from './build-modules.mjs';
+import { SEEDS_DIR, buildModules, keyEnvFor, pinnedPackages, rolesFor } from './build-modules.mjs';
 import { fetchModel } from './fetch-model.mjs';
 import { officialOrExit } from './official.ts';
 
@@ -146,7 +146,9 @@ console.log(`✓ ${path.relative(ROOT, DIST)}`);
     process.exit(1);
   }
   console.log(`› modules${key || signatures ? '' : ' (unsigned)'}`);
-  buildModules({ out: SEEDS_DIR, key, signatures, roles: rolesFor(version, Boolean(official)), log: (line) => console.log(line) });
+  // The modules released in their own repository come as those packages (modules/bundled.json).
+  const pinned = await pinnedPackages(version, { official: Boolean(official), log: (line) => console.log(line) });
+  buildModules({ out: SEEDS_DIR, key, signatures, roles: rolesFor(version, Boolean(official)), pinned, log: (line) => console.log(line) });
 }
 
 // The category model's weights run in the shell, on ONNX Runtime loaded at

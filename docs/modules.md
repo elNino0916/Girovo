@@ -15,11 +15,16 @@ and how it works. The plan behind it is the second investigation of
   Core takes it into the store at the first start, and the server reads it
   from there before it evaluates a route (`desktop/server/modules.ts`).
 - **The kernel** (`lib/kernel`): runs a module's script in a worker of its
-  own and carries calls to it. See "Code modules" below.
+  own, inside a frame that reaches no address, and carries calls to it. It
+  asks a module only for what its manifest was granted. See "Code modules"
+  below.
 - **The second module**, `girovo-documents`: reads invoices, a PDF's pages
   and text and a picture's text. It is the first module that runs script. The
   installer does not bring it: Girovo installs it on request, and it can be
   removed again.
+- **The third module**, `girovo-import-export`: reads a bank's CSV export
+  and writes Girovo's CSV. It is the first module that is handed bookings.
+  The installer brings it, and it can be removed.
 - **The app's side** (`src-tauri/src/modules.rs`): which keys a build takes
   packages from, the start, and eight commands for the page.
 - **Updates** (`src-tauri/core/src/list.rs`, the repository
@@ -30,7 +35,7 @@ and how it works. The plan behind it is the second investigation of
 - **The console** (`src-tauri/src/console.rs`, `src-tauri/shell/console.html`):
   the window that comes when a needed module cannot be used.
 
-Not built yet: every module but these two, modules written by others,
+Not built yet: every module but these three, modules written by others,
 Android. Android and `next dev` still read `banks-data.json` as before.
 On Android an invoice is read as before: ML Kit, and Tesseract in the page
 in the F-Droid build (`components/transfer/page-ocr.ts`). `next dev`
@@ -160,6 +165,25 @@ it, or the version in use no longer passes its check. A version marked as
 refused is left out as long as the one in use works. A fresh install
 therefore starts without any download.
 
+Which packages those are: `modules/bundled.json` names the modules the
+installer brings (`bring`) and, per channel, the released package of
+each, with its address in GirovoModules' releases, its size, its SHA-256 and
+its manifest's SHA-256. `scripts/pin-modules.mjs` writes that part from
+the channel's signed list, which it checks with `gvm list-verify` and the
+keys the build carries. The build (`scripts/build-modules.mjs`) fetches
+exactly those packages, holds each to its pin, and has Core's code check the
+signature against the keys this build takes. So the installer's copy of a
+module is the package its repository released, byte for byte, and a module
+is packed and signed in one place only.
+
+A channel with no pins (Nightly and Stabil today) packs the modules in this
+repository's `modules/` folder as before. That folder also serves a build
+from source that cannot reach the releases: it says so and brings the bank
+directory from there. An official build stops instead.
+
+The number of the list the pins came from goes into the build
+(`seeds.json`, `listFloor`): see "No older list".
+
 ## Code modules
 
 A module of the kind `service` brings script that Girovo runs. Its manifest
@@ -171,6 +195,25 @@ says three things more than a data module's:
 "entry": { "script": "module.js" },
 "provides": { "documents.read": "1.0.0" }
 ```
+
+Every module may also bring an icon and say what data it works with:
+
+```json
+"icon": "icon.svg",
+"permissions": { "data": ["bookings", "accounts"] }
+```
+
+`icon` is one of the package's files, an SVG of at most 16 KB. The page
+shows it as a picture (`components/modules/ModuleIcon.tsx`, an `<img>`
+with a data address), so nothing in it runs or loads. The channel's list
+carries the same text for a module that is not installed yet, and
+GirovoModules refuses an icon with script, links, styles or embedded
+pictures before it signs.
+
+`permissions.data` names the kinds of the user's data the module is
+handed: `documents` (files the user picks), `bookings`, `accounts`
+(`DATA_KINDS` in `core/src/manifest.rs`). Core refuses a kind it does
+not know. See "What a module is handed".
 
 `realm` is where the script runs, and `worker` is the only one.
 `entry.script` is one of the package's files. `provides` names the
@@ -216,7 +259,27 @@ with `retry` one of `now`, `later` and `never`.
 ### What a module does not get
 
 The worker has no window, no page, no vault and none of the shell's
-commands. Before the module's script runs, the kernel takes away
+commands, and it reaches no address.
+
+The wall is a frame (`lib/kernel/frame.ts`). The kernel starts each
+module's worker inside a hidden `<iframe sandbox="allow-scripts">` made
+from a text of its own. Such a frame has no origin: no cookies, no storage,
+no IndexedDB, and the page's bridges to the shell are not in it. Its content
+security policy names no address at all: `default-src 'none'`, script and
+workers from `blob:` only, `connect-src` `blob:` and `data:`. A
+worker takes the policy of the frame that made it, and so does a worker the
+module starts itself. The page and the worker talk over a message port the
+page hands in, and that port is the only way out.
+
+Tried in a headless Chrome with a script that had no lockdown at all:
+`fetch` (also `no-cors`), `XMLHttpRequest`, `WebSocket`,
+`EventSource`, `importScripts`, a dynamic `import()`, a worker by
+address, a font by address and `eval` were refused, and the test server
+saw no request. A module's own `blob:` addresses and WebAssembly work,
+which Tesseract needs.
+
+Below the wall the lockdown from before is still there. Before the module's
+script runs, the kernel takes away
 `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `EventSource`,
 `WebTransport`, `RTCPeerConnection`, `BroadcastChannel`,
 `SharedWorker`, `indexedDB` and `caches`, and lets `fetch`,
@@ -224,14 +287,44 @@ commands. Before the module's script runs, the kernel takes away
 and `data:` addresses only. A worker the module starts runs the same
 lockdown first.
 
-This lockdown is script. It keeps a first-party module and its libraries from
-reaching the network by accident, and it is no sandbox. Script written to get
-around it can: a dynamic `import()` of an address cannot be closed from
-script, and `fetch` stays writable because a module's own worker has to
-wrap it to hand a library the module's files. A module's signature says who released it and says
-nothing about what its script does. Modules by others need a real boundary
-first, a content security policy for the worker or WebAssembly with
-capabilities.
+The lockdown is script, and script written to get around it can: a dynamic
+`import()` of an address cannot be closed from script, and `fetch` stays
+writable because a module's own worker has to wrap it to hand a library the
+module's files. It gives a clear error early and is a second layer. The
+frame is what holds.
+
+A module's signature says who released it and says nothing about what its
+script does. The wall bounds what a module can do with what it is handed: it
+can compute on it and answer. What a module is handed is the next section.
+
+### What a module is handed
+
+A contract carries data of certain kinds (`CONTRACT_DATA` in
+`lib/contracts/index.ts`): `documents.read` carries `documents`,
+`bookings.files` carries `bookings` and `accounts`. The kernel asks a
+module for a contract only when its manifest names every kind the contract
+carries. Otherwise the call fails with `kernel.not-granted` before a
+worker is started. A contract the table does not know is asked of nobody.
+
+The user sees the kinds before a module is installed: in its line under
+"Weitere Module" and where a feature offers it ("Zugriff: deine Umsätze,
+Namen und Nummern deiner Konten"). "Installieren" is the yes to that. The
+module's information shows it afterwards, with "Internet: Kein Zugriff" for
+a module with script. An update that asks for more says "Neuer Zugriff: …"
+in its row before it is installed. A feature's line installs the very
+version it showed (`installOffered`). Where no look at the list has told
+of one yet, the line looks first and shows what it found, and the next press
+installs.
+
+The list entry repeats the manifest's `permissions`, and Core holds a
+fetched package to it (`store.rs`, `fetched`): a package that asks for
+other data than the list named is not installed. So what the user agreed to
+is what the package gets.
+
+A version from before modules named their data is granted nothing. The
+Documents module 1.0.0 is one: the kernel no longer asks it, its row says
+"Girovo nutzt es erst nach dem Update", and the transfer's drop offers the
+update.
 
 ### Contracts
 
@@ -252,7 +345,10 @@ named in the channel's list with its name, its summary and its contracts, so
 Girovo can offer one that is not installed.
 
 A feature that needs a contract nothing offers says so and has
-"Installieren" (`components/transfer/ModuleNeeded.tsx` for an invoice).
+"Installieren" (`components/modules/ModuleNeeded.tsx`: in the transfer's
+drop for an invoice, in the import dialog for a CSV file, and in a small
+dialog of its own for the CSV export, `ModuleAsk.tsx`). The same line
+serves a module that is in use and not asked: it then offers the update.
 Einstellungen → Updates lists the same modules under "Weitere Module".
 Nothing of a module is fetched before that button is pressed. The install is
 the one an update gets (see "What an install does"), with `store.add` in
@@ -300,6 +396,40 @@ Tesseract runs in a worker the module starts from its own files. A file's
 bytes go in, pictures and text come back. The transfer's drop is the only
 caller (`components/transfer/documents.ts`); a GiroCode on a picture is
 still read in the page and needs no module.
+
+### The Import and export module
+
+`girovo-import-export` offers `bookings.files` 1.0
+(`lib/contracts/bookings-files.ts`): `read` takes the text of a bank's
+CSV export and gives its bookings, the account it names and the rows it left
+out. `write` takes a table, a header and rows of typed cells, and gives
+Girovo's CSV as text. The module is 8 KB of script. Its sources are in
+GirovoModules (`modules/girovo-import-export`).
+
+On the desktop the import dialog and the CSV export ask the module
+(`components/modules/files.ts`). The page reads the file and hands its
+text over. What the module read goes to `/api/history-import` in the
+file's place. There each booking is first held to what a CSV row can say:
+two days, an amount, a currency and the texts a CSV has columns for
+(`lib/bank-import.ts`, `csvBooking`). Anything else is dropped, and the
+rest is cleaned like any booking that comes in, so a module can add nothing
+a file could not. For the export the page builds the
+table from the bookings, with categories and notes, and the module turns it
+into text: the separator, the quoting, and the guard that keeps a
+spreadsheet from running a cell that starts like a formula.
+
+MT940 and camt files are still read by Girovo itself. They go through the
+banking code's own parsers, the same ones that read a bank's FinTS answers.
+A second copy in a module could drift from them, and an imported booking
+would then no longer match the one the bank delivers later.
+
+Where there are no modules (Android, a browser) the app's own reader and
+writer serve (`lib/csv-read.ts`, `lib/csv.ts`). The module's sources
+hold a copy of the reader, and a test holds the two to the same result. The
+tax year's CSV is still written by the app.
+
+The installer brings the module, and "Entfernen" takes it out. Import and
+export then offer it again.
 
 ## Making a module
 
@@ -505,11 +635,45 @@ merged. The key is in two jobs that run on Node alone; packing and checking
 are done by `gvm`, built from this repository at a commit that repository
 names.
 
+### Taken back
+
+A channel's list can take a version back: `withdrawn`, each entry a
+module's id, a version and `security` (true or false). GirovoModules
+writes it from `withdrawn.json`. Core keeps the entries of the list it
+noted last (`lists.json`), and a later list that leaves an entry out gives
+the version back. A list shown again under the number seen before gives
+nothing back, since two lists of one number are not told apart by age. The
+entries are those of the channel the copy is on now, so a copy that changed
+channels does not stay bound by the one it left. A version the list takes back is offered to nobody,
+neither as an update nor under "Weitere Module". The page reads Core's
+status anew after every look and ends a worker that still runs a version
+stopped just then.
+
+- Taken back for security: the version is stopped. `module_read` hands
+  out none of its files, the kernel does not ask it, its row says "Wegen
+  einer Sicherheitslücke angehalten" and offers the update. A module Girovo
+  does not start without (the bank directory) is never stopped; it is
+  warned of like the next case.
+- Taken back for another reason: the version keeps running, and its row says
+  "Diese Version hat einen Fehler. Bitte aktualisieren."
+
+Girovo installs nothing by itself here either. A stop needs no download: the
+list alone does it, and the same list names the version that helps.
+
+### No older list
+
+A build made with pinned packages carries the number of the list they came
+from (`GIROVO_LIST_FLOOR`, `build.rs`). Core takes no list with a lower
+number, whatever it has seen before. A fresh copy can therefore not be
+handed a signed list from before its own build, and with it not a version
+that was taken back by then.
+
 ### Not built
 
 Lists for Nightly and Stabil (the stable key is not on GitHub),
-a lowest version per module in the list, and a date after which a list is
-too old.
+a lowest version per module in the list, a date after which a list is
+too old, and a way to reinstall a removed module from the installer's
+package without the network.
 
 ## Where the modules lie
 
@@ -534,14 +698,17 @@ out, or when the store's folder cannot be opened.
 
 - The workflow file `nightly.yml` has to be the same on main, nightly and
   girovo-next before any build.
-- The installer's copy of the bank directory is still packed from this
-  repository's `modules/` folder. It should be the package GirovoModules
-  released, pinned by its hash, once that repository has made its first
-  release.
+- `modules/bundled.json` has no channel's pins yet. They are written
+  once GirovoModules has released the bank directory 1.0.1 and Import and
+  export 1.0.0 with a Core 1.2 `gvm`. Until then a build brings the bank
+  directory packed from this repository's `modules/` folder, and Import
+  and export comes from the list on request.
+- The bank directory lies in two places while that folder stays as the
+  build from source's fallback.
 - A list never gets too old by itself. Someone who can hold back the network
-  can keep a copy on an old list; the copy then misses updates. A copy that
-  has seen no list yet can be handed an older signed one, and with it an
-  older version of a module's script.
+  can keep a copy on an old list; the copy then misses updates and never
+  hears that a version was taken back. A copy that has seen no list yet can
+  be handed an older signed one down to its build's floor.
 - A release's packages need the stable key, which is not on GitHub: not built.
 - Core keeps one generation to go back to.
 - Someone who can write into the data folder can point the store at an older
@@ -555,9 +722,19 @@ out, or when the store's folder cannot be opened.
   PDF's pages and text, text recognition, the refusals, the lockdown. Not
   seen yet: the app's own window, WebKitGTK on Linux (a canvas in a worker),
   and a PDF with JBIG2 or JPEG 2000 pictures.
-- The worker's lockdown is script. The page sets no content security policy
-  (`tauri.conf.json`, `"csp": null`), so nothing below the script
-  holds a module off the network.
+- The frame around a module's worker has run in a headless Chrome only.
+  WebKitGTK on Linux may refuse a worker in a frame without an origin. The
+  module then does not come up and the feature says so; nothing runs
+  outside the frame instead.
+- The page itself still sets no content security policy
+  (`tauri.conf.json`, `"csp": null`).
+- A `lists.json` that is damaged starts the store's memory of lists anew.
+  The versions taken back are then forgotten until the next look, and the
+  build's floor is all that bounds how old a list may be.
+- A module that is handed bookings can keep them in memory while its worker
+  lives (three minutes after the last call). It cannot send them anywhere.
+- The CSV export of the tax year and the MT940 and camt import are not in a
+  module.
 - A removed module's files stay in the store until the way back no longer
   names them.
 - A module that fails while it reads shows the drop's usual "nothing found"

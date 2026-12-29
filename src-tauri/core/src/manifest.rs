@@ -18,6 +18,35 @@ pub const MAX_BYTES: usize = 256 * 1024;
 /// What a package's own files may add up to: a ZIP's limit. Larger payloads are `external`.
 const MAX_TOTAL_BYTES: u64 = u32::MAX as u64 - 1;
 const MAX_PATH: usize = 200;
+/// A module's icon is a small drawing: larger than this it is none.
+pub const ICON_MAX_BYTES: u64 = 16 * 1024;
+
+/// The kinds of the user's data a module can be let near. A module names
+/// the ones it works with, Girovo shows them before it is installed, and the
+/// kernel hands it nothing else (docs/modules.md, "Access").
+///   documents  files the user hands over to be read: an invoice, a photo
+///   bookings   the Umsätze, with their amounts, names and purposes
+///   accounts   the accounts' names and numbers
+pub const DATA_KINDS: [&str; 3] = ["documents", "bookings", "accounts"];
+
+/// What a module asks to be let near.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Permissions {
+  /// Names out of [`DATA_KINDS`].
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub data: Vec<String>,
+}
+
+impl Permissions {
+  /// The kinds named, in one order whatever order they were written in.
+  pub fn kinds(&self) -> Vec<String> {
+    let mut kinds = self.data.clone();
+    kinds.sort();
+    kinds.dedup();
+    kinds
+  }
+}
 
 /// A text per language: {"de": "…", "en": "…"}.
 pub type Texts = BTreeMap<String, String>;
@@ -107,6 +136,9 @@ pub struct Manifest {
   pub name: Texts,
   #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
   pub summary: Texts,
+  /// The module's own icon: an SVG among its files.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub icon: Option<String>,
   pub publisher: Publisher,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub licence: Option<String>,
@@ -130,7 +162,7 @@ pub struct Manifest {
   #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
   pub conflicts: BTreeMap<String, String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub permissions: Option<Value>,
+  pub permissions: Option<Permissions>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub data: Option<Value>,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -260,6 +292,23 @@ impl Manifest {
       }
     }
 
+    if let Some(permissions) = &self.permissions {
+      for kind in &permissions.data {
+        if !DATA_KINDS.contains(&kind.as_str()) {
+          return Err(bad(format!("\"{kind}\" is no kind of data this Core knows")));
+        }
+      }
+      if permissions.kinds().len() != permissions.data.len() {
+        return Err(bad("a kind of data named twice"));
+      }
+    }
+    if let Some(icon) = &self.icon {
+      let file = self.file(icon).ok_or_else(|| bad(format!("the icon \"{icon}\" is not among the module's files")))?;
+      if !icon.ends_with(".svg") || file.size == 0 || file.size > ICON_MAX_BYTES {
+        return Err(bad("the icon is an SVG of at most 16 KB"));
+      }
+    }
+
     if self.kind == Kind::Service {
       // A code module says what it runs, where, and what that offers: Core starts nothing it would have to guess at.
       if self.realm.as_deref() != Some(REALM_WORKER) {
@@ -322,6 +371,11 @@ impl Manifest {
     Version::parse(&self.version).unwrap_or_else(|| Version::new(0, 0, 0))
   }
 
+  /// The kinds of data the module asks to be let near, sorted.
+  pub fn data(&self) -> Vec<String> {
+    self.permissions.as_ref().map(Permissions::kinds).unwrap_or_default()
+  }
+
   pub fn file(&self, path: &str) -> Option<&FileEntry> {
     self.files.iter().find(|f| f.path == path)
   }
@@ -372,6 +426,32 @@ pub(crate) mod tests {
     let mut value = sample();
     change(&mut value);
     parse(&value)
+  }
+
+  #[test]
+  fn an_icon_is_a_small_svg_the_module_brings() {
+    let icon = |path: &str, size: u64| json!({ "path": path, "size": size, "sha256": "cd".repeat(32) });
+    let with_icon = |named: &str, file: Value| {
+      with(|m| {
+        m["icon"] = named.into();
+        m["files"].as_array_mut().unwrap().push(file);
+      })
+    };
+    assert_eq!(with_icon("icon.svg", icon("icon.svg", 900)).unwrap().icon.as_deref(), Some("icon.svg"));
+    assert!(with_icon("icon.svg", icon("other.svg", 900)).is_err());
+    assert!(with_icon("icon.png", icon("icon.png", 900)).is_err());
+    assert!(with_icon("icon.svg", icon("icon.svg", ICON_MAX_BYTES + 1)).is_err());
+    assert!(with_icon("icon.svg", icon("icon.svg", 0)).is_err());
+  }
+
+  #[test]
+  fn a_module_names_the_data_it_works_with_out_of_the_kinds_core_knows() {
+    let asks = |kinds: Value| with(|m| m["permissions"] = json!({ "data": kinds }));
+    assert_eq!(asks(json!(["bookings", "accounts"])).unwrap().data(), ["accounts", "bookings"]);
+    assert_eq!(parse(&sample()).unwrap().data(), Vec::<String>::new());
+    assert!(asks(json!(["passwords"])).is_err());
+    assert!(asks(json!(["bookings", "bookings"])).is_err());
+    assert!(with(|m| m["permissions"] = json!({ "network": ["example.org"] })).is_err());
   }
 
   #[test]

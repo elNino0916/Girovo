@@ -39,6 +39,10 @@ import { sanitizeSplitRequests } from '@/lib/split-requests';
 import { sanitizeSentOrders, type SentOrder } from '@/lib/sent-orders';
 import { categoryValidator, nameKey, sanitizeCustomCategories, sanitizeSplits } from '@/lib/splits';
 import type { TaxYear } from '@/lib/tax-year';
+import type { CsvFile } from '@/lib/csv-read';
+
+/** An export file on its way to /api/history-import: its text, or what the module that reads CSV made of it (components/modules/files.ts). */
+export type BankFile = { text: string } | { file: CsvFile };
 
 /** What /api/history-import says an export file holds (inspect). */
 export type ImportInfo = {

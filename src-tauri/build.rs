@@ -30,6 +30,9 @@ fn main() {
     .map(|modules| modules.iter().filter(|m| m["signed"] != true).filter_map(|m| m["manifest"].as_str()).filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).collect())
     .unwrap_or_default();
   println!("cargo:rustc-env=GIROVO_SEED_PINS={}", unsigned.join(","));
+  // The serial of the channel's module list this build was made with (the
+  // same file): a copy takes no list from before its own build.
+  println!("cargo:rustc-env=GIROVO_LIST_FLOOR={}", seeds["listFloor"].as_u64().unwrap_or(0));
   // The icons the program, its windows and tray carry: scripts/dist-desktop.mjs
   // swaps in src-tauri/icons-nightly for a nightly and src-tauri/icons-next for
   // a Next build, and tauri-build doesn't watch them itself, so a build with the other set must recompile.

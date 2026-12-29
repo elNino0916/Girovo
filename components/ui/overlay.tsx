@@ -401,7 +401,7 @@ export function useUnpinned(sheet: RefObject<HTMLElement | null>): boolean {
 
 /** Title row of a dialog: an optional pictogram, the title, a line of context, a close button. */
 export function DialogHeader({
-  title, titleId, description, onClose, closeLabel, icon, className,
+  title, titleId, description, onClose, closeLabel, icon, picture, className,
 }: {
   title: ReactNode;
   titleId?: string;
@@ -409,12 +409,16 @@ export function DialogHeader({
   onClose?: () => void;
   closeLabel?: string;
   icon?: ReactNode;
+  /** In the pictogram's place, a picture that brings its own shape and colour (a module's icon): shown as it is, on no plate. */
+  picture?: ReactNode;
   className?: string;
 }) {
   const t = useT();
   return (
     <div data-dialog-header className={cx('flex items-start gap-3.5', className ?? 'mb-5')}>
-      {icon && <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">{icon}</span>}
+      {picture
+        ? <span aria-hidden className="grid size-10 shrink-0 place-items-center">{picture}</span>
+        : icon && <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">{icon}</span>}
       <div className="min-w-0 flex-1">
         <h2 id={titleId} className="text-[22px] leading-tight font-medium text-headline">{title}</h2>
         {description && <div className="mt-1.5 text-[15px] leading-snug text-ink-2">{description}</div>}
@@ -457,7 +461,7 @@ export function DialogActions({
 
 /** A complete small dialog — confirmations, notices. */
 export function Dialog({
-  open, onClose, onBackdrop, title, description, icon, band, size = 'sm', actions, children, initialFocus, fallbackFocus,
+  open, onClose, onBackdrop, title, description, icon, picture, band, size = 'sm', actions, children, initialFocus, fallbackFocus,
 }: {
   open: boolean;
   onClose?: () => void;
@@ -465,6 +469,7 @@ export function Dialog({
   title: ReactNode;
   description?: ReactNode;
   icon?: ReactNode;
+  picture?: ReactNode;
   band?: { icon: ReactNode; tone?: 'navy' | 'plain' };
   size?: 'sm' | 'md' | 'lg';
   actions?: ReactNode;
@@ -488,6 +493,7 @@ export function Dialog({
           title={title}
           titleId={titleId}
           icon={band ? undefined : icon}
+          picture={band ? undefined : picture}
           onClose={band ? undefined : onClose}
           description={description ? <span id={descId}>{description}</span> : undefined}
           // Nothing follows the header but the pinned buttons: no gap to keep.

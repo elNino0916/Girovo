@@ -33,7 +33,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::list::{Entry, List};
+use crate::list::{Entry, List, Withdrawn};
 use crate::manifest::{self, Kind, Manifest, Texts};
 use crate::package::{self, Package, Policy, Trust};
 use crate::version::{Range, Version};
@@ -95,6 +95,9 @@ struct Lists {
   format: String,
   v: u64,
   serials: BTreeMap<String, u64>,
+  /// The versions each channel's newest list takes back.
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+  withdrawn: BTreeMap<String, Vec<Withdrawn>>,
 }
 
 /// A newer version of a module in use, as its channel's list offers it.
@@ -107,6 +110,8 @@ pub struct Offer {
   pub current: String,
   /// The package's size.
   pub bytes: u64,
+  /// The kinds of data the newer version asks to be let near.
+  pub data: Vec<String>,
   /// The list's entry: what the package fetched has to be.
   #[serde(skip)]
   pub entry: Entry,
@@ -125,6 +130,10 @@ pub struct Available {
   pub provides: BTreeMap<String, String>,
   /// The package's size.
   pub bytes: u64,
+  /// Its icon, an SVG's text, as the list brings it.
+  pub icon: Option<String>,
+  /// The kinds of data it asks to be let near.
+  pub data: Vec<String>,
   #[serde(skip)]
   pub entry: Entry,
 }
@@ -174,6 +183,14 @@ pub struct ModuleStatus {
   pub provides: BTreeMap<String, String>,
   /// The script a service module runs, a path among its files.
   pub script: Option<String>,
+  /// Its icon, an SVG's text.
+  pub icon: Option<String>,
+  /// The kinds of data it asked to be let near.
+  pub data: Vec<String>,
+  /// Set when its publisher took this version back: "security" or "fault".
+  pub withdrawn: Option<&'static str>,
+  /// Taken back for security, and Girovo runs without it: its files are handed to nothing.
+  pub stopped: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -458,6 +475,28 @@ impl Store {
   }
 
   /// A file of the module in use, checked on its way out.
+  /// Whether a list took the version `id` is in use at back, and whether for security.
+  fn taken_back(&self, id: &str, version: &str) -> Option<bool> {
+    let lists = read_json::<Lists>(&self.lists_path()).filter(|l| l.format == "girovo-lists" && l.v == 1)?;
+    let mut found = None;
+    for taken in lists.withdrawn.values().flatten().filter(|taken| taken.id == id && taken.version == version) {
+      found = Some(found.unwrap_or(false) || taken.security);
+    }
+    found
+  }
+
+  /// Whether `id` is in use at a version taken back for security and is
+  /// not one of `required`. Such a module is not run. A module Girovo cannot
+  /// start without is never stopped this way: a list is not a switch that
+  /// turns Girovo off.
+  pub fn stopped(&self, id: &str, required: &[&str]) -> bool {
+    if required.contains(&id) {
+      return false;
+    }
+    let version = self.current().and_then(|generation| generation.modules.get(id).cloned());
+    version.is_some_and(|version| self.taken_back(id, &version) == Some(true))
+  }
+
   pub fn read(&self, id: &str, path: &str) -> Result<Vec<u8>> {
     let generation = self.current().ok_or_else(|| missing("no modules are in use yet"))?;
     let version = generation.modules.get(id).ok_or_else(|| missing(format!("{id} is not in use")))?;
@@ -733,27 +772,60 @@ impl Store {
   /// Remembers a verified list's serial. A list older than one seen before
   /// is refused: someone between Girovo and the server cannot hand out last
   /// month's list again.
-  pub fn note_list(&self, list: &List) -> Result<()> {
+  ///
+  /// `floor` is the serial this build was made with: a copy that has seen
+  /// no list yet takes none from before its own build either.
+  pub fn note_list(&self, list: &List, floor: u64) -> Result<()> {
     let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    if list.serial < floor {
+      return Err(Problem::new(Code::Signature, format!("list {} of the {} channel is from before this build, which was made with list {floor}", list.serial, list.channel)));
+    }
     // A file that cannot be read right now is not an empty one: the look
     // fails and the next one asks again, so a locked file does not let an
     // older list in. Only a file that is not there, or holds nothing this
     // Core reads, starts the memory anew.
-    let mut serials = match fs::metadata(self.lists_path()) {
-      Err(e) if e.kind() == io::ErrorKind::NotFound => BTreeMap::new(),
+    let known = match fs::metadata(self.lists_path()) {
+      Err(e) if e.kind() == io::ErrorKind::NotFound => Lists::default(),
       Err(e) => return Err(e.into()),
       Ok(_) => {
         fs::read(self.lists_path())?;
-        read_json::<Lists>(&self.lists_path()).filter(|l| l.format == "girovo-lists" && l.v == 1).map(|l| l.serials).unwrap_or_default()
+        read_json::<Lists>(&self.lists_path()).filter(|l| l.format == "girovo-lists" && l.v == 1).unwrap_or_default()
       }
     };
-    match serials.get(&list.channel) {
-      Some(&seen) if list.serial < seen => Err(Problem::new(Code::Signature, format!("list {} of the {} channel comes after list {seen}", list.serial, list.channel))),
-      Some(&seen) if list.serial == seen => Ok(()),
+    let (mut serials, mut withdrawn) = (known.serials, known.withdrawn);
+    let seen = serials.get(&list.channel).copied();
+    match seen {
+      Some(seen) if list.serial < seen => Err(Problem::new(Code::Signature, format!("list {} of the {} channel comes after list {seen}", list.serial, list.channel))),
       _ => {
+        // The newest list says what is taken back: one it no longer names is
+        // given back. Under the number seen before, nothing is given back:
+        // two lists of one number are not told apart by age, so what either
+        // takes back stays taken back until a later list. A copy that saw
+        // the number under a Core from before versions were taken back has
+        // only the number, and notes what the list takes back now.
+        let mut taken = list.withdrawn.clone();
+        if seen == Some(list.serial) {
+          for old in withdrawn.get(&list.channel).into_iter().flatten() {
+            match taken.iter_mut().find(|t| t.id == old.id && t.version == old.version) {
+              Some(known) => known.security |= old.security,
+              None => taken.push(old.clone()),
+            }
+          }
+        }
+        // It is the word of the channel this copy is on now: what another
+        // channel's list took back before is not kept beside it, or a copy
+        // that left that channel would never hear it was given back.
+        let kept = withdrawn.get(&list.channel).map(Vec::as_slice).unwrap_or_default();
+        if seen == Some(list.serial) && kept == taken.as_slice() && withdrawn.len() == usize::from(!taken.is_empty()) {
+          return Ok(());
+        }
         serials.insert(list.channel.clone(), list.serial);
+        withdrawn.clear();
+        if !taken.is_empty() {
+          withdrawn.insert(list.channel.clone(), taken);
+        }
         self.own_dirs()?;
-        let lists = Lists { format: "girovo-lists".to_owned(), v: 1, serials };
+        let lists = Lists { format: "girovo-lists".to_owned(), v: 1, serials, withdrawn };
         replace(&self.lists_path(), serde_json::to_string_pretty(&lists).unwrap_or_default().as_bytes())?;
         Ok(())
       }
@@ -769,7 +841,8 @@ impl Store {
 
   /// What `list` has that is newer than a module in use. A module not in
   /// use is not offered, nor a version a way back left behind, nor one for
-  /// another Core, and nothing while a change could not be taken back.
+  /// another Core, nor one the list itself takes back, and nothing while a
+  /// change could not be taken back.
   pub fn offers(&self, list: &List) -> Vec<Offer> {
     let state = self.state();
     if !Self::has_way_back(state.as_ref()) {
@@ -784,11 +857,12 @@ impl Store {
         let current = in_use.get(&entry.id)?;
         let newer = Version::parse(&entry.version)? > Version::parse(current)?;
         let fits = entry.core.as_deref().is_none_or(|range| Range::parse(range).is_some_and(|r| r.holds(&core)));
-        (newer && fits && !self.refuses(state.as_ref(), &entry.id, &entry.version)).then(|| Offer {
+        (newer && fits && !list.takes_back(&entry.id, &entry.version) && !self.refuses(state.as_ref(), &entry.id, &entry.version)).then(|| Offer {
           id: entry.id.clone(),
           version: entry.version.clone(),
           current: current.clone(),
           bytes: entry.package.size,
+          data: entry.permissions.kinds(),
           entry: entry.clone(),
         })
       })
@@ -811,6 +885,8 @@ impl Store {
       .iter()
       .filter(|entry| in_use.get(&entry.id).is_none_or(|version| self.verify(&entry.id, version).is_err()))
       .filter(|entry| entry.core.as_deref().is_none_or(|range| Range::parse(range).is_some_and(|r| r.holds(&core))))
+      // A version the list takes back is not put into anyone's hands, whatever the reason.
+      .filter(|entry| !list.takes_back(&entry.id, &entry.version))
       .map(|entry| Available {
         id: entry.id.clone(),
         version: entry.version.clone(),
@@ -818,6 +894,8 @@ impl Store {
         summary: entry.summary.clone(),
         provides: entry.provides.clone(),
         bytes: entry.package.size,
+        icon: entry.icon.clone(),
+        data: entry.permissions.kinds(),
         entry: entry.clone(),
       })
       .collect()
@@ -837,6 +915,10 @@ impl Store {
     // What the list said the module offers is what the user was shown: the package has to offer just that.
     if !entry.provides.is_empty() && entry.provides != package.manifest.provides {
       return Err(other("the package offers something else than the list names"));
+    }
+    // And what it asks to be let near is what the user agreed to by installing.
+    if entry.permissions.kinds() != package.manifest.data() {
+      return Err(other("the package asks for other data than the list names"));
     }
     Ok(package)
   }
@@ -965,11 +1047,14 @@ impl Store {
             dir: None,
             provides: BTreeMap::new(),
             script: None,
+            icon: None,
+            data: Vec::new(),
+            withdrawn: None,
+            stopped: false,
           };
         };
         match self.verify(&id, version) {
           Ok(installed) => ModuleStatus {
-            id,
             version: Some(version.clone()),
             name: installed.manifest.name.clone(),
             summary: installed.manifest.summary.clone(),
@@ -988,6 +1073,11 @@ impl Store {
             dir: Some(installed.dir.display().to_string()),
             provides: installed.manifest.provides.clone(),
             script: installed.manifest.script(),
+            icon: installed.manifest.icon.as_ref().and_then(|path| self.read_installed(&installed, path).ok()).and_then(|bytes| String::from_utf8(bytes).ok()),
+            data: installed.manifest.data(),
+            withdrawn: self.taken_back(&id, version).map(|security| if security { "security" } else { "fault" }),
+            stopped: !required && self.taken_back(&id, version) == Some(true),
+            id,
           },
           Err(problem) => ModuleStatus {
             // Where it should lie: the place to look when it does not pass.
@@ -1007,6 +1097,10 @@ impl Store {
             publisher: None,
             provides: BTreeMap::new(),
             script: None,
+            icon: None,
+            data: Vec::new(),
+            withdrawn: None,
+            stopped: false,
           },
         }
       })
@@ -1730,6 +1824,130 @@ mod tests {
     assert_eq!(store.status(&[BANKS]).modules.iter().find(|m| m.id == DOCS).unwrap().version.as_deref(), Some("1.0.1"));
   }
 
+  /// A code module with an icon that asks for data.
+  fn files_package(version: &str, kinds: &str, signer: &SecretKey) -> Vec<u8> {
+    let module = format!(
+      r#"{{
+        "format": "girovo-package", "formatVersion": 1, "id": "girovo-documents", "version": "{version}",
+        "kind": "service", "platform": "any", "realm": "worker", "entry": {{ "script": "module.js" }},
+        "name": {{ "de": "Dokumente" }}, "icon": "icon.svg",
+        "publisher": {{ "id": "mt-media", "name": "MT-Media" }},
+        "requires": {{ "core": "^1.2" }},
+        "provides": {{ "documents.read": "1.0.0" }},
+        "permissions": {{ "data": [{kinds}] }}
+      }}"#
+    );
+    build(&module, &[("module.js", b"girovoModule = {}"), ("icon.svg", b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>")], Some(signer))
+  }
+
+  fn files_listed(serial: u64, package: &[u8], kinds: &[&str], withdrawn: serde_json::Value) -> List {
+    let mut list: serde_json::Value = serde_json::from_slice(&crate::list::tests::list_for("next", serial, DOCS, "1.0.0", package, Some("^1.2"))).unwrap();
+    list["modules"][0]["provides"] = serde_json::json!({ "documents.read": "1.0.0" });
+    list["modules"][0]["icon"] = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".into();
+    list["modules"][0]["permissions"] = serde_json::json!({ "data": kinds });
+    list["withdrawn"] = withdrawn;
+    crate::list::parse(&serde_json::to_vec(&list).unwrap()).unwrap()
+  }
+
+  #[test]
+  fn a_module_brings_its_icon_and_says_what_data_it_works_with() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = files_package("1.0.0", r#""documents", "bookings""#, &f.next);
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm().unwrap();
+    let list = files_listed(1, &package, &["bookings", "documents"], serde_json::json!([]));
+    let available = store.available(&list);
+    assert_eq!((available[0].icon.as_deref(), available[0].data.clone()), (Some("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"), vec!["bookings".to_owned(), "documents".to_owned()]));
+    // A list that names other data than the package asks for: what was shown is not what would be installed.
+    for other in [&["documents"][..], &[][..], &["accounts", "bookings", "documents"][..]] {
+      assert_eq!(store.add(&files_listed(1, &package, other, serde_json::json!([])).modules[0], &package).unwrap_err().code, Code::Content);
+    }
+    store.add(&list.modules[0], &package).unwrap();
+    let status = store.status(&[BANKS]);
+    let docs = status.modules.iter().find(|m| m.id == DOCS).unwrap();
+    assert_eq!((docs.icon.as_deref(), docs.data.clone(), docs.withdrawn, docs.stopped), (Some("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"), vec!["bookings".to_owned(), "documents".to_owned()], None, false));
+  }
+
+  #[test]
+  fn a_version_taken_back_for_security_is_no_longer_run() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = files_package("1.0.0", r#""documents""#, &f.next);
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm().unwrap();
+    let taken = |serial, security: bool, id: &str| files_listed(serial, &package, &["documents"], serde_json::json!([{ "id": id, "version": "1.0.0", "security": security }]));
+    store.add(&taken(1, false, DOCS).modules[0], &package).unwrap();
+    store.confirm().unwrap();
+    let of = |store: &Store| {
+      let status = store.status(&[BANKS]);
+      let docs = status.modules.iter().find(|m| m.id == DOCS).unwrap();
+      (docs.withdrawn, docs.stopped, store.stopped(DOCS, &[BANKS]))
+    };
+    assert_eq!(of(&store), (None, false, false));
+    // Taken back as faulty: told, and still run.
+    store.note_list(&taken(2, false, DOCS), 0).unwrap();
+    assert_eq!(of(&store), (Some("fault"), false, false));
+    // Taken back for security: stopped, also in a store opened later.
+    store.note_list(&taken(3, true, DOCS), 0).unwrap();
+    assert_eq!(of(&store), (Some("security"), true, true));
+    assert_eq!(of(&f.store()), (Some("security"), true, true));
+    // A list from before does not give it back. A later one that no longer names it does.
+    assert!(store.note_list(&taken(2, false, DOCS), 0).is_err());
+    store.note_list(&files_listed(4, &package, &["documents"], serde_json::json!([])), 0).unwrap();
+    assert_eq!(of(&store), (None, false, false));
+    // The bank directory, which Girovo does not start without, is told of and never stopped.
+    store.note_list(&taken(5, true, BANKS), 0).unwrap();
+    let status = store.status(&[BANKS]);
+    let banks = status.modules.iter().find(|m| m.id == BANKS).unwrap();
+    assert_eq!((banks.withdrawn, banks.stopped, store.stopped(BANKS, &[BANKS]), status.usable), (Some("security"), false, false, true));
+  }
+
+  #[test]
+  fn a_version_the_list_takes_back_is_not_offered_and_a_list_seen_before_still_tells() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = files_package("1.0.0", r#""documents""#, &f.next);
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm().unwrap();
+    let plain = files_listed(1, &package, &["documents"], serde_json::json!([]));
+    assert_eq!(store.available(&plain).len(), 1);
+    // The list's own version, taken back with nothing newer yet: nobody is handed it.
+    let taken = files_listed(2, &package, &["documents"], serde_json::json!([{ "id": DOCS, "version": "1.0.0", "security": true }]));
+    assert!(store.available(&taken).is_empty());
+
+    // A copy that knows a list's number only (it saw it under a Core from before versions were taken back) notes what that list takes back.
+    store.add(&plain.modules[0], &package).unwrap();
+    store.confirm().unwrap();
+    store.note_list(&plain, 0).unwrap();
+    let same_number = files_listed(1, &package, &["documents"], serde_json::json!([{ "id": DOCS, "version": "1.0.0", "security": true }]));
+    store.note_list(&same_number, 0).unwrap();
+    assert!(store.stopped(DOCS, &[BANKS]));
+    store.note_list(&same_number, 0).unwrap();
+    // The list of that number without the entry, shown again, gives nothing back.
+    store.note_list(&plain, 0).unwrap();
+    assert!(store.stopped(DOCS, &[BANKS]));
+
+    // The channel left behind keeps no say: a list of this channel seen before, noted again, is its word alone.
+    let mut other = files_listed(1, &package, &["documents"], serde_json::json!([]));
+    other.channel = "stable".to_owned();
+    store.note_list(&other, 0).unwrap();
+    assert!(!store.stopped(DOCS, &[BANKS]));
+    store.note_list(&same_number, 0).unwrap();
+    assert!(store.stopped(DOCS, &[BANKS]));
+    store.note_list(&other, 0).unwrap();
+    assert!(!store.stopped(DOCS, &[BANKS]));
+  }
+
+  #[test]
+  fn a_list_from_before_this_build_is_not_taken() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = bank_package("1.0.1", b"[1,2]", Some(&f.next));
+    assert_eq!(store.note_list(&listed("next", 4, "1.0.1", &package, None), 5).unwrap_err().code, Code::Signature);
+    store.note_list(&listed("next", 5, "1.0.1", &package, None), 5).unwrap();
+  }
+
   #[test]
   fn a_removed_module_stays_out_until_it_is_installed_again() {
     let f = Fixture::new();
@@ -1954,19 +2172,19 @@ mod tests {
     let store = f.store();
     store.seed(&f.seeds("a", "1.0.0", b"[1]"));
     let package = bank_package("1.0.1", b"[1,2]", Some(&f.next));
-    store.note_list(&listed("next", 5, "1.0.1", &package, None)).unwrap();
+    store.note_list(&listed("next", 5, "1.0.1", &package, None), 0).unwrap();
     // There, and not to be read: not the same as never having seen a list.
     let lists = store.lists_path();
     fs::remove_file(&lists).unwrap();
     fs::create_dir(&lists).unwrap();
-    assert_eq!(store.note_list(&listed("next", 4, "1.0.1", &package, None)).unwrap_err().code, Code::Io);
+    assert_eq!(store.note_list(&listed("next", 4, "1.0.1", &package, None), 0).unwrap_err().code, Code::Io);
     fs::remove_dir(&lists).unwrap();
     // Gone altogether, the memory starts anew.
-    store.note_list(&listed("next", 4, "1.0.1", &package, None)).unwrap();
+    store.note_list(&listed("next", 4, "1.0.1", &package, None), 0).unwrap();
     // Holding something this Core does not read, too.
     fs::write(&lists, b"not json").unwrap();
-    store.note_list(&listed("next", 3, "1.0.1", &package, None)).unwrap();
-    assert_eq!(store.note_list(&listed("next", 2, "1.0.1", &package, None)).unwrap_err().code, Code::Signature);
+    store.note_list(&listed("next", 3, "1.0.1", &package, None), 0).unwrap();
+    assert_eq!(store.note_list(&listed("next", 2, "1.0.1", &package, None), 0).unwrap_err().code, Code::Signature);
   }
 
   #[test]
@@ -2009,13 +2227,13 @@ mod tests {
     let f = Fixture::new();
     let store = f.store();
     let package = bank_package("1.0.1", b"[1,2]", Some(&f.next));
-    assert!(store.note_list(&listed("next", 4, "1.0.1", &package, None)).is_ok());
-    assert!(store.note_list(&listed("next", 4, "1.0.1", &package, None)).is_ok());
-    assert!(store.note_list(&listed("next", 7, "1.0.1", &package, None)).is_ok());
-    assert_eq!(store.note_list(&listed("next", 6, "1.0.1", &package, None)).unwrap_err().code, Code::Signature);
+    assert!(store.note_list(&listed("next", 4, "1.0.1", &package, None), 0).is_ok());
+    assert!(store.note_list(&listed("next", 4, "1.0.1", &package, None), 0).is_ok());
+    assert!(store.note_list(&listed("next", 7, "1.0.1", &package, None), 0).is_ok());
+    assert_eq!(store.note_list(&listed("next", 6, "1.0.1", &package, None), 0).unwrap_err().code, Code::Signature);
     // Each channel counts for itself, and a new store on the same folder remembers.
-    assert!(store.note_list(&listed("nightly", 1, "1.0.1", &package, None)).is_ok());
-    assert_eq!(f.store().note_list(&listed("next", 5, "1.0.1", &package, None)).unwrap_err().code, Code::Signature);
+    assert!(store.note_list(&listed("nightly", 1, "1.0.1", &package, None), 0).is_ok());
+    assert_eq!(f.store().note_list(&listed("next", 5, "1.0.1", &package, None), 0).unwrap_err().code, Code::Signature);
   }
 
   #[test]

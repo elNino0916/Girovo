@@ -140,7 +140,7 @@ import {
   LOGOUT_FLUSH_TIMEOUT_MS, MAX_ACTIVITY, MAX_ALIAS, MAX_TEMPLATES, MAX_TOASTS, newAttemptId, newId, normalizeRange,
   normalizeVault, orderWaitKind, placesOrder, rangeForLoad, rangeKey, SECOND_APPROVAL_MS, sentOrderOf, shownWait,
   typedAmount, VAULT_SAVE_DELAY_MS, waitHoldsSession, waitSubject, WARNING_WINDOW_MS, withLinkedBanks, without,
-  written, type AccountFetch, type AddBankState, type BankEntry, type BankOrdersInfo, type BankSearchHit,
+  written, type AccountFetch, type AddBankState, type BankEntry, type BankFile, type BankOrdersInfo, type BankSearchHit,
   type ChosenBank, type IdleMinutes, type ImportInfo, type KeptAddBank, type KeptLoadError, type KeptText,
   type KeptWait, type LinkedLogin, type ListedDoc, type LoadError, type LoadOutcome, type LoadSettled,
   type LogoConsent, type LogoutReason, type OrderDeletion, type OwnText, type PendingInfo, type PrintJob,
@@ -155,7 +155,7 @@ export {
   waitHoldsSession, waitSubject,
 } from './provider/model';
 export type {
-  AddBankState, BankEntry, BankOrdersInfo, BankSearchHit, ChosenBank, IdleMinutes, ImportInfo, LinkedLogin,
+  AddBankState, BankEntry, BankFile, BankOrdersInfo, BankSearchHit, ChosenBank, IdleMinutes, ImportInfo, LinkedLogin,
   ListedDoc, LoadError, LoadOutcome, LoadSettled, LogoConsent, LogoutReason, OrderDeletion, OrderWaitKind,
   PendingInfo, PrintJob, StatementFetch, TanEntry, Toast, ToastAction, ToastTone, TransferHandlers, TransferPayload,
   View, WaitKind, WaitOrder, WaitState,
@@ -6624,7 +6624,7 @@ function useFintsState() {
    * view is asked in turn until one recognises the account; the first
    * login's answer stands when none does.
    */
-  const inspectBankFile = useCallback(async (text: string): Promise<
+  const inspectBankFile = useCallback(async (source: BankFile): Promise<
     { ok: true; info: ImportInfo } | { ok: false; error: string }
   > => {
     const sid = sessionRef.current;
@@ -6638,7 +6638,7 @@ function useFintsState() {
     ];
     for (const { id, keys } of logins) {
       try {
-        const info = await post<ImportInfo>('/api/history-import', { sessionId: id, op: 'inspect', text });
+        const info = await post<ImportInfo>('/api/history-import', { sessionId: id, op: 'inspect', ...source });
         if (info.account) {
           const own = keys?.find((k) => localKey(k) === info.account) ?? info.account;
           return { ok: true, info: { ...info, account: own } };
@@ -6655,7 +6655,7 @@ function useFintsState() {
    * Fills the kept Umsätze of `accountNumber` from an export file, through
    * the account's own login, then reads that login's kept Umsätze again.
    */
-  const importBankFile = useCallback(async (text: string, accountNumber: string): Promise<
+  const importBankFile = useCallback(async (source: BankFile, accountNumber: string): Promise<
     { ok: true; days: number; bookings: number } | { ok: false; error: string }
   > => {
     const sid = sessionRef.current;
@@ -6663,7 +6663,7 @@ function useFintsState() {
     if (!sid || !target) return { ok: false, error: msgs().provider.server.sessionExpired };
     try {
       const r = await post<{ days: number; bookings: number }>('/api/history-import', {
-        sessionId: target, op: 'import', text, accountNumber,
+        sessionId: target, op: 'import', ...source, accountNumber,
       });
       if (r.days && isCurrent(sid)) {
         const link = linkOf(accountNumber);

@@ -5,6 +5,7 @@ import { Login } from '@/components/Login';
 import { TanMethodPicker } from '@/components/TanMethodPicker';
 import { TanWaitOverlay } from '@/components/TanWaitOverlay';
 import { Dashboard } from '@/components/Dashboard';
+import { ModuleAsk } from '@/components/modules/ModuleAsk';
 import { Toasts } from '@/components/Toasts';
 import { Statement } from '@/components/Statement';
 import { UpdateLayer } from '@/components/updates/UpdateNotices';
@@ -51,6 +52,8 @@ function AppLayers(): ReactNode {
             the login is the best time to update. */}
         <UpdateLayer />
         <Toasts />
+        {/* Desktop app only: a module a feature needs, offered. */}
+        <ModuleAsk />
         {/* Desktop app only: the page's uncaught errors, reported. */}
         <TelemetryErrors />
         {/* A usage consent that came with the Nightly channel ends when the copy is back on Stabil. */}

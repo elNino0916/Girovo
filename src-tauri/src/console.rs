@@ -331,6 +331,10 @@ mod tests {
       dir: None,
       provides: Default::default(),
       script: None,
+      icon: None,
+      data: Vec::new(),
+      withdrawn: None,
+      stopped: false,
     }
   }
 

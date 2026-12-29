@@ -19,6 +19,7 @@
 // `node --test` suite can run it under Node's own type stripping.
 
 import { bankNumberOf } from './account-key.ts';
+import type { Cell } from './contracts/bookings-files.ts';
 import { categoryLabel, intermediaryName, isCategoryId, txBic, txCreditorId } from './categories.ts';
 import type { CategoryId, CategoryResult } from './categories.ts';
 import { prettyBookingText, repairBankText, toLocalDate, translateType } from './format.ts';
@@ -171,6 +172,36 @@ export function csvDateCell(value: Date | string | null | undefined): string {
   return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
 }
 
+/** The local calendar day as yyyy-mm-dd, or '' (see csvDateCell on why the string's own date part is not it). */
+function localDay(value: Date | string | null | undefined): string {
+  const d = toLocalDate(value);
+  if (!d) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** One cell of a table as this file's dialect writes it (lib/contracts/bookings-files.ts Cell). */
+export function csvCell(cell: Cell): string {
+  switch (cell[0]) {
+    case 'text':
+      return csvTextCell(cell[1]);
+    case 'id':
+      return csvIdCell(cell[1]);
+    case 'amount':
+      return csvAmountCell(cell[1]);
+    case 'day': {
+      const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cell[1]);
+      return day ? `${day[3]}.${day[2]}.${day[1]}` : '';
+    }
+  }
+}
+
+/** A table as the file's full text, BOM included. */
+export function tableToCsv(header: readonly string[], rows: readonly (readonly Cell[])[]): string {
+  const lines = [header.join(CSV_SEPARATOR), ...rows.map((row) => row.map(csvCell).join(CSV_SEPARATOR))];
+  return CSV_BOM + lines.join(CSV_EOL) + CSV_EOL;
+}
+
 const compact = (s: string | null | undefined) => String(s ?? '').replace(/\s+/g, '').toUpperCase();
 
 /** "NOTPROVIDED" / "NONREF" are SEPA's way of saying "no reference". */
@@ -198,7 +229,7 @@ function categoryCell(tx: SerializedTransaction, categoryOf: CsvOptions['categor
   return isCategoryId(id) ? categoryLabel(id) : '';
 }
 
-function row(tx: SerializedTransaction, opts: CsvOptions, accountCells: string[]): string {
+function row(tx: SerializedTransaction, opts: CsvOptions, accountCells: Cell[]): Cell[] {
   const parsed = parsePurpose(repairBankText(tx.purpose));
   const field = (tag: string) => parsed.fields.find((f) => f.tag === tag)?.value ?? '';
   // The prose on one line: Excel shows a multi-line cell as a row several
@@ -211,45 +242,54 @@ function row(tx: SerializedTransaction, opts: CsvOptions, accountCells: string[]
     .filter(Boolean)
     .join(' · ');
 
-  const cells = [
+  return [
     ...accountCells,
-    csvDateCell(tx.entryDate),
-    csvDateCell(tx.valueDate),
-    csvTextCell(repairBankText(tx.remoteName).trim()),
-    csvIdCell(compact(tx.remoteIban)),
-    csvIdCell(txBic(tx)),
-    csvTextCell(intermediaryName(tx) ? repairBankText(tx.ultimateName ?? '').trim() : ''),
-    csvTextCell(prettyBookingText(repairBankText(tx.bookingText))),
-    csvTextCell(purpose),
-    csvAmountCell(tx.amount),
-    csvTextCell(tx.currency || opts.account.currency || 'EUR'),
-    csvTextCell(categoryCell(tx, opts.categoryOf)),
-    csvIdCell(txCreditorId(tx) ?? field('CRED')),
-    csvIdCell(reference(tx.mandateReference) || reference(field('MREF'))),
-    csvIdCell(reference(tx.e2eReference) || reference(field('EREF'))),
-    csvTextCell(csvStatus(tx, opts.today)),
+    ['day', localDay(tx.entryDate)],
+    ['day', localDay(tx.valueDate)],
+    ['text', repairBankText(tx.remoteName).trim()],
+    ['id', compact(tx.remoteIban)],
+    ['id', String(txBic(tx) ?? '')],
+    ['text', intermediaryName(tx) ? repairBankText(tx.ultimateName ?? '').trim() : ''],
+    ['text', prettyBookingText(repairBankText(tx.bookingText))],
+    ['text', purpose],
+    ['amount', Number.isFinite(tx.amount) ? tx.amount : null],
+    ['text', tx.currency || opts.account.currency || 'EUR'],
+    ['text', categoryCell(tx, opts.categoryOf)],
+    ['id', String(txCreditorId(tx) ?? field('CRED'))],
+    ['id', reference(tx.mandateReference) || reference(field('MREF'))],
+    ['id', reference(tx.e2eReference) || reference(field('EREF'))],
+    ['text', csvStatus(tx, opts.today)],
     // Text the user typed is guarded like the bank's: "=…" stays text.
-    csvTextCell(opts.noteOf?.(tx) ?? ''),
+    ['text', opts.noteOf?.(tx) ?? ''],
   ];
-  return cells.join(CSV_SEPARATOR);
 }
 
 /**
- * The CSV file's full text, BOM included, one row per booking in the order
- * given (pass them as the list shows them). Save it with
+ * The export as a table: the column titles and one row per booking in the
+ * order given (pass them as the list shows them), each cell named by what it
+ * is. What Girovo knows goes in here, the categories, the words, the notes.
+ * How a cell is written into a file is the writer's part: the module that
+ * offers bookings.files on the desktop, tableToCsv where there are no modules.
+ */
+export function transactionsTable(txs: readonly SerializedTransaction[], opts: CsvOptions): { header: string[]; rows: Cell[][] } {
+  const { account } = opts;
+  const label = opts.accountLabel?.trim() || account.product?.trim() || translateType(account.accountType);
+  const accountCells: Cell[] = [
+    ['text', label],
+    ['id', compact(account.iban)],
+    ['id', compact(account.bic)],
+    ['text', opts.bankName],
+  ];
+  return { header: csvHeader(), rows: txs.map((tx) => row(tx, opts, accountCells)) };
+}
+
+/**
+ * The CSV file's full text, BOM included. Save it with
  * `saveFile(name, textBlob(csv, 'text/csv;charset=utf-8'))`.
  */
 export function transactionsToCsv(txs: readonly SerializedTransaction[], opts: CsvOptions): string {
-  const { account } = opts;
-  const label = opts.accountLabel?.trim() || account.product?.trim() || translateType(account.accountType);
-  const accountCells = [
-    csvTextCell(label),
-    csvIdCell(compact(account.iban)),
-    csvIdCell(compact(account.bic)),
-    csvTextCell(opts.bankName),
-  ];
-  const lines = [csvHeader().join(CSV_SEPARATOR), ...txs.map((tx) => row(tx, opts, accountCells))];
-  return CSV_BOM + lines.join(CSV_EOL) + CSV_EOL;
+  const { header, rows } = transactionsTable(txs, opts);
+  return tableToCsv(header, rows);
 }
 
 /**

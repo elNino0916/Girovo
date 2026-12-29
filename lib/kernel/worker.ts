@@ -5,9 +5,11 @@
 // with a context, and from then on carries calls in and answers out.
 //
 // A worker has no bridge to the shell: no file, no key and no bank is in
-// reach of a module but through what the page's half hands it. The network
-// is closed here as well, in script (`lockdown`): a guard against a library
-// that phones home by habit, and no sandbox. Script that means to get out
+// reach of a module but through what the page's half hands it. The page
+// starts this worker inside a sealed frame (frame.ts), whose policy the
+// engine holds: that is the wall. The network is closed here as well, in
+// script (`lockdown`): a guard that gives a library a plain refusal, and no
+// sandbox by itself. Script that means to get out
 // can: a dynamic import() of an address cannot be closed from script, and
 // what is closed here by assignment can be opened again the same way (a
 // module's own worker has to wrap fetch itself, so it stays writable). A module is first-party code
@@ -88,7 +90,9 @@ function lockdown(self: Record<string, unknown>): void {
 
 lockdown(scope as unknown as Record<string, unknown>);
 
-const post = (message: FromWorker, transfer: Transferable[] = []) => scope.postMessage(message, transfer);
+/** Where the page's half is: this worker's own channel, or the port a sealed frame handed on. */
+let link: { postMessage(message: FromWorker, transfer?: Transferable[]): void } = scope;
+const post = (message: FromWorker, transfer: Transferable[] = []) => link.postMessage(message, transfer);
 const said = (err: unknown) => (err instanceof Error ? err.message : typeof err === 'string' ? err : JSON.stringify(err));
 
 /** The contracts the module offers: name → its version and methods. */
@@ -157,8 +161,20 @@ async function call(message: Extract<ToWorker, { t: 'call' }>): Promise<void> {
   }
 }
 
-scope.addEventListener('message', (event: { data: ToWorker }) => {
-  const message = event.data;
+scope.addEventListener('message', (event: { data: ToWorker | { t: 'port' }; ports?: readonly MessagePort[] }) => {
+  // Linked to a port, this worker hears the page there and nowhere else.
+  if (link !== scope) return;
+  const port = event.ports?.[0];
+  if (event.data.t === 'port') {
+    if (!port) return;
+    link = port;
+    port.onmessage = (told) => heard(told.data as ToWorker);
+    return;
+  }
+  heard(event.data);
+});
+
+function heard(message: ToWorker): void {
   if (message.t === 'start') {
     if (started) return;
     started = true;
@@ -179,5 +195,5 @@ scope.addEventListener('message', (event: { data: ToWorker }) => {
         scope.close();
       });
   }
-});
+}
 scope.addEventListener('unhandledrejection', (event: { reason: unknown }) => post({ t: 'log', level: 'error', message: `unhandled: ${said(event.reason)}`.slice(0, 2000) }));

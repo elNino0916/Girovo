@@ -67,7 +67,7 @@ import {
   type ToastAction, type ToastTone, type TransferHandlers, type TransferPayload, type View, type WaitKind,
   type WaitOrder, type WaitState,
 } from '@/components/FintsProvider';
-import type { LogoConsent, SyncInfo } from '@/components/FintsProvider';
+import type { BankFile, LogoConsent, SyncInfo } from '@/components/FintsProvider';
 import type { AccountGrouping } from '@/lib/account-overview';
 import { sanitizeAccountOrder } from '@/lib/account-overview';
 import { acceptsBalance, balanceQueue, failureSentence, isDepot, namesList } from '@/lib/balances';
@@ -3092,11 +3092,11 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     return { ok: true as const, report: [] as RestoreReport[] };
   }, [toast]);
 
-  const inspectBankFile = useCallback(async (_text: string) => ({
+  const inspectBankFile = useCallback(async (_source: BankFile) => ({
     ok: true as const,
     info: { format: 'csv' as const, bookings: 412, skipped: 3, from: '2024-01-02', to: '2025-06-30', account: ACCT.giro, foreign: false },
   }), []);
-  const importBankFile = useCallback(async (_text: string, _account: string) => {
+  const importBankFile = useCallback(async (_source: BankFile, _account: string) => {
     toast('Vorschau: Hier würden die Umsätze der Datei ergänzt.', 'info', 6000);
     return { ok: true as const, days: 545, bookings: 412 };
   }, [toast]);

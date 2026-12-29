@@ -11,7 +11,7 @@
 //
 // On the desktop a PDF's pages and a picture's text come from the Documents
 // module (documents.ts). It is installed on request: where it is missing the
-// drop says so and offers it (ModuleNeeded.tsx), and reads the file once it
+// drop says so and offers it (../modules/ModuleNeeded.tsx), and reads the file once it
 // is there. A GiroCode on a picture needs no module.
 //
 // What a code may fill in is decided by parseEpcPayload: only a SEPA credit
@@ -27,7 +27,8 @@ import { IS_ANDROID } from '@/lib/platform';
 import { readQrFromBlob } from '@/lib/qr-read';
 import { AlertTriangleIcon, QrIcon, ScanIcon } from '../icons';
 import { Button, Spinner, cx } from '../ui';
-import { ModuleNeeded } from './ModuleNeeded';
+import { DOCUMENTS_READ, DOCUMENTS_READ_MAJOR } from '@/lib/contracts/documents-read';
+import { ModuleNeeded } from '../modules/ModuleNeeded';
 
 /**
  * Why a scan came to nothing: not an image (on Android: nor a PDF), no code
@@ -403,7 +404,7 @@ export function GiroCodeDrop({
         }}
       />
       <span className="sr-only" role="status">{reading ? words.readingStatus : ''}</span>
-      {scan.status === 'module' && <ModuleNeeded onInstalled={() => onFile(scan.file)} />}
+      {scan.status === 'module' && <ModuleNeeded contract={DOCUMENTS_READ} major={DOCUMENTS_READ_MAJOR} purpose={words.module} onInstalled={() => onFile(scan.file)} />}
       {scan.status === 'error' && (
         <p id={errorId} role="alert" className="mt-2 flex items-start gap-1.5 text-[13.5px] leading-snug font-semibold text-red">
           <AlertTriangleIcon size={16} className="mt-px" />

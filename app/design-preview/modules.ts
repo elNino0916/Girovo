@@ -1,20 +1,44 @@
 // A stand-in for Core's modules (window.electronModules) in the design
 // preview: Einstellungen → Updates without the desktop shell or a store.
-// ?modules=<state> on any view. "Reparieren" works: it makes the module pass
-// after a moment, except in the state where a repair does not help. In the
-// update states the list offers 1.0.1: "Installieren" takes it after a
-// moment, or fails as the state says. In the "more" states the list has the
-// Documents module to install on request ("Weitere Module", and the
-// transfer's drop when a PDF is given); in "documents" it is in use, with
-// "Entfernen" in its information. No module's script runs here.
+// ?modules=<state> on any view. No module's script runs here.
+//
+// In use everywhere: the bank directory and Import and export, as the
+// installer brings them. "Reparieren" works: it makes the module pass after
+// a moment, except in the state where a repair does not help. In the update
+// states the list offers the bank directory's 1.0.1: "Installieren" takes it
+// after a moment, or fails as the state says.
+//
+// The Documents module is installed on request. In the "more" states the
+// list has it ("Weitere Module", and the transfer's drop when a PDF is
+// given); in "documents" it is in use, with "Entfernen" in its information.
+//
+// What a module is handed and what happens to a version taken back:
+//   held             Documents from before modules named their data: not asked, 1.0.1 offered
+//   stopped          Documents 1.0.0 taken back for security: stopped, 1.0.1 offered
+//   stopped-waiting  the same with no newer version yet
+//   fault            Import and export 1.0.0 taken back for a fault: still runs, 1.0.1 offered
+//   new-access       an update of Import and export that asks for more data
+//   files-missing    Import and export was removed: listed to install again
 
 import type { ModuleAvailable, ModuleInUse, ModuleOffer, ModulesStatus } from '@/types/electron-window';
 import { resetModules } from '@/components/settings/modules-store';
 
-export const MODULES_STATES = ['ok', 'broken', 'missing', 'stuck', 'unreadable', 'update', 'update-offline', 'update-refused', 'more', 'more-offline', 'documents', 'documents-broken'] as const;
+export const MODULES_STATES = [
+  'ok', 'broken', 'missing', 'stuck', 'unreadable', 'update', 'update-offline', 'update-refused', 'more', 'more-offline', 'documents', 'documents-broken',
+  'held', 'stopped', 'stopped-waiting', 'fault', 'new-access', 'files-missing',
+] as const;
 export type ModulesPreviewState = (typeof MODULES_STATES)[number];
 
 export const isModulesState = (s: string): s is ModulesPreviewState => (MODULES_STATES as readonly string[]).includes(s);
+
+/** The icons the modules' packages bring (GirovoModules, modules/<id>/icon.svg). */
+const ICONS = {
+  banks: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#2F5D8A"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 10.25h11L12 6.5z"/><path d="M8.5 12.75v3M12 12.75v3M15.5 12.75v3"/><path d="M6.5 17.75h11"/></g></svg>',
+  documents: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#B4552D"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.25 6.25h5L16 9v8.75H8.25z"/><path d="M13 6.5v2.75h2.75"/><path d="M10.5 12.5h3.25M10.5 15h3.25"/></g></svg>',
+  files: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#1F7A6B"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.25 6.75v10.5"/><path d="M6.75 14.75l2.5 2.5 2.5-2.5"/><path d="M14.75 17.25V6.75"/><path d="M12.25 9.25l2.5-2.5 2.5 2.5"/></g></svg>',
+};
+
+const DIR = 'C:\\Users\\Du\\AppData\\Roaming\\Girovo\\modules\\packages\\';
 
 const BANKS: ModuleInUse = {
   id: 'girovo-bankdata-de',
@@ -27,17 +51,21 @@ const BANKS: ModuleInUse = {
   detail: null,
   signedBy: 'next',
   required: true,
-  bytes: 481_492,
-  files: 1,
+  bytes: 483_120,
+  files: 2,
   publisher: 'MT-Media',
-  dir: 'C:\\Users\\Du\\AppData\\Roaming\\Girovo\\modules\\packages\\girovo-bankdata-de\\1.0.0',
+  dir: `${DIR}girovo-bankdata-de\\1.0.0`,
   provides: { 'bankdata.directory': '1.0.0' },
   script: null,
+  icon: ICONS.banks,
+  data: [],
+  withdrawn: null,
+  stopped: false,
 };
 
 const DOCUMENTS: ModuleInUse = {
   id: 'girovo-documents',
-  version: '1.0.0',
+  version: '1.0.1',
   name: { de: 'Dokumente', en: 'Documents' },
   summary: { de: 'Liest Rechnungen aus PDF und Fotos', en: 'Reads invoices from PDFs and photos' },
   kind: 'service',
@@ -46,24 +74,76 @@ const DOCUMENTS: ModuleInUse = {
   detail: null,
   signedBy: 'next',
   required: false,
-  bytes: 11264648,
-  files: 33,
+  bytes: 11_265_190,
+  files: 34,
   publisher: 'MT-Media',
-  dir: 'C:\\Users\\Du\\AppData\\Roaming\\Girovo\\modules\\packages\\girovo-documents\\1.0.0',
+  dir: `${DIR}girovo-documents\\1.0.1`,
   provides: { 'documents.read': '1.0.0' },
   script: 'module.js',
+  icon: ICONS.documents,
+  data: ['documents'],
+  withdrawn: null,
+  stopped: false,
 };
 
-const DOCUMENTS_LISTED: ModuleAvailable = { id: DOCUMENTS.id, version: '1.0.0', name: DOCUMENTS.name, summary: DOCUMENTS.summary, provides: DOCUMENTS.provides, bytes: 7_000_000 };
+const FILES: ModuleInUse = {
+  id: 'girovo-import-export',
+  version: '1.0.0',
+  name: { de: 'Import und Export', en: 'Import and export' },
+  summary: { de: 'Liest CSV-Dateien deiner Bank und schreibt den CSV-Export', en: 'Reads your bank\'s CSV files and writes the CSV export' },
+  kind: 'service',
+  state: 'ok',
+  problem: null,
+  detail: null,
+  signedBy: 'next',
+  required: false,
+  bytes: 8_911,
+  files: 2,
+  publisher: 'MT-Media',
+  dir: `${DIR}girovo-import-export\\1.0.0`,
+  provides: { 'bookings.files': '1.0.0' },
+  script: 'module.js',
+  icon: ICONS.files,
+  data: ['accounts', 'bookings'],
+  withdrawn: null,
+  stopped: false,
+};
 
-const OFFER: ModuleOffer = { id: BANKS.id, version: '1.0.1', current: '1.0.0', bytes: 60_412 };
+/** Documents as the first Next build fetched it: no icon, and it names no data. */
+const DOCUMENTS_OLD: ModuleInUse = { ...DOCUMENTS, version: '1.0.0', dir: `${DIR}girovo-documents\\1.0.0`, icon: null, data: [], bytes: 11_264_648, files: 33 };
 
-function status(state: ModulesPreviewState, version = '1.0.0', documents = false, spoilt = false): ModulesStatus {
-  const bad = state === 'broken' || state === 'stuck';
-  const banks: ModuleInUse = state === 'ok' || state.startsWith('update') || state.startsWith('more') || state.startsWith('documents')
-    ? { ...BANKS, version }
-    : { ...BANKS, version: state === 'missing' ? null : BANKS.version, name: {}, summary: {}, kind: null, state: bad ? 'broken' : 'missing', problem: bad ? 'content' : 'missing', signedBy: null, bytes: 0, files: 0, publisher: null, dir: state === 'missing' ? null : BANKS.dir };
-  return { core: '1.1.0', generation: 1, confirmed: true, previous: null, previousCreated: null, usable: banks.state === 'ok', modules: documents ? [banks, spoilt ? { ...DOCUMENTS, state: 'broken', problem: 'content', provides: {}, script: null } : DOCUMENTS] : [banks] };
+const listed = (mod: ModuleInUse, bytes: number): ModuleAvailable => ({ id: mod.id, version: mod.version!, name: mod.name, summary: mod.summary, provides: mod.provides, bytes, icon: mod.icon, data: mod.data });
+const DOCUMENTS_LISTED = listed(DOCUMENTS, 7_000_000);
+const FILES_LISTED = listed(FILES, 4_210);
+
+const offer = (mod: ModuleInUse, version: string, bytes: number, data = mod.data): ModuleOffer => ({ id: mod.id, version, current: mod.version!, bytes, data });
+
+/** What a state starts with: the modules in use besides the bank directory, the newer versions the list has, and what it has to install. */
+function start(state: ModulesPreviewState): { used: ModuleInUse[]; offers: ModuleOffer[]; available: ModuleAvailable[] } {
+  switch (state) {
+    case 'update': case 'update-offline': case 'update-refused':
+      return { used: [FILES], offers: [offer(BANKS, '1.0.1', 60_412)], available: [] };
+    case 'more': case 'more-offline':
+      return { used: [FILES], offers: [], available: [DOCUMENTS_LISTED] };
+    case 'documents':
+      return { used: [FILES, DOCUMENTS], offers: [], available: [] };
+    case 'documents-broken':
+      return { used: [FILES, { ...DOCUMENTS, state: 'broken', problem: 'content', provides: {}, script: null, icon: null, data: [] }], offers: [], available: [DOCUMENTS_LISTED] };
+    case 'held':
+      return { used: [FILES, DOCUMENTS_OLD], offers: [offer(DOCUMENTS_OLD, '1.0.1', 7_000_000, ['documents'])], available: [] };
+    case 'stopped':
+      return { used: [FILES, { ...DOCUMENTS, version: '1.0.0', withdrawn: 'security', stopped: true }], offers: [{ ...offer(DOCUMENTS, '1.0.1', 7_000_000), current: '1.0.0' }], available: [] };
+    case 'stopped-waiting':
+      return { used: [FILES, { ...DOCUMENTS, withdrawn: 'security', stopped: true }], offers: [], available: [] };
+    case 'fault':
+      return { used: [{ ...FILES, withdrawn: 'fault' }], offers: [offer(FILES, '1.0.1', 4_300)], available: [] };
+    case 'new-access':
+      return { used: [FILES], offers: [offer(FILES, '1.1.0', 5_100, ['accounts', 'bookings', 'documents'])], available: [] };
+    case 'files-missing':
+      return { used: [], offers: [], available: [FILES_LISTED] };
+    default:
+      return { used: [FILES], offers: [], available: [] };
+  }
 }
 
 export function installFakeModules(state: ModulesPreviewState | null) {
@@ -74,43 +154,50 @@ export function installFakeModules(state: ModulesPreviewState | null) {
     return;
   }
   let now = state;
-  let version = '1.0.0';
-  // Whether the Documents module is in use, and whether the list has it.
-  let documents = state.startsWith('documents');
-  // Its copy no longer passes: the list has it to install anew.
-  let spoilt = state === 'documents-broken';
-  const lists = state.startsWith('more') || state.startsWith('documents');
+  let banksVersion = BANKS.version!;
+  let { used, offers, available } = start(state);
+  const status = (): ModulesStatus => {
+    const bad = now === 'broken' || now === 'stuck';
+    const banks: ModuleInUse = bad || now === 'missing'
+      ? { ...BANKS, version: now === 'missing' ? null : BANKS.version, name: {}, summary: {}, kind: null, state: bad ? 'broken' : 'missing', problem: bad ? 'content' : 'missing', signedBy: null, bytes: 0, files: 0, publisher: null, dir: now === 'missing' ? null : BANKS.dir, icon: null }
+      : { ...BANKS, version: banksVersion };
+    return { core: '1.2.0', generation: 1, confirmed: true, previous: null, previousCreated: null, usable: banks.state === 'ok', modules: [banks, ...used] };
+  };
   window.electronModules = {
     status: async () => {
       if (now === 'unreadable') throw new Error('io');
-      return status(now, version, documents, spoilt);
+      return status();
     },
-    check: async () => {
-      const offered = now.startsWith('update');
-      return {
-        channel: 'next',
-        listed: [{ id: BANKS.id, version: offered ? OFFER.version : version }, ...(lists ? [{ id: DOCUMENTS.id, version: DOCUMENTS_LISTED.version }] : [])],
-        offers: offered && version === '1.0.0' ? [OFFER] : [],
-        available: lists && (!documents || spoilt) ? [DOCUMENTS_LISTED] : [],
-      };
-    },
+    check: async () => ({
+      channel: 'next',
+      listed: [BANKS, FILES, DOCUMENTS].map((mod) => ({ id: mod.id, version: offers.find((o) => o.id === mod.id)?.version ?? (mod.id === BANKS.id ? banksVersion : used.find((u) => u.id === mod.id)?.version ?? mod.version!) })),
+      offers,
+      available,
+    }),
     install: (id) => new Promise((resolve, reject) => setTimeout(() => {
       if (now === 'update-offline' || now === 'more-offline') return reject('network');
       if (now === 'update-refused') return reject('signature');
-      if (id === DOCUMENTS.id) [documents, spoilt] = [true, false];
-      else version = OFFER.version;
-      resolve(status(now, version, documents, spoilt));
+      const taken = offers.find((o) => o.id === id);
+      const fresh = [DOCUMENTS, FILES].find((mod) => mod.id === id);
+      if (id === BANKS.id && taken) banksVersion = taken.version;
+      else if (fresh) used = [...used.filter((mod) => mod.id !== id), taken ? { ...fresh, version: taken.version, data: taken.data } : fresh];
+      offers = offers.filter((o) => o.id !== id);
+      available = available.filter((mod) => mod.id !== id);
+      resolve(status());
     }, 900)),
     remove: (id) => new Promise((resolve, reject) => setTimeout(() => {
-      if (id !== DOCUMENTS.id) return reject('unsupported');
-      [documents, spoilt] = [false, false];
-      resolve(status(now, version, documents, spoilt));
+      const gone = used.find((mod) => mod.id === id);
+      if (!gone) return reject('unsupported');
+      used = used.filter((mod) => mod.id !== id);
+      offers = offers.filter((o) => o.id !== id);
+      available = [...available.filter((mod) => mod.id !== id), id === FILES.id ? FILES_LISTED : DOCUMENTS_LISTED];
+      resolve(status());
     }, 400)),
     // The preview holds no module's files.
     read: async () => Promise.reject('missing'),
     repair: () => new Promise((resolve) => setTimeout(() => {
       if (now !== 'stuck') now = 'ok';
-      resolve(status(now, version, documents, spoilt));
+      resolve(status());
     }, 900)),
   };
   resetModules();

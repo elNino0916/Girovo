@@ -47,6 +47,8 @@ pub const REQUIRED: [&str; 1] = ["girovo-bankdata-de"];
 const SEEDS_DIR: &str = "modules";
 /// The manifests of the packages this build brought unsigned, by SHA-256 (build.rs reads modules/seeds.json). Empty when they are signed.
 const SEED_PINS: &str = env!("GIROVO_SEED_PINS");
+/// The serial of the module list this build was made with (build.rs): no older list is taken.
+const LIST_FLOOR: &str = env!("GIROVO_LIST_FLOOR");
 
 /// Where the channels' module lists lie: girovo.de hands out the lists of the modules' repository, each with its signatures (the website's src/modules.ts).
 const LIST_BASE: &str = "https://girovo.de/modules/v1/";
@@ -232,9 +234,15 @@ pub fn modules_status(state: tauri::State<'_, Modules>) -> Result<Status, String
 
 /// One file of a module in use, checked against its signed manifest on the
 /// way out. A refusal is its reason's name ("missing", "content", "signature", …).
+/// A version its publisher took back for security hands out nothing ("withdrawn").
 #[tauri::command(async)]
 pub fn module_read(state: tauri::State<'_, Modules>, id: String, path: String) -> Result<tauri::ipc::Response, String> {
-  match state.store()?.read(&id, &path) {
+  let store = state.store()?;
+  if store.stopped(&id, &REQUIRED) {
+    eprintln!("[modules] {id}/{path}: this version was taken back for security");
+    return Err("withdrawn".into());
+  }
+  match store.read(&id, &path) {
     Ok(bytes) => Ok(tauri::ipc::Response::new(bytes)),
     Err(problem) => {
       eprintln!("[modules] {id}/{path}: {problem}");
@@ -301,7 +309,7 @@ async fn look(app: &tauri::AppHandle) -> Result<Look, String> {
     let policy = policy();
     let read = girovo_core::list::unwrap(&answer).and_then(|(list, signatures)| girovo_core::list::verify(&list, &signatures, &policy.keys, &policy.accept, channel));
     let found = read.and_then(|(list, _)| {
-      store.note_list(&list)?;
+      store.note_list(&list, LIST_FLOOR.parse().unwrap_or(0))?;
       Ok(Look {
         channel: Some(channel),
         listed: list.modules.iter().map(|entry| Listed { id: entry.id.clone(), version: entry.version.clone() }).collect(),

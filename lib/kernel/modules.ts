@@ -6,8 +6,10 @@
 // list may name a module to install (docs/modules.md, "Code modules").
 
 import type { ModuleAvailable, ModuleInUse, ModulesStatus } from '@/types/electron-window';
-import { ModuleHost, type Remote } from './host';
-import { serves } from './protocol';
+import { CONTRACT_DATA, notGranted } from '../contracts/index.ts';
+import { SealedWorker } from './frame.ts';
+import { ModuleHost, type Remote } from './host.ts';
+import { serves } from './protocol.ts';
 
 /** The kernel's worker script, beside the page (scripts/build-kernel.mjs). */
 const WORKER_URL = '/module-worker.js';
@@ -24,9 +26,30 @@ export class NoProvider extends Error {
   }
 }
 
-/** The module in use that offers `contract` at `major` and passes its check. */
+const offers = (m: ModuleInUse, contract: string, major: number): boolean =>
+  m.state === 'ok' && !!m.version && !!m.script && !!m.provides[contract] && serves(m.provides[contract], major);
+
+/**
+ * Why a module in use is not asked for `contract`: its version was taken
+ * back for security ('stopped'), or its manifest does not name the data the
+ * contract carries ('access'). Null when it can be asked.
+ */
+export function heldBack(module: ModuleInUse, contract: string): 'stopped' | 'access' | null {
+  if (module.stopped) return 'stopped';
+  return notGranted(contract, module.data ?? [])?.length === 0 ? null : 'access';
+}
+
+/** The module in use that offers `contract` at `major`, passes its check and can be asked. */
 export function providerOf(status: ModulesStatus | null, contract: string, major: number): ModuleInUse | null {
-  return status?.modules.find((m) => m.state === 'ok' && !!m.version && !!m.script && !!m.provides[contract] && serves(m.provides[contract], major)) ?? null;
+  return status?.modules.find((m) => offers(m, contract, major) && !heldBack(m, contract)) ?? null;
+}
+
+/** The module in use that offers `contract` and is held back, with the reason: a newer version of it is what helps. */
+export function heldProvider(status: ModulesStatus | null, contract: string, major: number): { module: ModuleInUse; why: 'stopped' | 'access' } | null {
+  if (providerOf(status, contract, major)) return null;
+  const module = status?.modules.find((m) => offers(m, contract, major));
+  const why = module ? heldBack(module, contract) : null;
+  return module && why ? { module, why } : null;
 }
 
 /** The module the channel's list has for `contract` at `major`, when none is in use. */
@@ -46,7 +69,10 @@ export async function openContract(status: ModulesStatus | null, contract: strin
   host ??= new ModuleHost({
     workerUrl: WORKER_URL,
     core: status.core,
+    carries: (name) => (Object.prototype.hasOwnProperty.call(CONTRACT_DATA, name) ? CONTRACT_DATA[name] : null),
     log: (id, level, message) => console[level](`[module ${id}] ${message}`),
+    // Behind the wall: a frame of no origin, under a policy with no address in it.
+    spawn: (url, name) => new SealedWorker(url, name),
   });
   const { id } = module;
   return host.use(
@@ -55,6 +81,7 @@ export async function openContract(status: ModulesStatus | null, contract: strin
       version: module.version,
       entry: module.script,
       provides: module.provides,
+      data: module.data ?? [],
       read: async (path) => {
         const bytes = (await bridge.read(id, path)) as ArrayBuffer | ArrayBufferView;
         // The worker takes the buffer over: a view's own bytes, never a larger buffer it looks into.

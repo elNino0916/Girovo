@@ -4,13 +4,17 @@
 //
 // The one way bookings come in other than from the bank's FinTS answer — and
 // still not from the browser: it hands over the file the bank made, and the
-// server reads it. Only while the login keeps its Umsätze (the vault's
+// server reads it. On the desktop a CSV is read by the module that offers
+// bookings.files, behind the kernel's wall, and what it read comes here in
+// the file's place (`file`): held to its form and cleaned booking by booking
+// like anything that comes in, so a module can hand over nothing a file
+// could not. Only while the login keeps its Umsätze (the vault's
 // choice), and only into days not kept yet: what the bank delivered over
 // FinTS is never replaced by a file. Nothing of a file is ever logged.
 
 import { boundedBody, fail, json, sessionExpired, wrap } from '@/lib/api';
 import { localKey } from '@/lib/account-key';
-import { IMPORT_MAX_BYTES, importHistory, importSpan, matchAccount } from '@/lib/bank-import';
+import { IMPORT_MAX_BYTES, csvFileFrom, fromCsvFile, importHistory, importSpan, matchAccount } from '@/lib/bank-import';
 import { parseBankExport } from '@/lib/bank-import-fints';
 import { isoDate } from '@/lib/format';
 import { HistoryError, fillKeptGaps } from '@/lib/history-store';
@@ -21,10 +25,13 @@ import { getSession } from '@/lib/session';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type ImportBody = { sessionId: string; op: 'inspect' | 'import'; text?: unknown; accountNumber?: unknown };
+type ImportBody = { sessionId: string; op: 'inspect' | 'import'; text?: unknown; file?: unknown; accountNumber?: unknown };
+
+/** A reading names each booking's fields, so it is larger than the file it came from. */
+const READING_ROOM = 4;
 
 export const POST = wrap(async (req: Request) => {
-  const b = await boundedBody<ImportBody>(req, IMPORT_MAX_BYTES + 64 * 1024);
+  const b = await boundedBody<ImportBody>(req, IMPORT_MAX_BYTES * READING_ROOM + 64 * 1024);
   const words = msgs().history.import.server;
   if (!b) return fail(words.tooLarge, 413);
   const s = getSession(b.sessionId);
@@ -32,7 +39,14 @@ export const POST = wrap(async (req: Request) => {
 
   let parsed;
   try {
-    parsed = typeof b.text === 'string' ? parseBankExport(b.text) : null;
+    if (typeof b.text === 'string') {
+      // A file's text keeps its own bound; only a module's reading gets the room above it.
+      if (b.text.length > IMPORT_MAX_BYTES) return fail(words.tooLarge, 413);
+      parsed = parseBankExport(b.text);
+    } else {
+      const file = csvFileFrom(b.file);
+      parsed = file ? fromCsvFile(file) : null;
+    }
   } catch {
     // The parser's message could quote the file: only the refusal goes out.
     parsed = null;

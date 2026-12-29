@@ -412,6 +412,12 @@ export const de = {
     /** `count` is `n`, formatted. */
     saved: (n: number, count: string) => `${count} ${n === 1 ? 'Umsatz' : 'Umsätze'} als CSV-Datei gespeichert.`,
     notSaved: 'Die CSV-Datei konnte nicht gespeichert werden.',
+    /** The desktop, with no module in use that writes the file (components/modules/ModuleAsk.tsx). */
+    module: {
+      title: 'CSV-Export',
+      needs: (name: string, size: string) => (size ? `Für den Export fehlt das Modul ${name} (${size}).` : `Für den Export fehlt das Modul ${name}.`),
+      needsOne: 'Für den Export fehlt ein Modul.',
+    },
   },
 
   /** Why there is no Kontoauszug yet. */
@@ -845,6 +851,11 @@ export const en: typeof de = {
     notCreated: 'The CSV file could not be created.',
     saved: (n, count) => `${count} ${n === 1 ? 'transaction' : 'transactions'} saved as a CSV file.`,
     notSaved: 'The CSV file could not be saved.',
+    module: {
+      title: 'CSV export',
+      needs: (name, size) => (size ? `The export needs the ${name} module (${size}).` : `The export needs the ${name} module.`),
+      needsOne: 'The export needs another module.',
+    },
   },
 
   statementHint: {

@@ -5,13 +5,22 @@
 // how many, which days, which account — and only then added, to the days the
 // kept Umsätze do not cover yet. Offered while "Umsätze behalten" is on: the
 // kept history is where they go.
+//
+// On the desktop a CSV is read by the module that offers bookings.files
+// (../modules/files.ts). Where it is missing the dialog says so and offers
+// it, and reads the file once it is there. An MT940 or camt file needs no
+// module: Girovo reads those with its banking's own parser.
 
 import { useRef, useState } from 'react';
+import { detectFormat } from '@/lib/bank-import';
 import { fmtDate } from '@/lib/format';
 import { useT } from '@/lib/i18n/react';
-import { useFints, type ImportInfo } from '../FintsProvider';
+import { useFints, type BankFile, type ImportInfo } from '../FintsProvider';
 import { FileIcon, UploadIcon } from '../icons';
 import { Alert, Button, Dialog, Select, Spinner } from '../ui';
+import { BOOKINGS_FILES, BOOKINGS_FILES_MAJOR, BOOKINGS_FILES_TOO_LARGE, readCsvFile } from '../modules/files';
+import { ModuleNeeded } from '../modules/ModuleNeeded';
+import { hasModulesBridge } from './modules-store';
 import { ActionItem } from './rows';
 
 /** A file's text whatever the bank wrote it in: UTF-8 if it is that, else Windows-1252, which German banks' CSVs mostly are. */
@@ -41,7 +50,9 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const words = t.history.import;
   const [file, setFile] = useState<File | null>(null);
-  const [text, setText] = useState<string | null>(null);
+  const [source, setSource] = useState<BankFile | null>(null);
+  // A CSV was chosen and no module in use reads it.
+  const [needsModule, setNeedsModule] = useState(false);
   const [info, setInfo] = useState<ImportInfo | null>(null);
   const [account, setAccount] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -57,11 +68,34 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
     setInfo(null);
     setError(null);
     setDone(null);
+    setSource(null);
+    setNeedsModule(false);
     setBusy('read');
     try {
       const content = await fileText(f);
-      setText(content);
-      const r = await inspectBankFile(content);
+      let given: BankFile = { text: content };
+      // Where there are modules, one of them reads a CSV. Any other file is Girovo's own to read.
+      if (hasModulesBridge() && detectFormat(content) === 'csv') {
+        let read: Awaited<ReturnType<typeof readCsvFile>>;
+        try {
+          read = await readCsvFile(content);
+        } catch (err) {
+          // The module's own word for a file too large; anything else is the module's failure and says nothing of the file.
+          setError((err as { code?: string } | null)?.code === BOOKINGS_FILES_TOO_LARGE ? words.server.tooLarge : words.moduleFailed);
+          return;
+        }
+        if (read === 'missing') {
+          setNeedsModule(true);
+          return;
+        }
+        if (!read.file) {
+          setError(words.server.notReadable);
+          return;
+        }
+        given = { file: read.file };
+      }
+      setSource(given);
+      const r = await inspectBankFile(given);
       if (!r.ok) {
         setError(r.error);
         return;
@@ -76,10 +110,10 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   };
 
   const run = async () => {
-    if (!text || !account) return;
+    if (!source || !account) return;
     setBusy('import');
     setError(null);
-    const r = await importBankFile(text, account);
+    const r = await importBankFile(source, account);
     setBusy(null);
     if (!r.ok) {
       setError(r.error);
@@ -138,6 +172,10 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
 
       {busy === 'read' && (
         <p role="status" className="flex items-center gap-2 text-[14px] text-ink-2"><Spinner size={14} /> {words.reading}</p>
+      )}
+
+      {needsModule && file && !busy && (
+        <ModuleNeeded contract={BOOKINGS_FILES} major={BOOKINGS_FILES_MAJOR} purpose={words.module} className="mt-0" onInstalled={() => void read(file)} />
       )}
 
       {info && (

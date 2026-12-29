@@ -82,6 +82,12 @@ export const de = {
     done: (days: number, count: string) =>
       days ? `${nDe(days)} ${days === 1 ? 'Tag' : 'Tage'} mit ${count} ergänzt.` : 'Nichts Neues. Diese Tage sind schon gespeichert.',
     keepOff: 'Importieren geht nur, solange „Umsätze behalten“ an ist.',
+    moduleFailed: 'Die Datei konnte gerade nicht gelesen werden. Versuch es noch einmal.',
+    /** A CSV file on the desktop, with no module in use that reads it. */
+    module: {
+      needs: (name: string, size: string) => (size ? `Für CSV-Dateien fehlt das Modul ${name} (${size}).` : `Für CSV-Dateien fehlt das Modul ${name}.`),
+      needsOne: 'Für CSV-Dateien fehlt ein Modul.',
+    },
     server: {
       tooLarge: 'Die Datei ist zu groß.',
       notReadable: 'Diese Datei kann Girovo nicht lesen. Exportiere die Umsätze als CSV, camt.053 oder MT940.',
@@ -154,6 +160,11 @@ export const en: typeof de = {
     run: 'Import',
     done: (days, count) => (days ? `${nEn(days)} ${days === 1 ? 'day' : 'days'} with ${count} added.` : 'Nothing new. These days are already saved.'),
     keepOff: 'Importing only works while “Keep transactions” is on.',
+    moduleFailed: 'The file could not be read just now. Try again.',
+    module: {
+      needs: (name, size) => (size ? `CSV files need the ${name} module (${size}).` : `CSV files need the ${name} module.`),
+      needsOne: 'CSV files need another module.',
+    },
     server: {
       tooLarge: 'The file is too large.',
       notReadable: 'Girovo cannot read this file. Export the transactions as CSV, camt.053 or MT940.',

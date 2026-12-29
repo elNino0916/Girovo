@@ -21,7 +21,7 @@
 //                  &second=linked|loggedOut|remembered   a second bank in the view (Weitere Bank anmelden)
 //                  &update=available|ready|…  a fake desktop updater (./updater.ts)
 //                  &publisher=notInstalled|trusted|invalid|expired|mismatch  MT-Media als Herausgeber (./publisher.ts)
-//                  &modules=ok|broken|missing|stuck|unreadable|update|more|documents  Core's modules for Einstellungen → Updates (./modules.ts)
+//                  &modules=ok|broken|missing|stuck|unreadable|update|more|documents|held|stopped|fault|new-access|files-missing  Core's modules for Einstellungen → Updates (./modules.ts)
 //                  &gemma=absent|partial|downloading|ready|error|nano  Girovo AI's model (./gemma.ts)
 //                  &api=consent|consent-unknown|consent-mcp|apps  the Girovo API's dialog or its apps (./api.ts);
 //                       with view=settings&page=api, Einstellungen → Girovo API
@@ -51,6 +51,9 @@ import { Login } from '@/components/Login';
 import { Statement } from '@/components/Statement';
 import { TanMethodPicker } from '@/components/TanMethodPicker';
 import { TanWaitOverlay } from '@/components/TanWaitOverlay';
+import { msgs } from '@/lib/i18n';
+import { ModuleAsk, askForModule } from '@/components/modules/ModuleAsk';
+import { BOOKINGS_FILES, BOOKINGS_FILES_MAJOR } from '@/lib/contracts/bookings-files';
 import { Toasts } from '@/components/Toasts';
 import { UpdateLayer } from '@/components/updates/UpdateNotices';
 import { Intro, type IntroKind } from '@/components/shell/Intro';
@@ -1014,6 +1017,15 @@ const VIEWS: Record<string, ViewDef> = {
     options: { tab: 'contracts' },
   },
   inbox: { label: 'Mitteilungen', group: 'Dialoge', options: { open: 'inbox' } },
+  // The CSV export where no module in use writes the file; with &modules=files-missing (offered), =new-access… as the list has it.
+  'export-module': {
+    label: 'CSV-Export, Modul fehlt', group: 'Dialoge',
+    script: async (c) => {
+      const words = msgs().shell.csv.module;
+      void askForModule({ contract: BOOKINGS_FILES, major: BOOKINGS_FILES_MAJOR, title: words.title, purpose: words });
+      await c.poll(() => [...document.querySelectorAll('[role="dialog"]')].some(visible), 4000);
+    },
+  },
   palette: { label: 'Suche (Strg K)', group: 'Dialoge', options: { open: 'palette' } },
   // "ab" no longer reaches Abmelden; "abm" does, last, under "Sitzung".
   'palette-ab': { label: 'Suche „ab“', group: 'Dialoge', options: { open: 'palette' }, script: paletteQuery('ab') },
@@ -1884,6 +1896,7 @@ export default function DesignPreview({ searchParams }: { searchParams: Promise<
             <TanWaitOverlay />
             <UpdateLayer />
             <Toasts />
+            <ModuleAsk />
             {def.newInSeven && <NewInSeven preview={{ at: Number(one(params.page)) || 0 }} />}
             {def.intro && <Intro preview={{ kind: def.intro, at: Number.isFinite(introAt) && one(params.t) ? introAt : undefined }} />}
           </div>

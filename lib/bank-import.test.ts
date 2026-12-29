@@ -1,7 +1,7 @@
 import './__fixtures__/tz.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detectFormat, importHistory, importSpan, matchAccount, parseCsvExport, readAmount, readDate } from './bank-import.ts';
+import { csvFileFrom, detectFormat, fromCsvFile, importHistory, importSpan, matchAccount, parseCsvExport, readAmount, readDate } from './bank-import.ts';
 import { transactionsToCsv } from './csv.ts';
 import type { SerializedAccount, SerializedTransaction } from './fints-types';
 import { bookingDay } from './history.ts';
@@ -262,4 +262,28 @@ test('an apostrophe comes off only in front of = + - @; any other one is the tex
     ["'s-Hertogenbosch BV", "'n Abend", "'REF"],
     ['+ONE Fitness', '-10 % Rabatt', '-A-4711'],
   ]);
+});
+
+test('a module\'s reading carries what a CSV row can say and nothing more', () => {
+  const row = { entryDate: '2026-01-02', valueDate: '2026-01-03', amount: -12.5, currency: 'eur', purpose: 'Einkauf', remoteName: 'REWE' };
+  const read = (bookings: unknown[], extra: Record<string, unknown> = {}) => {
+    const file = csvFileFrom({ format: 'csv', bookings, account: 'de12 3456', skipped: 1, ...extra });
+    assert.ok(file);
+    return fromCsvFile(file);
+  };
+  const plain = read([row]);
+  assert.equal(plain.txs.length, 1);
+  assert.equal(plain.account, 'DE123456');
+  // What only the bank says of a booking is dropped: its own day, and what was read out of a purpose.
+  const more = read([{ ...row, bankDay: '2025-12-31', fromPurpose: 'old', rawPurpose: 'another purpose', transactionCode: '999', bankReference: 'X' }]);
+  assert.deepEqual(more.txs, plain.txs);
+  // A day is a day, an amount a number: anything else is no booking and counts as skipped.
+  const bad = read([{ ...row, entryDate: '2026-01-02T00:00:00Z' }, { ...row, amount: '12' }, { ...row, amount: Number.NaN }, null, 'row', row]);
+  assert.equal(bad.txs.length, 1);
+  assert.equal(bad.skipped, 6);
+  // An over-long text is cut.
+  const long = read([{ ...row, purpose: 'x'.repeat(100_000) }]);
+  assert.ok((long.txs[0].purpose ?? '').length <= 4096);
+  // What is no reading at all.
+  for (const value of [null, [], { format: 'mt940', bookings: [] }, { format: 'csv', bookings: 'rows' }]) assert.equal(csvFileFrom(value), null);
 });

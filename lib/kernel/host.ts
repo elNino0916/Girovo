@@ -23,6 +23,8 @@ export type ModuleSource = {
   entry: string;
   /** Contract → version, as the signed manifest says. */
   provides: Record<string, string>;
+  /** The kinds of the user's data the signed manifest asks for. */
+  data?: readonly string[];
   /** One file of the package, checked against the manifest by whoever hands it out. */
   read(path: string): Promise<ArrayBuffer>;
 };
@@ -65,7 +67,14 @@ export type HostOptions = {
   /** How long a call may take unless it says otherwise. */
   callMs?: number;
   log?(module: string, level: 'info' | 'warn' | 'error', message: string): void;
-  /** For tests: how a worker is made. */
+  /**
+   * The kinds of data a contract's calls carry to a module, or null for a
+   * contract the app does not know. With this set, a module is asked only
+   * for a known contract whose kinds its manifest names. Left out, nothing
+   * is checked: the tests' hosts.
+   */
+  carries?(contract: string): readonly string[] | null;
+  /** How a worker is made: the app's is sealed in a frame (frame.ts). */
   spawn?(url: string, name: string): WorkerLike;
 };
 
@@ -120,6 +129,16 @@ export class ModuleHost {
    * a ContractFailure when the module does not come up or does not offer it.
    */
   async use(source: ModuleSource, name: string): Promise<Remote> {
+    // Before the module's script runs at all: what it was not granted, it is not asked for.
+    const carried = this.options.carries ? this.options.carries(name) : [];
+    const lacking = carried?.filter((kind) => !(source.data ?? []).includes(kind));
+    if (!carried || lacking?.length) {
+      throw new ContractFailure({
+        code: 'kernel.not-granted',
+        message: carried ? `${source.id} was not granted ${lacking?.join(', ')}, which ${name} carries` : `${name} is no contract Girovo knows`,
+        retry: 'never',
+      });
+    }
     let run = this.running.get(source.id);
     // Another version is in use by now: the old worker goes once nothing waits on it.
     if (run && run.source.version !== source.version && run.waiting.size === 0) {

@@ -16,7 +16,7 @@
 // "Entfernen" takes out again (docs/modules.md, "Code modules").
 
 import { useSyncExternalStore } from 'react';
-import { availableFor, providerOf, stopModule } from '@/lib/kernel/modules';
+import { availableFor, heldProvider, providerOf, stopModule } from '@/lib/kernel/modules';
 import type { ModuleAvailable, ModuleInUse, ModuleOffer, ModulesStatus } from '@/types/electron-window';
 
 /** A look by itself is left out this soon after another: "Nach Updates suchen" looks, and so does the app's check it starts. */
@@ -115,8 +115,8 @@ export const passes = (status: ModulesStatus): boolean => status.modules.every((
 /** Looks at every module again, and at the channel's list for newer versions: the user asked. */
 export function checkModules(): void {
   if (state.busy || state.installing || !hasModulesBridge()) return;
-  void read('check');
-  void lookForModuleUpdates();
+  // One after the other: the look reads the modules anew once the list is noted, and that reading is the one that stays.
+  void read('check').then(() => lookForModuleUpdates());
 }
 
 /** Takes the installer's packages again, then says how the modules fare. */
@@ -143,11 +143,16 @@ export function lookForModuleUpdates(): Promise<void> {
   look = (async () => {
     try {
       const { listed, offers, available } = await bridge.check();
+      // The list may have taken a version back, or given one back: what Core says of the modules in use is read anew.
+      const status = await bridge.status().catch(() => null);
       // Another bridge took this one's place meanwhile (the design preview): its answer is stale.
       if (run !== lookRun) return;
       look = null;
       if (state.installing) return set({ looking: false });
+      // A version stopped just now: a worker still running it ends.
+      for (const module of status?.modules ?? []) if (module.stopped) stopModule(module.id);
       set({
+        ...(status ? { status, unreadable: false } : {}),
         looking: false,
         looked: Date.now(),
         lookFailed: false,
@@ -196,29 +201,40 @@ export async function installModule(id: string, version: string): Promise<void> 
 }
 
 /**
- * Installs the module that offers `contract`, on the user's word at the
- * feature that needs it. Looks at the channel's list first when no look has
- * told of one. Says how it went: 'offline' when the list or the package
- * could not be had, 'unavailable' when the channel has no such module.
+ * What would bring `contract` into use, as the last look told it: the newer
+ * version of a module in use that is held back (its version taken back, or
+ * from before modules named their data), else a module that is not in use
+ * yet. It names the data that version is handed, which is shown before it
+ * is installed.
  */
-export async function installProvider(contract: string, major: number): Promise<'installed' | 'offline' | 'unavailable' | 'failed'> {
-  if (!hasModulesBridge()) return 'unavailable';
+export function offerFor(
+  modules: ModulesState,
+  contract: string,
+  major: number,
+): { id: string; version: string; bytes: number; data: string[] } | null {
+  const held = heldProvider(modules.status, contract, major);
+  return held ? openOffers(modules).find((o) => o.id === held.module.id) ?? null : availableFor(modules.available, contract, major);
+}
+
+/** Looks at the channel's list for what would bring `contract` into use. Installs nothing. */
+export async function findOffer(contract: string, major: number): Promise<'found' | 'offline' | 'unavailable'> {
+  await lookForModuleUpdates();
+  return offerFor(state, contract, major) ? 'found' : state.lookFailed ? 'offline' : 'unavailable';
+}
+
+/**
+ * Installs the very version a feature's line offered, on the user's word.
+ * 'changed': the channel has another version by now. Nothing was installed,
+ * a look is done, and the line shows what it brought.
+ */
+export async function installOffered(offer: { id: string; version: string }, contract: string, major: number): Promise<'installed' | 'offline' | 'changed' | 'failed'> {
+  if (!hasModulesBridge()) return 'failed';
   if (providerOf(state.status, contract, major)) return 'installed';
-  // Twice at most: the channel may offer another version by now than the one the last look told.
-  for (let round = 0; round < 2; round += 1) {
-    let offer = availableFor(state.available, contract, major);
-    if (!offer || round > 0) {
-      await lookForModuleUpdates();
-      offer = availableFor(state.available, contract, major);
-    }
-    if (!offer) return state.lookFailed ? 'offline' : 'unavailable';
-    await installModule(offer.id, offer.version);
-    if (providerOf(state.status, contract, major)) return 'installed';
-    if (state.installFailed) return state.installFailed.reason === 'network' ? 'offline' : 'failed';
-    // Neither installed nor failed: the channel offers something else by now, and a look is under way.
-    await look;
-  }
-  return 'failed';
+  await installModule(offer.id, offer.version);
+  if (providerOf(state.status, contract, major)) return 'installed';
+  if (state.installFailed) return state.installFailed.reason === 'network' ? 'offline' : 'failed';
+  await look;
+  return 'changed';
 }
 
 /**
@@ -246,9 +262,12 @@ export async function removeModule(id: string): Promise<void> {
   try {
     const status = await bridge.remove(id);
     stopModule(id);
-    // What Core said of it while it was in use is what the list would say: no look is needed to offer it again.
-    const again: ModuleAvailable | null = module.version
-      ? { id, version: state.newest[id] ?? module.version, name: module.name, summary: module.summary, provides: module.provides, bytes: 0 }
+    // What Core said of it while it was in use is what the list says of that version: no look is needed to offer it again.
+    // Where the list has another version by now, only a look knows what that one is handed.
+    // A version the list took back is offered to nobody: only a look knows whether there is another.
+    const same = !!module.version && !module.withdrawn && (!state.newest[id] || state.newest[id] === module.version);
+    const again: ModuleAvailable | null = same
+      ? { id, version: module.version!, name: module.name, summary: module.summary, provides: module.provides, bytes: 0, icon: module.icon ?? null, data: module.data ?? [] }
       : null;
     set({
       status,
@@ -258,6 +277,7 @@ export async function removeModule(id: string): Promise<void> {
       available: again ? [...state.available.filter((a) => a.id !== id), again] : state.available,
       installed: state.installed.filter((i) => i !== id),
     });
+    if (!same) void lookForModuleUpdates();
   } catch {
     set({ removing: null, removeFailed: id });
   }

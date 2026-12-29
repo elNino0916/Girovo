@@ -7,8 +7,8 @@
 
 import { useLocale, useT } from '@/lib/i18n/react';
 import { useFints } from '../FintsProvider';
-import { ArchiveIcon } from '../icons';
-import { Button } from '../ui';
+import { ModuleIcon } from '../modules/ModuleIcon';
+import { Button, cx } from '../ui';
 import { openOffers, useModules } from './modules-store';
 
 export function ModuleInboxCards() {
@@ -23,12 +23,12 @@ export function ModuleInboxCards() {
     const name = module?.name[locale] || module?.name.de || (words.names as Record<string, string>)[offer.id] || offer.id;
     return (
       <div key={offer.id} className="flex items-start gap-3">
-        <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-inset text-ink-2">
-          <ArchiveIcon size={16} />
+        <span aria-hidden className={cx('mt-0.5 grid size-8 shrink-0 place-items-center', !module?.icon && 'rounded-full bg-inset text-ink-2')}>
+          <ModuleIcon svg={module?.icon} size={32} />
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-[14.5px] leading-snug font-semibold text-ink">{words.inboxTitle(name, offer.version)}</p>
-          <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{words.inboxHint}</p>
+          <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{module?.withdrawn ? words.inboxTaken[module.withdrawn] : words.inboxHint}</p>
           <Button
             variant="tertiary"
             size="xs"

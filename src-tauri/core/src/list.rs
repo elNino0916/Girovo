@@ -22,8 +22,15 @@ use serde_json::Value;
 
 use crate::sign::{self, Signer, TrustedKey};
 use crate::version::Version;
-use crate::manifest::Texts;
+use crate::manifest::{ICON_MAX_BYTES, Texts};
 use crate::{Code, Problem, Result, json, manifest};
+
+impl List {
+  /// Whether this list takes `version` of `id` back, for whatever reason.
+  pub fn takes_back(&self, id: &str, version: &str) -> bool {
+    self.withdrawn.iter().any(|taken| taken.id == id && taken.version == version)
+  }
+}
 
 pub const FORMAT: &str = "girovo-module-list";
 pub const FORMAT_VERSION: u64 = 1;
@@ -61,6 +68,44 @@ pub struct Entry {
   /// module to offer when a feature asks for a contract nothing in use has.
   #[serde(default)]
   pub provides: BTreeMap<String, String>,
+  /// The module's icon, the SVG's own text as its package holds it: what is
+  /// drawn for a module that is not installed yet.
+  #[serde(default)]
+  pub icon: Option<String>,
+  /// What the module asks to be let near, as its manifest says it: shown
+  /// before an install, and the package fetched has to ask for just that.
+  #[serde(default)]
+  pub permissions: Listed,
+}
+
+/// What a list entry says its module asks to be let near. A manifest is
+/// read strictly; a list is read by every Core at once, so a key a later
+/// Core adds here is skipped. The entry's `core` range keeps a module that
+/// needs it from this Core.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Listed {
+  #[serde(default)]
+  pub data: Vec<String>,
+}
+
+impl Listed {
+  /// The kinds named, in one order whatever order they were written in.
+  pub fn kinds(&self) -> Vec<String> {
+    let mut kinds = self.data.clone();
+    kinds.sort();
+    kinds.dedup();
+    kinds
+  }
+}
+
+/// A version taken back by its publisher. One taken back for `security`
+/// is no longer run; any other is warned of.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
+pub struct Withdrawn {
+  pub id: String,
+  pub version: String,
+  #[serde(default)]
+  pub security: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -74,6 +119,9 @@ pub struct List {
   /// When it was made, in seconds.
   pub issued: u64,
   pub modules: Vec<Entry>,
+  /// Versions taken back. A later list that leaves one out gives it back.
+  #[serde(default)]
+  pub withdrawn: Vec<Withdrawn>,
 }
 
 fn bad(detail: impl Into<String>) -> Problem {
@@ -113,6 +161,22 @@ pub fn parse(bytes: &[u8]) -> Result<List> {
     }
     if !entry.package.url.starts_with("https://") || entry.package.url.len() > 2000 || entry.package.url.bytes().any(|b| b.is_ascii_control() || b == b' ') {
       return Err(bad(format!("{named} lies at no https address")));
+    }
+    if entry.icon.as_ref().is_some_and(|icon| icon.is_empty() || icon.len() as u64 > ICON_MAX_BYTES) {
+      return Err(bad(format!("{named} brings an icon no module has")));
+    }
+    // Kinds this Core does not know are for a later Core, whose range the entry names: only their form is held.
+    let kinds = &entry.permissions.data;
+    if kinds.len() > 32 || kinds.iter().any(|kind| kind.is_empty() || kind.len() > 32 || !kind.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')) {
+      return Err(bad(format!("{named} asks for something that is no kind of data")));
+    }
+  }
+  if list.withdrawn.len() > MAX_MODULES {
+    return Err(bad("too many versions taken back in one list"));
+  }
+  for taken in &list.withdrawn {
+    if !manifest::valid_id(&taken.id) || Version::parse(&taken.version).is_none() {
+      return Err(bad(format!("\"{} {}\" is no module version to take back", taken.id, taken.version)));
     }
   }
   Ok(list)
@@ -179,6 +243,14 @@ pub(crate) mod tests {
     }
     let list = serde_json::json!({ "format": FORMAT, "formatVersion": FORMAT_VERSION, "channel": channel, "serial": serial, "issued": 1_798_560_000u64, "modules": [entry] });
     serde_json::to_vec_pretty(&list).unwrap()
+  }
+
+  #[test]
+  fn a_key_a_later_core_adds_to_an_entrys_permissions_is_skipped() {
+    let mut list: Value = serde_json::from_slice(&sample("next")).unwrap();
+    list["modules"][0]["permissions"] = serde_json::json!({ "data": ["bookings", "accounts", "bookings"], "network": ["example.org"] });
+    let read = parse(&serde_json::to_vec(&list).unwrap()).unwrap();
+    assert_eq!(read.modules[0].permissions.kinds(), ["accounts", "bookings"]);
   }
 
   #[test]

@@ -95,6 +95,14 @@ export type ModuleInUse = {
   provides: Record<string, string>;
   /** The script a code module runs, a path among its files; null for a module without code. */
   script: string | null;
+  /** Its own icon, an SVG's text; null when it brings none. */
+  icon: string | null;
+  /** The kinds of the user's data it works with ("documents", "bookings", "accounts"), sorted. */
+  data: string[];
+  /** Set when its publisher took this version back: for security, or as faulty. */
+  withdrawn: 'security' | 'fault' | null;
+  /** Taken back for security and not run any more. Never true of a module Girovo needs. */
+  stopped: boolean;
 };
 
 /** A module the channel's list has that is not in use here (src-tauri/core/src/store.rs Available). */
@@ -108,6 +116,10 @@ export type ModuleAvailable = {
   provides: Record<string, string>;
   /** The package's size. */
   bytes: number;
+  /** Its own icon, an SVG's text, as the list brings it. */
+  icon: string | null;
+  /** The kinds of the user's data it works with, sorted. */
+  data: string[];
 };
 
 /** A newer version of a module in use, as its channel's list offers it (src-tauri/core/src/store.rs Offer). */
@@ -118,6 +130,8 @@ export type ModuleOffer = {
   current: string;
   /** The package's size. */
   bytes: number;
+  /** The kinds of the user's data the newer version works with, sorted. */
+  data: string[];
 };
 
 /** What a look at the channel's module list found (src-tauri/src/modules.rs Look). */

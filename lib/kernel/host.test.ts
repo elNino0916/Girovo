@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ContractFailure, ModuleHost, type ModuleSource, type WorkerLike } from './host.ts';
+import { heldProvider, providerOf } from './modules.ts';
 import { buffersIn, parseOffer, serves, type FromWorker, type ToWorker } from './protocol.ts';
 
 /** A worker whose module is a function: it answers what the host sends. */
@@ -240,4 +241,49 @@ test('what a contract version serves, and how an offer is read', () => {
   assert.equal(parseOffer('documents.read'), null);
   const a = new ArrayBuffer(1);
   assert.deepEqual(buffersIn({ a, list: [a, { view: new Uint8Array(4) }] }).length >= 1, true);
+});
+
+test('a module is asked only for a contract whose data its manifest names, and its script is not started for any other', async () => {
+  const workers: FakeWorker[] = [];
+  const host = new ModuleHost({
+    workerUrl: '/module-worker.js',
+    core: '1.2.0',
+    idleMs: 0,
+    carries: (contract) => ({ 'echo.say': ['bookings', 'accounts'], 'echo.plain': [] } as Record<string, string[]>)[contract] ?? null,
+    spawn: () => {
+      const worker = new FakeWorker(echo({ 'echo.say': '1.0.0', 'echo.plain': '1.0.0', 'echo.unknown': '1.0.0' }));
+      workers.push(worker);
+      return worker;
+    },
+  });
+  const offered = { 'echo.say': '1.0.0', 'echo.plain': '1.0.0', 'echo.unknown': '1.0.0' };
+  await assert.rejects(host.use(source(offered), 'echo.say'), failure('kernel.not-granted'));
+  await assert.rejects(host.use({ ...source(offered), data: ['bookings'] }, 'echo.say'), failure('kernel.not-granted'));
+  // A contract the app does not know carries who knows what: nobody is asked for it.
+  await assert.rejects(host.use({ ...source(offered), data: ['bookings', 'accounts', 'documents'] }, 'echo.unknown'), failure('kernel.not-granted'));
+  assert.equal(workers.length, 0);
+  const remote = await host.use({ ...source(offered), data: ['accounts', 'bookings'] }, 'echo.say');
+  assert.deepEqual(await remote.call('say', 1), { method: 'say', input: 1 });
+  // One that carries nothing needs no grant.
+  assert.equal((await host.use(source(offered), 'echo.plain')).contract, 'echo.plain');
+  host.stopAll();
+});
+
+test('which module in use is asked, and why another is held back', () => {
+  const module = (over: Record<string, unknown>) => ({
+    id: 'girovo-documents', version: '1.0.1', name: {}, summary: {}, kind: 'service', state: 'ok', problem: null, detail: null, signedBy: 'next', required: false,
+    bytes: 1, files: 1, publisher: 'MT-Media', dir: null, provides: { 'documents.read': '1.0.0' }, script: 'module.js', icon: null, data: ['documents'], withdrawn: null, stopped: false, ...over,
+  });
+  const status = (m: unknown) => ({ core: '1.2.0', generation: 1, confirmed: true, previous: null, previousCreated: null, usable: true, modules: [m] }) as never;
+  assert.equal(providerOf(status(module({})), 'documents.read', 1)?.id, 'girovo-documents');
+  assert.equal(heldProvider(status(module({})), 'documents.read', 1), null);
+  // A version from before modules named their data: held until its update.
+  assert.equal(providerOf(status(module({ data: [] })), 'documents.read', 1), null);
+  assert.equal(heldProvider(status(module({ data: [] })), 'documents.read', 1)?.why, 'access');
+  assert.equal(providerOf(status(module({ stopped: true, withdrawn: 'security' })), 'documents.read', 1), null);
+  assert.equal(heldProvider(status(module({ stopped: true, withdrawn: 'security' })), 'documents.read', 1)?.why, 'stopped');
+  // Taken back as faulty: told, and still asked.
+  assert.equal(providerOf(status(module({ withdrawn: 'fault' })), 'documents.read', 1)?.id, 'girovo-documents');
+  // A broken copy is neither.
+  assert.equal(heldProvider(status(module({ state: 'broken' })), 'documents.read', 1), null);
 });

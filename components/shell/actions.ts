@@ -11,7 +11,7 @@
 
 import { useCallback, useMemo } from 'react';
 import type { TxFilter } from '@/lib/app-types';
-import { csvFileName, transactionsToCsv } from '@/lib/csv';
+import { csvFileName, tableToCsv, transactionsTable } from '@/lib/csv';
 import { saveFile, textBlob } from '@/lib/download';
 import { fmtRange } from '@/lib/format';
 import type { SerializedAccount, SerializedTransaction } from '@/lib/fints-types';
@@ -19,6 +19,9 @@ import { intlLocale, msgs } from '@/lib/i18n';
 import { useT } from '@/lib/i18n/react';
 import { unclearTransfers } from '@/lib/session-log';
 import { useFints } from '../FintsProvider';
+import { BOOKINGS_FILES, BOOKINGS_FILES_MAJOR, writeCsvFile } from '../modules/files';
+import { askForModule } from '../modules/ModuleAsk';
+import { hasModulesBridge } from '../settings/modules-store';
 import { newestFirst } from '../transactions/model';
 import { trackUsage } from '../telemetry/usage';
 
@@ -49,7 +52,8 @@ export function useCsvExport() {
     if (!activeAccount || !rows.length) return;
     let csv: string;
     try {
-      csv = transactionsToCsv(rows, {
+      // What Girovo knows of each booking, as a table.
+      const table = transactionsTable(rows, {
         account: activeAccount,
         // The account's own bank, with more than one in the view.
         bankName: (activeBank?.bank ?? bank)?.name ?? '',
@@ -58,6 +62,15 @@ export function useCsvExport() {
         // The user's notes go into their own file, as the last column.
         noteOf,
       });
+      // The file is written by the module that offers bookings.files where there are modules, by the app's own writer elsewhere.
+      let written = hasModulesBridge() ? await writeCsvFile(table.header, table.rows) : tableToCsv(table.header, table.rows);
+      if (written === 'missing') {
+        // Not in use (removed, or its version held back): offered, and the export goes on once it is there.
+        if (!(await askForModule({ contract: BOOKINGS_FILES, major: BOOKINGS_FILES_MAJOR, title: msgs().shell.csv.module.title, purpose: msgs().shell.csv.module }))) return;
+        written = await writeCsvFile(table.header, table.rows);
+        if (written === 'missing') throw new Error('the module did not come into use');
+      }
+      csv = written;
     } catch {
       toast(msgs().shell.csv.notCreated, 'error');
       return;
