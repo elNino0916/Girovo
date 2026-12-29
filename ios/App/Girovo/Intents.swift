@@ -20,7 +20,7 @@ struct GirovoShortcuts: AppShortcutsProvider {
                 "Gesamtsaldo in \(.applicationName)",
                 "\(.applicationName) Kontostand",
             ],
-            shortTitle: "siri.balance", systemImageName: "eurosign.circle")
+            shortTitle: "intent.balance", systemImageName: "eurosign.circle")
         AppShortcut(
             intent: UpcomingIntent(),
             phrases: [
@@ -30,7 +30,7 @@ struct GirovoShortcuts: AppShortcutsProvider {
                 "Was wird als Nächstes abgebucht in \(.applicationName)",
                 "Was steht an in \(.applicationName)",
             ],
-            shortTitle: "siri.next", systemImageName: "calendar")
+            shortTitle: "intent.next", systemImageName: "calendar")
         AppShortcut(
             intent: TransferIntent(),
             phrases: [
@@ -39,7 +39,7 @@ struct GirovoShortcuts: AppShortcutsProvider {
                 "Überweisung mit \(.applicationName)",
                 "Neue Überweisung in \(.applicationName)",
             ],
-            shortTitle: "siri.transfer", systemImageName: "arrow.left.arrow.right")
+            shortTitle: "intent.transfer", systemImageName: "arrow.left.arrow.right")
         AppShortcut(
             intent: ScanIntent(),
             phrases: [
@@ -47,21 +47,21 @@ struct GirovoShortcuts: AppShortcutsProvider {
                 "Scanne einen GiroCode mit \(.applicationName)",
                 "Rechnung scannen mit \(.applicationName)",
             ],
-            shortTitle: "siri.scan", systemImageName: "qrcode.viewfinder")
+            shortTitle: "intent.scan", systemImageName: "qrcode.viewfinder")
         AppShortcut(
             intent: RequestIntent(),
             phrases: [
                 "Geld anfordern mit \(.applicationName)",
                 "Fordere Geld an mit \(.applicationName)",
             ],
-            shortTitle: "siri.request", systemImageName: "qrcode")
+            shortTitle: "intent.request", systemImageName: "qrcode")
     }
 }
 
 /// "Wie ist mein Kontostand in Girovo?" The answer is whole when only heard, in the car or through headphones.
 struct BalanceIntent: AppIntent {
-    static let title: LocalizedStringResource = "siri.balance"
-    static let description = IntentDescription("siri.balance.about")
+    static let title: LocalizedStringResource = "intent.balance"
+    static let description = IntentDescription("intent.balance.about")
     /// This iPhone itself unlocked: whoever finds it locked hears no balance.
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
@@ -73,8 +73,8 @@ struct BalanceIntent: AppIntent {
 
 /// "Nächste Buchungen in Girovo"
 struct UpcomingIntent: AppIntent {
-    static let title: LocalizedStringResource = "siri.next"
-    static let description = IntentDescription("siri.next.about")
+    static let title: LocalizedStringResource = "intent.next"
+    static let description = IntentDescription("intent.next.about")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
@@ -84,8 +84,8 @@ struct UpcomingIntent: AppIntent {
 }
 
 struct TransferIntent: AppIntent {
-    static let title: LocalizedStringResource = "siri.transfer"
-    static let description = IntentDescription("siri.transfer.about")
+    static let title: LocalizedStringResource = "intent.transfer"
+    static let description = IntentDescription("intent.transfer.about")
     static let openAppWhenRun = true
     /// What iOS 26 asks instead of openAppWhenRun.
     @available(iOS 26.0, *)
@@ -98,8 +98,8 @@ struct TransferIntent: AppIntent {
 }
 
 struct ScanIntent: AppIntent {
-    static let title: LocalizedStringResource = "siri.scan"
-    static let description = IntentDescription("siri.scan.about")
+    static let title: LocalizedStringResource = "intent.scan"
+    static let description = IntentDescription("intent.scan.about")
     static let openAppWhenRun = true
     @available(iOS 26.0, *)
     static var supportedModes: IntentModes { .foreground }
@@ -111,8 +111,8 @@ struct ScanIntent: AppIntent {
 }
 
 struct RequestIntent: AppIntent {
-    static let title: LocalizedStringResource = "siri.request"
-    static let description = IntentDescription("siri.request.about")
+    static let title: LocalizedStringResource = "intent.request"
+    static let description = IntentDescription("intent.request.about")
     static let openAppWhenRun = true
     @available(iOS 26.0, *)
     static var supportedModes: IntentModes { .foreground }
@@ -145,12 +145,12 @@ enum GlanceAnswer: Equatable {
     /// "Als Nächstes: Miete, minus 800,00 €, 3. Jan. Netflix, minus 12,99 €, Morgen."
     var upcoming: LocalizedStringResource {
         guard case .known(let glance) = self else { return missing }
-        return glance.next.isEmpty ? "siri.next.none" : Self.verbatim(Self.upcoming(of: glance))
+        return glance.next.isEmpty ? "intent.next.none" : Self.verbatim(Self.upcoming(of: glance))
     }
 
     /// What to do before there is an answer.
     var missing: LocalizedStringResource {
-        self == .off ? "siri.off \(Brand.name)" : "siri.empty \(Brand.name)"
+        self == .off ? "intent.off \(Brand.name)" : "intent.empty \(Brand.name)"
     }
 
     static func balance(of glance: Glance) -> String {
@@ -215,7 +215,7 @@ struct GlanceSnippet: View {
                 }
                 stamp(glance)
             case (.known(let glance), .next):
-                Label { Text("siri.next.none") } icon: { Image(systemName: "calendar") }
+                Label { Text("intent.next.none") } icon: { Image(systemName: "calendar") }
                 stamp(glance)
             case (.off, _), (.empty, _):
                 Label { Text(answer.missing) } icon: { Image(systemName: answer == .off ? "gearshape" : "lock.open") }

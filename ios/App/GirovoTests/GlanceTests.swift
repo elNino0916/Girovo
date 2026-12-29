@@ -116,11 +116,11 @@ final class SiriTests: XCTestCase {
         glance.next = [.init(name: "100 % Öko %@", amount: "−1,00 €", day: "Heute")]
         XCTAssertEqual(String(localized: GlanceAnswer.known(glance).upcoming), "Als Nächstes: 100 % Öko %@, minus 1,00 €, Heute.")
         glance.next = []
-        XCTAssertEqual(GlanceAnswer.known(glance).upcoming.key, "siri.next.none")
-        XCTAssertEqual(GlanceAnswer.off.balance.key, "siri.off %@")
-        XCTAssertEqual(GlanceAnswer.off.upcoming.key, "siri.off %@")
-        XCTAssertEqual(GlanceAnswer.empty.balance.key, "siri.empty %@")
-        XCTAssertEqual(GlanceAnswer.empty.upcoming.key, "siri.empty %@")
+        XCTAssertEqual(GlanceAnswer.known(glance).upcoming.key, "intent.next.none")
+        XCTAssertEqual(GlanceAnswer.off.balance.key, "intent.off %@")
+        XCTAssertEqual(GlanceAnswer.off.upcoming.key, "intent.off %@")
+        XCTAssertEqual(GlanceAnswer.empty.balance.key, "intent.empty %@")
+        XCTAssertEqual(GlanceAnswer.empty.upcoming.key, "intent.empty %@")
     }
 
     /// Siri opens the same three forms as the icon, and nothing else.
