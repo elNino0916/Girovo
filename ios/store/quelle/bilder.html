@@ -44,5 +44,11 @@ const bilder = {
 const schutz = { kopfzeile: [1097, 493, 1646, 661], universal: [1921, 660, 1402, 962], suche: [836, 765, 2168, 1030] };
 const name = q.get('bild');
 b.innerHTML = bilder[name]();
+// &breite=1206&hoehe=2622: dasselbe Bild für ein anderes iPhone, ganz ausgefüllt.
+if (q.get('breite')) {
+  const w = +q.get('breite'), h = +q.get('hoehe'), k = w / b.offsetWidth;
+  b.innerHTML = `<div class="abs" style="left:0;top:${(h - b.offsetHeight * k) / 2}px;width:${b.offsetWidth}px;height:${b.offsetHeight}px;transform:scale(${k});transform-origin:0 0">${b.innerHTML}</div>`;
+  size(w, h);
+}
 if (q.get('schutz') && schutz[name]) { const [x, y, w, h] = schutz[name]; b.innerHTML += `<div class="schutz" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>`; }
 </script>
