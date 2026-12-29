@@ -78,6 +78,8 @@ import { ImportRow } from './ImportDialog';
 import { CategorySettings } from './CategorySettings';
 import { LinkedUnlockSwitch } from './LinkedUnlock';
 import { PublisherCertGroup } from './PublisherCert';
+import { ModulesPage } from './Modules';
+import { hasModulesBridge, passes, useModules } from './modules-store';
 import { SecurityKeysRow } from './SecurityKeys';
 import { WindowsHelloSwitch } from './WindowsHello';
 import { ProfileGroup } from './ProfileSettings';
@@ -110,6 +112,7 @@ const ICONS: Record<SettingsPage, IconComponent> = {
   devices: IS_ANDROID ? PhoneIcon : MonitorIcon,
   appearance: GlobeIcon,
   updates: DownloadIcon,
+  modules: ArchiveIcon,
   about: InfoIcon,
 };
 
@@ -155,6 +158,10 @@ export function useSettingsPages(): PageEntry[] {
   const apiApps = vault?.apiGrants?.length ?? 0;
   const { state: update } = useUpdates();
   const playUpdate = !!usePlayUpdate()?.available;
+  // Core's modules: the desktop app's; a module that does not pass marks the page.
+  const modules = useModules();
+  const modulesState = modules.unreadable ? 'unreadable' : !modules.status ? 'asking' : passes(modules.status) ? 'ok' : 'bad';
+  const modulesBad = modulesState === 'unreadable' || modulesState === 'bad';
   const words = t.settings;
   return useMemo(() => {
     const kept = vaultStatus === 'ready' || vaultStatus === 'error' || vaultStatus === 'unavailable';
@@ -168,6 +175,7 @@ export function useSettingsPages(): PageEntry[] {
       devices: kept || !!sync || IS_DESKTOP_APP,
       appearance: true,
       updates: hasUpdateRows({ updater: !!update, playUpdate }),
+      modules: hasModulesBridge(),
       about: true,
     };
     const newer = update && hasNewer(update) ? update.release : null;
@@ -190,6 +198,12 @@ export function useSettingsPages(): PageEntry[] {
         : update
           ? `${words.channel.title}: ${channelName(channelInfo(update, update.channel), update.channel, words.channel, locale)}`
           : t.android.updates.playUpdate,
+      modules: {
+        asking: words.modulesPage.summary,
+        ok: words.modulesPage.summaryOk,
+        bad: words.modulesPage.summaryBad,
+        unreadable: words.modulesPage.problems.io,
+      }[modulesState],
       about: APP_VERSION ? t.shell.version(APP_VERSION) : words.licence,
     };
     return PAGE_ORDER.filter((id) => shown[id]).map((id) => ({
@@ -197,11 +211,11 @@ export function useSettingsPages(): PageEntry[] {
       title: words.pages[id],
       short: words.pagesShort[id],
       summary: summary[id],
-      alert: id === 'devices' && vaultStatus === 'error',
+      alert: (id === 'devices' && vaultStatus === 'error') || (id === 'modules' && modulesBad),
       brand: id === 'api' ? <ApiWordmark /> : id === 'ask' ? <AiWordmark /> : undefined,
       Icon: ICONS[id],
     }));
-  }, [t, locale, bank, backgroundChecks, windowsHello, sync, vaultStatus, theme, askPage, askOff, apiBridge, apiOn, apiApps, update, playUpdate, words]);
+  }, [t, locale, bank, backgroundChecks, windowsHello, sync, vaultStatus, theme, askPage, askOff, apiBridge, apiOn, apiApps, update, playUpdate, modulesState, modulesBad, words]);
 }
 
 export function Settings() {
@@ -320,6 +334,7 @@ function PageContent({ page, onDialog }: { page: SettingsPage; onDialog: (d: Dat
     case 'devices': return <DevicesPage onDialog={onDialog} />;
     case 'appearance': return <AppearancePage />;
     case 'updates': return <UpdatesPage />;
+    case 'modules': return <ModulesPage />;
     case 'about': return <AboutPage />;
   }
 }
@@ -717,13 +732,6 @@ function AboutPage() {
       {OFFICIAL && (
         <SettingsGroup>
           <ActionItem icon={<StarIcon />} title={t.shell.newInSeven.row} summary={t.shell.newInSeven.rowHint} onClick={openNewInSeven} />
-        </SettingsGroup>
-      )}
-
-      {/* The desktop app: the modules in use and how they fare, in Core's own window (src-tauri/src/console.rs). */}
-      {typeof window !== 'undefined' && window.electronModules && (
-        <SettingsGroup>
-          <ActionItem icon={<ArchiveIcon />} title={t.settings.modules} summary={t.settings.modulesHint} haspopup={false} onClick={() => void window.electronModules?.open().catch(() => {})} />
         </SettingsGroup>
       )}
 

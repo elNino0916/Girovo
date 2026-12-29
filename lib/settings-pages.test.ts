@@ -22,7 +22,7 @@ test('the pages come in four clusters, each page once', () => {
     ['ask', 'api'],
     ['security', 'notifications'],
     ['accounts', 'devices'],
-    ['appearance', 'updates', 'about'],
+    ['appearance', 'updates', 'modules', 'about'],
   ]);
   assert.equal(new Set(PAGE_ORDER).size, PAGE_ORDER.length);
 });

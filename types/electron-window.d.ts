@@ -67,6 +67,38 @@ export type GirovoApiBridge = {
   mcpPath?: () => Promise<string | null>;
 };
 
+/** One module in use, as Core's store reports it (src-tauri/core/src/store.rs ModuleStatus). */
+export type ModuleInUse = {
+  id: string;
+  /** Null when no version of it is in use. */
+  version: string | null;
+  /** Its name and what it is, by language; empty when its package cannot be read. */
+  name: Record<string, string>;
+  summary: Record<string, string>;
+  kind: string | null;
+  state: 'ok' | 'missing' | 'broken';
+  /** Why it does not pass: the name of Core's reason ("missing", "content", "signature", "unsupported", "io", …). */
+  problem: string | null;
+  detail: string | null;
+  /** The role of the key that signed it; null for an unsigned package. */
+  signedBy: string | null;
+  /** Whether Girovo cannot start without it. */
+  required: boolean;
+  bytes: number;
+};
+
+/** The modules in use and how they fare (src-tauri/core/src/store.rs Status). */
+export type ModulesStatus = {
+  core: string;
+  generation: number | null;
+  confirmed: boolean;
+  previous: number | null;
+  previousCreated: number | null;
+  /** Every module Girovo needs passes its check. */
+  usable: boolean;
+  modules: ModuleInUse[];
+};
+
 /** What src-tauri/src/publisher_cert.rs reads from the machine's trust stores. */
 export type PublisherCertStatus = {
   available: boolean;
@@ -448,9 +480,12 @@ declare global {
       register: (salt: string, exclude: string[]) => Promise<{ result: 'registered' | 'canceled' | 'exists' | 'unsupported' | 'unavailable' | 'busy' | 'failed'; credential?: string; key?: string; code?: string }>;
       open: (salt: string, credentials: string[]) => Promise<{ result: 'opened' | 'canceled' | 'wrong' | 'unsupported' | 'unavailable' | 'busy' | 'failed'; credential?: string; key?: string; code?: string }>;
     };
-    /** Core's console (src-tauri/src/console.rs): opens the modules' window. Undefined outside the desktop shell. */
+    /** Core's modules (src-tauri/src/modules.rs), for Einstellungen → Module. Undefined outside the desktop shell. */
     electronModules?: {
-      open: () => Promise<void>;
+      /** Rejects when the modules' folder cannot be opened. */
+      status: () => Promise<ModulesStatus>;
+      /** Takes the installer's packages again; answers with the state afterwards. */
+      repair: () => Promise<ModulesStatus>;
     };
     /** MT-Media as the publisher (src-tauri/src/publisher_cert.rs), Windows only. */
     electronPublisherCert?: {

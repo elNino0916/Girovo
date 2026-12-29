@@ -24,6 +24,9 @@
 //   updates        Updates: Google Play's update, the channel, staged releases
 //                  at once, an update from a file; only in a build that has one
 //                  of them (hasUpdateRows)
+//   modules        Module: the core and the modules in use, each with its
+//                  version and whether it passes its check; the desktop app
+//                  only (components/settings/Modules.tsx)
 //   about          Über Girovo: the version and the update's state, the
 //                  contact links, the legal pages
 //
@@ -36,7 +39,7 @@
 import type { SettingsTarget } from './app-types.ts';
 
 export type SettingsPage =
-  | 'ask' | 'api' | 'security' | 'notifications' | 'accounts' | 'devices' | 'appearance' | 'updates' | 'about';
+  | 'ask' | 'api' | 'security' | 'notifications' | 'accounts' | 'devices' | 'appearance' | 'updates' | 'modules' | 'about';
 
 /**
  * The list's order, in the clusters a phone draws apart: Girovo AI and its API
@@ -47,7 +50,7 @@ export const PAGE_CLUSTERS: readonly (readonly SettingsPage[])[] = [
   ['ask', 'api'],
   ['security', 'notifications'],
   ['accounts', 'devices'],
-  ['appearance', 'updates', 'about'],
+  ['appearance', 'updates', 'modules', 'about'],
 ];
 
 export const PAGE_ORDER: readonly SettingsPage[] = PAGE_CLUSTERS.flat();

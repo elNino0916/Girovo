@@ -196,10 +196,10 @@ with it is not built yet.
 
 | Command | What it does |
 | --- | --- |
-| `modules_status` | the modules in use, each `ok`, `missing` or `broken`, and whether Girovo can run |
+| `modules_status` | the modules in use, each `ok`, `missing` or `broken`, and whether Girovo can run; Einstellungen → Module shows it |
 | `module_read {id, path}` | one file of a module in use, as bytes; a refusal is the reason's name |
 | `modules_confirm` | the app's word that it runs on this generation |
-| `modules_repair` | takes the installer's packages again |
+| `modules_repair` | takes the installer's packages again; the "Reparieren" of Einstellungen → Module |
 | `modules_rollback` | back to the generation before |
 
 ## The console
@@ -216,14 +216,30 @@ what comes after it waits, and what is not needed to start stands apart.
   is one (`rollback`).
 - When the modules pass afterwards, Girovo starts again from the beginning.
 - A start with Windows that nobody asked to see ends quietly instead.
-- Opened from Über Girovo, the console closes with the app's window.
 
 The console is served from the binary and gets everything it says as data
 (`console.rs` `model`), so it draws without the app's page and without any
 module. Its commands answer only its own window.
 
-Über Girovo has a row "Module" that opens the same window while Girovo runs:
-the modules in use, their versions, and "Erneut prüfen".
+The console is only for a start that cannot go on. While Girovo runs, the
+modules have a page in Einstellungen, drawn by the app
+(`components/settings/Modules.tsx`): the core and the modules in use, their
+versions, "Erneut prüfen", and "Reparieren" at a module that does not pass.
+The desktop app has the page; a phone has no modules yet.
+
+## Where the modules lie
+
+The `.gvm` files in the installation (`resources/modules`) are the
+installer's packages. Girovo does not run from them. The first start unpacks
+each into the store in the data folder
+(`modules/packages/<id>/<version>/`), and from then on Girovo reads that
+copy and checks it at every read.
+
+So a `.gvm` deleted from the installation changes nothing while the copy in
+the store passes: the module is still installed and Girovo runs. What is gone
+is the source for a repair. Only when the copy in the store is damaged too
+does the start stop at the console, and "Reparieren" then has nothing to take
+from until Girovo is installed again.
 
 Most damage never reaches the console: each start takes a needed module from
 the installer's package again when the copy in the store no longer passes.

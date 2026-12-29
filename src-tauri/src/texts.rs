@@ -27,7 +27,6 @@ pub fn lang(prefs: &Prefs) -> Lang {
 /// a module Girovo needs cannot be used, and the modules' list from Einstellungen.
 pub struct Console {
   pub title_stopped: &'static str,
-  pub title: &'static str,
   pub core: &'static str,
   pub waiting: &'static str,
   pub extras: &'static str,
@@ -41,8 +40,6 @@ pub struct Console {
   /// "{date}" is the day the earlier state is from; the console's page writes it out.
   pub back: &'static str,
   pub quit: &'static str,
-  pub close: &'static str,
-  pub check: &'static str,
 }
 
 impl Console {
@@ -50,7 +47,6 @@ impl Console {
     match lang {
       Lang::De => Console {
         title_stopped: "Girovo startet nicht",
-        title: "Module",
         core: "Kern",
         waiting: "wartet",
         extras: "Zusätzlich",
@@ -63,12 +59,9 @@ impl Console {
         again: "Erneut versuchen",
         back: "Zurück zum {date}",
         quit: "Beenden",
-        close: "Schließen",
-        check: "Erneut prüfen",
       },
       Lang::En => Console {
         title_stopped: "Girovo does not start",
-        title: "Modules",
         core: "Core",
         waiting: "waiting",
         extras: "Extras",
@@ -81,8 +74,6 @@ impl Console {
         again: "Try again",
         back: "Back to {date}",
         quit: "Quit",
-        close: "Close",
-        check: "Check again",
       },
     }
   }

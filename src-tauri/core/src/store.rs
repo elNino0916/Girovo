@@ -106,6 +106,8 @@ pub struct ModuleStatus {
   pub id: String,
   pub version: Option<String>,
   pub name: Texts,
+  /// What it is, in a line, by language; empty when the package cannot be read.
+  pub summary: Texts,
   pub kind: Option<String>,
   /// "ok", "missing" or "broken".
   pub state: &'static str,
@@ -611,13 +613,14 @@ impl Store {
       .map(|id| {
         let required = required.contains(&id.as_str());
         let Some(version) = in_use.get(&id) else {
-          return ModuleStatus { id, version: None, name: Texts::new(), kind: None, state: "missing", problem: Some(Code::Missing.name()), detail: None, signed_by: None, required, bytes: 0 };
+          return ModuleStatus { id, version: None, name: Texts::new(), summary: Texts::new(), kind: None, state: "missing", problem: Some(Code::Missing.name()), detail: None, signed_by: None, required, bytes: 0 };
         };
         match self.verify(&id, version) {
           Ok(installed) => ModuleStatus {
             id,
             version: Some(version.clone()),
             name: installed.manifest.name.clone(),
+            summary: installed.manifest.summary.clone(),
             kind: Some(installed.manifest.kind.name().to_owned()),
             state: "ok",
             problem: None,
@@ -633,6 +636,7 @@ impl Store {
             id,
             version: Some(version.clone()),
             name: Texts::new(),
+            summary: Texts::new(),
             kind: None,
             state: if problem.code == Code::Missing { "missing" } else { "broken" },
             problem: Some(problem.code.name()),

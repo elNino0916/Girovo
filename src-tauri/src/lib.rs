@@ -149,7 +149,7 @@ pub fn run() {
         if hidden {
           handle.exit(0);
         } else {
-          console::open(&handle, lang, splash::dark(prefs.get("fints.theme")), console::Mode::Start)?;
+          console::open(&handle, lang, splash::dark(prefs.get("fints.theme")))?;
         }
         return Ok(());
       }
@@ -247,10 +247,6 @@ pub fn run() {
       if let Some(w) = app.get_webview_window("main") {
         let closer = handle.clone();
         w.on_window_event(move |event| {
-          // Core's console, opened from Einstellungen, goes with the app's window (console.rs).
-          if let tauri::WindowEvent::Destroyed = event {
-            console::close(&closer);
-          }
           if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             if background::hide_on_close(&closer) {
               api.prevent_close();
@@ -316,7 +312,6 @@ pub fn run() {
       splash::splash_fit,
       console::console_fit,
       console::console_action,
-      console::console_open,
       background::background_set,
       background::background_result,
       background::background_notice,

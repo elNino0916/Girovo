@@ -128,10 +128,12 @@
     open: function (salt, credentials) { return invoke('security_key_open', { salt: salt, credentials: credentials }); },
   });
 
-  // Core's console (src/console.rs, docs/modules.md): the modules in use and
-  // how they fare, in a window of the shell's own.
+  // Core's modules (src/modules.rs, docs/modules.md): what is in use and how
+  // each fares, for Einstellungen → Module, and taking the installer's
+  // packages again. Each answers with the state.
   define('electronModules', {
-    open: function () { return invoke('console_open'); },
+    status: function () { return invoke('modules_status'); },
+    repair: function () { return invoke('modules_repair'); },
   });
 
   // MT-Media as the publisher (src/publisher_cert.rs, Windows only): the
