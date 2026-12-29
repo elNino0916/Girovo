@@ -1,8 +1,5 @@
 import BackgroundTasks
 import Capacitor
-#if GIROVO_CARPLAY_YES
-import CarPlay
-#endif
 import UIKit
 import UserNotifications
 
@@ -24,13 +21,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         options: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
         let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
-        #if GIROVO_CARPLAY_YES
-        if CarPin.available, session.role == .carTemplateApplication {
-            configuration.sceneClass = CPTemplateApplicationScene.self
-            configuration.delegateClass = CarPlayScene.self
-            return configuration
-        }
-        #endif
         configuration.delegateClass = SceneDelegate.self
         return configuration
     }

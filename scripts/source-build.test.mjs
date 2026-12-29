@@ -95,34 +95,6 @@ test('the iPhone app and its widget are for the iPhone alone, or App Store Conne
   }
 });
 
-test('CarPlay stays out of the iPhone app unless GIROVO_CARPLAY=1 asks for it', () => {
-  const before = process.env.GIROVO_CARPLAY;
-  const line = (value) => {
-    if (value === undefined) delete process.env.GIROVO_CARPLAY;
-    else process.env.GIROVO_CARPLAY = value;
-    return iosEdition(true, '7.2.0').xcconfig.match(/^GIROVO_CARPLAY = (.*)$/m)?.[1];
-  };
-  try {
-    assert.equal(line(undefined), 'NO');
-    assert.equal(line(''), 'NO');
-    assert.equal(line('0'), 'NO');
-    assert.equal(line('1'), 'YES');
-  } finally {
-    if (before === undefined) delete process.env.GIROVO_CARPLAY;
-    else process.env.GIROVO_CARPLAY = before;
-  }
-  const project = read('ios/project.yml').replace(/\r\n/g, '\n');
-  assert.match(project, /^ {8}"CODE_SIGN_ENTITLEMENTS\[sdk=iphone\*\]": \$\(GIROVO_ENTITLEMENTS_\$\(GIROVO_CARPLAY:default=NO\)\)$/m);
-  assert.match(project, /^ {8}GIROVO_ENTITLEMENTS_NO: App\/Girovo\/Girovo\.entitlements$/m);
-  assert.match(project, /^ {8}"INFOPLIST_FILE\[sdk=iphone\*\]": \$\(GIROVO_INFOPLIST_\$\(GIROVO_CARPLAY:default=NO\)\)$/m);
-  assert.match(project, /^ {8}GIROVO_INFOPLIST_NO: App\/Girovo\/Info\.plist$/m);
-  // The entitlement is in the one file only such a build signs with, and that has the app group as well.
-  assert.doesNotMatch(project, /developer\.carplay/);
-  const own = read('ios/App/Girovo/CarPlay.entitlements');
-  assert.match(own, /<key>com\.apple\.developer\.carplay-driving-task<\/key>/);
-  assert.match(own, /<string>\$\(GIROVO_APP_GROUP\)<\/string>/);
-});
-
 test('the iPhone app counts its builds as the Android app does', () => {
   assert.equal(buildNumber('7.2.0'), 70200);
   assert.equal(buildNumber('7.10.3-nightly.4'), 71003);

@@ -144,13 +144,12 @@ window.girovoMobile = {
     update: (amount, stamp, title) => GirovoWidget.update({ amount, stamp, title }).then((r) => r.stored, () => false),
     clear: () => GirovoWidget.clear().catch(() => {}),
   },
-  // Siri, the Apple Watch and CarPlay: the iPhone app's (GlancePlugin.swift).
+  // Siri and the Apple Watch: the iPhone app's (GlancePlugin.swift).
   glance: IS_IOS ? {
     state: () => GirovoGlance.state().catch(() => null),
     setOn: (on) => GirovoGlance.setOn({ on }).then((r) => r.on === on, () => false),
     update: (snapshot) => GirovoGlance.update(snapshot).then((r) => r.stored, () => false),
     clear: () => GirovoGlance.clear().then(() => {}, () => {}),
-    setCarPin: (pin) => GirovoGlance.setCarPin({ pin }).then((r) => r.carPin === (pin !== ''), () => false),
   } : undefined,
   // The iPhone's tab bar is iOS's own (TabBar.swift).
   tabs: IS_IOS ? installTabs() : undefined,

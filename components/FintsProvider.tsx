@@ -438,7 +438,7 @@ function useFintsState() {
   // Android: the home screen widget was cleared ("Gerät vergessen", the wiped
   // data) — it gets no figure again until the next login.
   const widgetClearedRef = useRef(false);
-  // The iPhone: the same Gesamtsaldo for Siri, the Apple Watch and CarPlay,
+  // The iPhone: the same Gesamtsaldo for Siri and the Apple Watch,
   // under the widget's conditions; null while none may leave the page
   // (components/settings/Glance.tsx GlanceFeed hands it over).
   const [glanceTotal, setGlanceTotal] = useState<GlanceTotal | null>(null);
@@ -6877,7 +6877,7 @@ function useFintsState() {
     // "Neue Umsätze melden" (lib/background-check.ts)
     backgroundChecks, backgroundAsk, setBackgroundChecks, openBackgroundAsk, closeBackgroundAsk,
     backgroundAlerts, sendAlertWatch, askCategory,
-    // the iPhone's Siri, Apple Watch and CarPlay (lib/glance.ts)
+    // the iPhone's Siri and Apple Watch (lib/glance.ts)
     glanceTotal,
     // sync between devices (lib/sync.ts)
     sync, syncOpen, openSync, closeSync, syncNow, createSync, syncCode, joinSync, leaveSync,

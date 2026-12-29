@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GLANCE_NEXT_MAX, GLANCE_TEXT_MAX, carPinProblem, glanceDay, glanceOf, glanceText } from './glance.ts';
+import { GLANCE_NEXT_MAX, GLANCE_TEXT_MAX, glanceDay, glanceOf, glanceText } from './glance.ts';
 import { setActiveLocale } from './i18n/index.ts';
 import type { WatchedNext } from './payment-alerts.ts';
 
@@ -9,7 +9,7 @@ const booking = (over: Partial<WatchedNext> = {}): WatchedNext =>
   ({ id: 'a', key: 'a', on: '2027-01-03', name: 'Netflix', cents: -1299, currency: 'EUR', ...over });
 const total = { cents: 123456, at: new Date(2026, 11, 29, 14, 5).getTime() };
 
-test('a snapshot as Siri, the watch and the car show it', () => {
+test('a snapshot as Siri and the watch show it', () => {
   setActiveLocale('de');
   const g = glanceOf(total, [booking(), booking({ on: '2026-12-30', name: 'Strom', cents: -8000, about: true })]);
   assert.equal(g.title, 'Gesamtsaldo');
@@ -38,11 +38,4 @@ test('the day as a date, in both languages: it may be read out days later', () =
   assert.equal(glanceDay('2027-01-03'), '3 Jan');
   setActiveLocale('de');
   assert.equal(glanceDay('2026-12-30'), '30. Dez.');
-});
-
-test('a PIN for the car: four digits from 1 to 8, typed twice', () => {
-  assert.equal(carPinProblem('1288', '1288'), null);
-  for (const bad of ['', '123', '12345', '1290', '1239', '12a4', ' 1234', '1234\n', '١٢٣٤']) assert.equal(carPinProblem(bad, bad), 'digits', bad);
-  assert.equal(carPinProblem('1234', '1243'), 'mismatch');
-  assert.equal(carPinProblem('1290', '1243'), 'digits');
 });

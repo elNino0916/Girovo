@@ -16,16 +16,3 @@
 "intent.request.about" = "Öffnet das Formular für einen eigenen GiroCode, mit dem dir jemand Geld überweisen kann, nachdem du dich angemeldet hast. Es wird nichts gesendet.";
 "intent.off %@" = "Das ist noch ausgeschaltet. Öffne %@ und schalte es in den Einstellungen unter „Siri & Apple Watch“ ein.";
 "intent.empty %@" = "Dafür fehlen noch deine Daten. Öffne %@ einmal und melde dich an.";
-"car.off.title" = "Noch nicht eingeschaltet";
-"car.off.text %@" = "Schalte CarPlay in %@ auf dem iPhone ein: Einstellungen → Siri, Watch & CarPlay.";
-"car.nopin.title" = "Noch keine PIN";
-"car.nopin.text %@" = "Lege in %@ auf dem iPhone eine PIN für CarPlay fest.";
-"car.locked.title" = "PIN gesperrt";
-"car.locked.text %@" = "Fünfmal falsch. Lege in %@ auf dem iPhone eine neue PIN fest: Einstellungen → Siri, Watch & CarPlay.";
-"car.empty.title" = "Noch kein Stand";
-"car.empty.text %@" = "Öffne %@ auf dem iPhone, dann steht hier dein Gesamtsaldo.";
-"car.pin %@" = "PIN: %@";
-"car.pin.delete" = "Letzte Ziffer löschen";
-"car.pin.wrong %lld" = "Falsche PIN, noch %lld Versuche";
-"car.pin.wrong.last" = "Falsche PIN, noch 1 Versuch";
-"car.pin.unavailable" = "Bitte erst das iPhone entsperren";

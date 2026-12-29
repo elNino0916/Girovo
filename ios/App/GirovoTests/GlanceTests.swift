@@ -70,11 +70,6 @@ final class GlancePluginTests: XCTestCase {
         XCTAssertNil(GlancePlugin.glance([:]))
     }
 
-    func testCarPin() {
-        for good in ["1234", "8888", "1111"] { XCTAssertTrue(GlancePlugin.isCarPin(good), good) }
-        for bad in ["", "123", "12345", "1290", "0123", "12a4", " 123", "١٢٣٤"] { XCTAssertFalse(GlancePlugin.isCarPin(bad), bad) }
-    }
-
     func testWhatTheWatchHears() throws {
         let now = Date(timeIntervalSince1970: 1_000)
         let context = WatchLink.context(.sample, on: true, at: now)

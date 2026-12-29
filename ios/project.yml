@@ -13,13 +13,6 @@ options:
     watchOS: "10.0"
   developmentLanguage: de
   createIntermediateGroups: true
-  # The Info.plist of a build with GIROVO_CARPLAY=1: the app's own, but with
-  # the car's scene beside the phone's. No other build looks at it.
-  postGenCommand: >-
-    mkdir -p App/Generated && cp App/Girovo/Info.plist App/Generated/CarPlay-Info.plist &&
-    plutil -replace UIApplicationSceneManifest -json
-    '{"UIApplicationSupportsMultipleScenes":true,"UISceneConfigurations":{"CPTemplateApplicationSceneSessionRoleApplication":[{"UISceneClassName":"CPTemplateApplicationScene","UISceneConfigurationName":"CarPlay","UISceneDelegateClassName":"$(PRODUCT_MODULE_NAME).CarPlayScene"}]}}'
-    App/Generated/CarPlay-Info.plist
   groupSortPosition: top
 
 configFiles:
@@ -73,16 +66,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_BUNDLE_IDENTIFIER: $(GIROVO_BUNDLE_ID)
         PRODUCT_NAME: Girovo
-        # CarPlay only with GIROVO_CARPLAY=1 (scripts/ios-edition.mjs): nobody can
-        # sign for a phone with an entitlement Apple has not granted.
-        GIROVO_ENTITLEMENTS_NO: App/Girovo/Girovo.entitlements
-        GIROVO_ENTITLEMENTS_YES: App/Girovo/CarPlay.entitlements
-        GIROVO_INFOPLIST_NO: App/Girovo/Info.plist
-        GIROVO_INFOPLIST_YES: App/Generated/CarPlay-Info.plist
-        # (For an SDK, as XcodeGen puts the paths from `entitlements` and `info` over the plain settings.)
-        "CODE_SIGN_ENTITLEMENTS[sdk=iphone*]": $(GIROVO_ENTITLEMENTS_$(GIROVO_CARPLAY:default=NO))
-        "INFOPLIST_FILE[sdk=iphone*]": $(GIROVO_INFOPLIST_$(GIROVO_CARPLAY:default=NO))
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) GIROVO_CARPLAY_$(GIROVO_CARPLAY:default=NO)
+        CODE_SIGN_ENTITLEMENTS: App/Girovo/Girovo.entitlements
     entitlements:
       path: App/Girovo/Girovo.entitlements
       properties:
@@ -98,7 +82,6 @@ targets:
         # The whole version, with a pre-release part; and the widget's shelf.
         GirovoVersion: $(GIROVO_VERSION)
         GirovoAppGroup: $(GIROVO_APP_GROUP)
-        GirovoCarPlay: $(GIROVO_CARPLAY)
         LSRequiresIPhoneOS: true
         LSApplicationCategoryType: public.app-category.finance
         UILaunchStoryboardName: $(GIROVO_LAUNCH_SCREEN)

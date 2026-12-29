@@ -13,7 +13,7 @@
 //                  usage data)
 //   notifications  Benachrichtigungen: "Neue Umsätze melden" and what it says
 //   glance         Siri & Apple Watch: the balance for them, what Siri
-//                  understands, the PIN for CarPlay; only in the iPhone app
+//                  understands; only in the iPhone app
 //
 //   accounts       Umsätze & Kategorien: Beim Anmelden abrufen (balances,
 //                  Umsätze), Auf diesem Gerät behalten (balances, Umsätze, the
@@ -63,7 +63,6 @@ export const PAGE_OF: Record<SettingsTarget, SettingsPage> = {
   usage: 'security',
   alerts: 'notifications',
   glance: 'glance',
-  carPin: 'glance',
   loginBalances: 'accounts',
   loginBookings: 'accounts',
   keepBalances: 'accounts',

@@ -18,7 +18,7 @@ project.yml        the Xcode project, for XcodeGen (Girovo.xcodeproj is not kept
 App/Girovo/        the app
 App/GirovoWidget/  the home screen widget; App/Shared/ is what it and the app share
 App/Watch/         the Apple Watch app
-App/Glance/        what the app keeps for Siri, the watch and CarPlay
+App/Glance/        what the app keeps for Siri and the watch
 App/GirovoTests/   unit tests
 build.sh           build and test on a Mac; remote.sh does it over SSH
 store/             the pictures for App Store Connect, and what draws them
@@ -95,7 +95,7 @@ banks and shops.
 | Any keyboard | iOS's own only (`AppDelegate.swift`): a keyboard from another company would read login names and a PIN being shown |
 | Material 3 | Liquid Glass (DESIGN.md, *The iPhone*): `app/ios.css` for the page, `components/ui/ios.tsx` and `app/ios-controls.css` for its controls, `Symbols.swift` for its icons, `TabBar.swift` for the tab bar, which is iOS's own over the web view. Before iOS 26 the tab bar is the translucent one |
 
-## Siri, Apple Watch, CarPlay
+## Siri and Apple Watch
 
 *Einstellungen → Siri & Apple Watch* is off at first. On, the app keeps one
 small file (`App/Glance/GlanceStore.swift`): the Gesamtsaldo and the next
@@ -108,11 +108,6 @@ bank, and turning it off, *Gerät vergessen* and wiping the data delete it.
 - **Apple Watch** (`App/Watch/`, `WatchLink.swift`): the same figures, covered
   until tapped and again after 15 seconds. The watch has no login. Notices of
   the iPhone show on it by themselves, as iOS does for every app.
-- **CarPlay** (`CarPlayScene.swift`, `CarPin.swift`): the same figures behind a
-  PIN of its own. Not in the normal build: Apple grants CarPlay by category,
-  has none for banks, and without its grant the app cannot be signed.
-  `GIROVO_CARPLAY=1 node scripts/build-ios.mjs` builds it, for the simulator.
-  The home screen widget shows in CarPlay without any of this (iOS 26).
 
 ## The background check
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What Siri, the Apple Watch and CarPlay may say about the accounts: the
+/// What Siri and the Apple Watch may say about the accounts: the
 /// Gesamtsaldo and the next expected bookings, worded by the page in the app's
 /// language. Off until the user turns it on in Einstellungen; until then
 /// nothing is kept, and turning it off deletes it. Nobody here asks a bank:

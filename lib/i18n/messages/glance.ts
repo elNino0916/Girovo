@@ -1,10 +1,7 @@
 // The iPhone app's "Siri & Apple Watch" (components/settings/Glance.tsx): the
-// Gesamtsaldo and the next expected bookings for Siri, the watch and CarPlay,
-// and the PIN CarPlay asks for.
+// Gesamtsaldo and the next expected bookings for Siri and the watch.
 
 export const de = {
-  /** The page's name with the CarPlay app in the build; without it settings.pages.glance. */
-  titleCar: 'Siri, Watch & CarPlay',
   /** Under the page's name in the list, while it is on. */
   summaryOn: 'Gesamtsaldo und nächste Buchungen',
   summaryOff: 'Aus',
@@ -23,30 +20,13 @@ export const de = {
     scan: '„GiroCode scannen mit Girovo“',
     request: '„Geld anfordern mit Girovo“',
   },
-  /** Over the bookings on the watch and in the car. */
+  /** Over the bookings on the watch. */
   next: 'Als Nächstes',
   /** An amount that varies. */
   about: (amount: string) => `etwa ${amount}`,
-  pin: {
-    title: 'PIN für CarPlay',
-    set: 'Festgelegt',
-    none: 'Noch keine PIN',
-    note: 'Ohne PIN zeigt CarPlay keine Beträge.',
-    intro: 'Girovo fragt danach, wenn du es im Auto öffnest. Nimm nicht die PIN deiner Karte.',
-    field: 'PIN',
-    fieldNew: 'Neue PIN',
-    fieldHint: 'Vier Ziffern von 1 bis 8. Im Auto gibt es nur acht Tasten.',
-    again: 'PIN wiederholen',
-    digits: 'Die PIN braucht genau vier Ziffern von 1 bis 8.',
-    mismatch: 'Die beiden PINs sind nicht gleich.',
-    remove: 'Entfernen',
-    saved: 'PIN für CarPlay festgelegt.',
-    removed: 'PIN für CarPlay entfernt.',
-  },
 };
 
 export const en: typeof de = {
-  titleCar: 'Siri, Watch & CarPlay',
   summaryOn: 'Total balance and next bookings',
   summaryOff: 'Off',
   label: 'Share your balance',
@@ -64,20 +44,4 @@ export const en: typeof de = {
   },
   next: 'Up next',
   about: (amount) => `about ${amount}`,
-  pin: {
-    title: 'PIN for CarPlay',
-    set: 'Set',
-    none: 'No PIN yet',
-    note: 'Without a PIN, CarPlay shows no amounts.',
-    intro: 'Girovo asks for it when you open it in the car. Don’t use your card’s PIN.',
-    field: 'PIN',
-    fieldNew: 'New PIN',
-    fieldHint: 'Four digits from 1 to 8. The car only has eight buttons.',
-    again: 'Repeat PIN',
-    digits: 'The PIN needs exactly four digits from 1 to 8.',
-    mismatch: 'The two PINs aren’t the same.',
-    remove: 'Remove',
-    saved: 'PIN for CarPlay set.',
-    removed: 'PIN for CarPlay removed.',
-  },
 };

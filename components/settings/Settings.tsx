@@ -22,8 +22,8 @@
 //     things that can leave the machine besides the bank's traffic: the shop
 //     names for company logos, and usage data;
 //   Benachrichtigungen — "Neue Umsätze melden" and what it says;
-//   Siri & Apple Watch — the iPhone app's only: the balance for Siri, the
-//     watch and CarPlay (./Glance.tsx);
+//   Siri & Apple Watch — the iPhone app's only: the balance for Siri
+//     and the watch (./Glance.tsx);
 //   Umsätze & Kategorien — the balances and Umsätze read at the login, those
 //     kept here, the import, the categories (on Android first the guess with
 //     Gemini Nano);
@@ -203,7 +203,7 @@ export function useSettingsPages(): PageEntry[] {
     };
     return PAGE_ORDER.filter((id) => shown[id]).map((id) => ({
       id,
-      title: id === 'glance' && glance?.carplay ? t.glance.titleCar : words.pages[id],
+      title: words.pages[id],
       short: words.pagesShort[id],
       summary: summary[id],
       alert: id === 'devices' && vaultStatus === 'error',

@@ -202,10 +202,10 @@ export const GirovoWidget = registerPlugin<GirovoWidgetPlugin>('GirovoWidget');
 
 // ---------------------------------------------------------------------------
 // The iPhone's only (GlancePlugin.swift): the Gesamtsaldo and the next expected
-// bookings for Siri, the Apple Watch and CarPlay, kept only while it is on.
+// bookings for Siri and the Apple Watch, kept only while it is on.
 
-/** `watch`: an Apple Watch is paired; `carplay`: this build has the CarPlay app; `carPin`: a PIN for it is set. */
-export type GlanceState = { on: boolean; watch: boolean; carplay: boolean; carPin: boolean };
+/** `watch`: an Apple Watch is paired. */
+export type GlanceState = { on: boolean; watch: boolean };
 
 export interface GirovoGlancePlugin {
   state(): Promise<GlanceState>;
@@ -215,8 +215,6 @@ export interface GirovoGlancePlugin {
   update(opts: GlanceSnapshot): Promise<{ stored: boolean }>;
   /** Deletes the figures; the switch stays. */
   clear(): Promise<void>;
-  /** Four digits, each 1 to 8; empty removes it. */
-  setCarPin(opts: { pin: string }): Promise<{ carPin: boolean }>;
 }
 
 export const GirovoGlance = registerPlugin<GirovoGlancePlugin>('GirovoGlance');

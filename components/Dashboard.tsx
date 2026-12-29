@@ -316,7 +316,7 @@ function ShellLayers({ frame = false }: { frame?: boolean }) {
       <NightlyUsageDialog />
       {/* Verträge & Abos' contracts for the checks' alerts: only while they are on. */}
       {backgroundChecks === true && <AlertWatch />}
-      {/* The iPhone's Siri, Apple Watch and CarPlay: only while the user has it on. */}
+      {/* The iPhone's Siri and Apple Watch: only while the user has it on. */}
       {glance?.on && <GlanceFeed />}
       {/* The contracts the user added keep their newest booking (components/insights/AddContract.tsx). */}
       <ManualContractDays />

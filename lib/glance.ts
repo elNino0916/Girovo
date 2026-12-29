@@ -1,8 +1,7 @@
-// What the iPhone app hands to Siri, the Apple Watch and CarPlay
+// What the iPhone app hands to Siri and the Apple Watch
 // (ios/App/Glance/GlanceStore.swift): the Gesamtsaldo and the next expected
 // bookings, worded here in the app's language because nobody there can.
-// Built by GlanceFeed (components/settings/Glance.tsx). Also the check of the
-// PIN CarPlay asks for.
+// Built by GlanceFeed (components/settings/Glance.tsx).
 //
 // Pure and node-test-safe: no path aliases, `.ts` on sibling imports.
 
@@ -61,10 +60,4 @@ export function glanceOf(total: GlanceTotal, next: readonly WatchedNext[]): Glan
         };
       }),
   };
-}
-
-/** What is wrong with a new PIN for CarPlay: the car shows eight buttons, 1 to 8. */
-export function carPinProblem(pin: string, again: string): 'digits' | 'mismatch' | null {
-  if (!/^[1-8]{4}$/.test(pin)) return 'digits';
-  return pin === again ? null : 'mismatch';
 }

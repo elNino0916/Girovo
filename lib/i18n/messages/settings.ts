@@ -12,7 +12,7 @@ export const de = {
     api: 'Girovo API',
     security: 'Sicherheit & Datenschutz',
     notifications: 'Benachrichtigungen',
-    /** The iPhone app's only; with CarPlay in the build glance.titleCar. */
+    /** The iPhone app's only. */
     glance: 'Siri & Apple Watch',
     accounts: 'Umsätze & Kategorien',
     devices: 'Daten & Sicherung',

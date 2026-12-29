@@ -3244,7 +3244,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
       return { ...next, accounts: Object.fromEntries(keys.map((k) => [k, next.accounts[k] ?? { checked: true, cents: null }])) };
     },
     sendAlertWatch: async () => backgroundChecks === true,
-    // Made-up figures never go to Siri, the watch or the car, as they never go to the widget.
+    // Made-up figures never go to Siri or the watch, as they never go to the widget.
     glanceTotal: null,
     askCategory: async () => null,
     sync, syncOpen,

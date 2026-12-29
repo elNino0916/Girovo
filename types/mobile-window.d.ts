@@ -175,18 +175,16 @@ declare global {
     };
     /**
      * The iPhone app's only (GlancePlugin.swift): the Gesamtsaldo and the next
-     * expected bookings for Siri, the Apple Watch and CarPlay, kept only while
+     * expected bookings for Siri and the Apple Watch, kept only while
      * the user has it on (`update` answers whether they were). `state` is null
-     * when the app gave no answer; `setOn` and `setCarPin` answer whether they
-     * worked. Off deletes what was kept, `clear` only the figures. The PIN is
-     * four digits from 1 to 8; an empty one removes it.
+     * when the app gave no answer; `setOn` answers whether it worked.
+     * Off deletes what was kept, `clear` only the figures.
      */
     glance?: {
       state(): Promise<GirovoGlanceState | null>;
       setOn(on: boolean): Promise<boolean>;
       update(snapshot: import('../lib/glance').GlanceSnapshot): Promise<boolean>;
       clear(): Promise<void>;
-      setCarPin(pin: string): Promise<boolean>;
     };
     launch: {
       on(fn: (launch: GirovoLaunch) => void): () => void;

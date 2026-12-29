@@ -154,7 +154,6 @@ enum Install {
         guard !FileManager.default.fileExists(atPath: marker.path) else { return }
         Keychain.delete(PinVault.service)
         Keychain.delete(BackgroundState.service)
-        Keychain.delete(CarPin.service)
         try? Storage.write(Data(), to: marker)
     }
 }

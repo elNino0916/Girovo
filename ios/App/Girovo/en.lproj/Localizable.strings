@@ -16,16 +16,3 @@
 "intent.request.about" = "Opens the form for a GiroCode of your own, with which someone can transfer money to you, once you have logged in. Nothing is sent.";
 "intent.off %@" = "This is still turned off. Open %@ and turn it on in Settings under “Siri & Apple Watch”.";
 "intent.empty %@" = "There is nothing to tell yet. Open %@ once and log in.";
-"car.off.title" = "Not turned on yet";
-"car.off.text %@" = "Turn on CarPlay in %@ on your iPhone: Settings → Siri, Watch & CarPlay.";
-"car.nopin.title" = "No PIN yet";
-"car.nopin.text %@" = "Set a PIN for CarPlay in %@ on your iPhone.";
-"car.locked.title" = "PIN locked";
-"car.locked.text %@" = "Five wrong tries. Set a new PIN in %@ on your iPhone: Settings → Siri, Watch & CarPlay.";
-"car.empty.title" = "No balance yet";
-"car.empty.text %@" = "Open %@ on your iPhone, and your total balance will show here.";
-"car.pin %@" = "PIN: %@";
-"car.pin.delete" = "Delete last digit";
-"car.pin.wrong %lld" = "Wrong PIN, %lld tries left";
-"car.pin.wrong.last" = "Wrong PIN, 1 try left";
-"car.pin.unavailable" = "Unlock your iPhone first";

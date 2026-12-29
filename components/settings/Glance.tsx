@@ -1,10 +1,8 @@
 'use client';
 
-// "Siri & Apple Watch" (with CarPlay in the build "Siri, Watch & CarPlay"),
-// the iPhone app's only:
+// "Siri & Apple Watch", the iPhone app's only:
 //
-//   GlancePage   Einstellungen: the switch, what can be said to Siri, and the
-//                PIN CarPlay asks for
+//   GlancePage   Einstellungen: the switch, and what can be said to Siri
 //   GlanceFeed   nothing to see: hands the iPhone the Gesamtsaldo and the next
 //                expected bookings while it is on (lib/glance.ts)
 //
@@ -13,16 +11,15 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dayKey } from '@/lib/format';
-import { carPinProblem, glanceOf } from '@/lib/glance';
+import { glanceOf } from '@/lib/glance';
 import { useT } from '@/lib/i18n/react';
 import { nextOf } from '@/lib/payment-alerts';
 import { useDemo } from '../demo/demo-mode';
 import { useFints } from '../FintsProvider';
-import { CalendarIcon, CarIcon, Icon, QrIcon, ScanIcon, TransferIcon, WalletIcon, type IconProps } from '../icons';
+import { CalendarIcon, Icon, QrIcon, ScanIcon, TransferIcon, WalletIcon, type IconProps } from '../icons';
 import { useRecurringModel } from '../insights/recurring-model';
-import { Button, Dialog, Field, PasswordInput } from '../ui';
-import { setCarPin, turnGlance, useGlance } from './glance-store';
-import { ActionItem, SettingItem, SettingsGroup, SwitchItem } from './rows';
+import { turnGlance, useGlance } from './glance-store';
+import { SettingItem, SettingsGroup, SwitchItem } from './rows';
 
 /** A voice's wave. Drawn: the font's subset has no symbol for it. */
 export function VoiceIcon(p: IconProps) {
@@ -36,7 +33,6 @@ export function GlancePage() {
   const demo = useDemo();
   const glance = useGlance();
   const [busy, setBusy] = useState(false);
-  const [pinOpen, setPinOpen] = useState(false);
   if (!glance) return null;
 
   const change = async (on: boolean) => {
@@ -62,18 +58,6 @@ export function GlancePage() {
         />
       </SettingsGroup>
 
-      {glance.carplay && (
-        <SettingsGroup note={words.pin.note}>
-          <ActionItem
-            icon={<CarIcon />}
-            setting="carPin"
-            title={words.pin.title}
-            summary={glance.carPin ? words.pin.set : words.pin.none}
-            onClick={() => setPinOpen(true)}
-          />
-        </SettingsGroup>
-      )}
-
       <SettingsGroup title={words.say.title}>
         <SettingItem icon={<WalletIcon />} title={words.say.balance} />
         <SettingItem icon={<CalendarIcon />} title={words.say.next} />
@@ -81,93 +65,7 @@ export function GlancePage() {
         <SettingItem icon={<ScanIcon />} title={words.say.scan} />
         <SettingItem icon={<QrIcon />} title={words.say.request} />
       </SettingsGroup>
-
-      {pinOpen && <CarPinDialog isSet={glance.carPin} onClose={() => setPinOpen(false)} />}
     </>
-  );
-}
-
-/** Sets, changes or removes the PIN. Removing asks nothing: without one the car shows less, not more. */
-function CarPinDialog({ isSet, onClose }: { isSet: boolean; onClose: () => void }) {
-  const t = useT();
-  const words = t.glance.pin;
-  const { toast } = useFints();
-  const [pin, setPin] = useState('');
-  const [again, setAgain] = useState('');
-  const [problem, setProblem] = useState<'digits' | 'mismatch' | null>(null);
-  const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
-  const first = useRef<HTMLInputElement>(null);
-  const second = useRef<HTMLInputElement>(null);
-
-  const send = async (next: string) => {
-    setBusy(next ? 'save' : 'remove');
-    try {
-      if (!(await setCarPin(next))) {
-        toast(t.glance.failed, 'error');
-        return;
-      }
-      toast(next ? words.saved : words.removed, next ? 'success' : 'info');
-      onClose();
-    } finally {
-      setBusy(null);
-    }
-  };
-  const save = () => {
-    if (busy) return;
-    const wrong = carPinProblem(pin, again);
-    setProblem(wrong);
-    if (wrong) (wrong === 'digits' ? first : second).current?.focus();
-    else void send(pin);
-  };
-  const field = {
-    inputMode: 'numeric' as const,
-    autoComplete: 'off',
-    maxLength: 4,
-    readOnly: !!busy,
-    concealed: !!busy,
-  };
-
-  return (
-    <Dialog
-      open
-      onClose={busy ? undefined : onClose}
-      title={words.title}
-      icon={<CarIcon size={20} />}
-      description={words.intro}
-      initialFocus={first}
-      actions={(
-        <>
-          <Button variant="secondary" disabled={!!busy} onClick={onClose}>{t.common.cancel}</Button>
-          {isSet && <Button variant="tertiary" busy={busy === 'remove'} disabled={!!busy} onClick={() => void send('')}>{words.remove}</Button>}
-          <Button variant="primary" busy={busy === 'save'} disabled={!!busy} onClick={save}>{t.common.save}</Button>
-        </>
-      )}
-    >
-      <Field label={isSet ? words.fieldNew : words.field} hint={words.fieldHint} error={problem === 'digits' ? words.digits : undefined}>
-        <PasswordInput
-          {...field}
-          ref={first}
-          enterKeyHint="next"
-          value={pin}
-          onChange={(e) => { setPin(e.target.value); setProblem(null); }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); second.current?.focus(); }
-          }}
-        />
-      </Field>
-      <Field label={words.again} error={problem === 'mismatch' ? words.mismatch : undefined} className="mb-1">
-        <PasswordInput
-          {...field}
-          ref={second}
-          enterKeyHint="done"
-          value={again}
-          onChange={(e) => { setAgain(e.target.value); setProblem(null); }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save(); }
-          }}
-        />
-      </Field>
-    </Dialog>
   );
 }
 
