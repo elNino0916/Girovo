@@ -24,7 +24,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -33,6 +33,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::list::{Entry, List};
 use crate::manifest::{self, Kind, Manifest, Texts};
 use crate::package::{self, Package, Policy, Trust};
 use crate::version::{Range, Version};
@@ -82,6 +83,29 @@ struct State {
   refused: BTreeMap<String, Vec<String>>,
   #[serde(default)]
   rolled_back: Option<RolledBack>,
+}
+
+/// The highest serial of each channel's module list seen so far (lists.json).
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+struct Lists {
+  format: String,
+  v: u64,
+  serials: BTreeMap<String, u64>,
+}
+
+/// A newer version of a module in use, as its channel's list offers it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Offer {
+  pub id: String,
+  pub version: String,
+  /// The version in use now.
+  pub current: String,
+  /// The package's size.
+  pub bytes: u64,
+  /// The list's entry: what the package fetched has to be.
+  #[serde(skip)]
+  pub entry: Entry,
 }
 
 /// An installed package that passed its checks.
@@ -647,6 +671,109 @@ impl Store {
       }
     }
     seeded
+  }
+
+  fn lists_path(&self) -> PathBuf {
+    self.root.join("lists.json")
+  }
+
+  fn refuses(&self, state: Option<&State>, id: &str, version: &str) -> bool {
+    state.is_some_and(|s| s.refused.get(id).is_some_and(|versions| versions.iter().any(|v| v == version)))
+  }
+
+  /// Remembers a verified list's serial. A list older than one seen before
+  /// is refused: someone between Girovo and the server cannot hand out last
+  /// month's list again.
+  pub fn note_list(&self, list: &List) -> Result<()> {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    // A file that cannot be read right now is not an empty one: the look
+    // fails and the next one asks again, so a locked file does not let an
+    // older list in. Only a file that is not there, or holds nothing this
+    // Core reads, starts the memory anew.
+    let mut serials = match fs::metadata(self.lists_path()) {
+      Err(e) if e.kind() == io::ErrorKind::NotFound => BTreeMap::new(),
+      Err(e) => return Err(e.into()),
+      Ok(_) => {
+        fs::read(self.lists_path())?;
+        read_json::<Lists>(&self.lists_path()).filter(|l| l.format == "girovo-lists" && l.v == 1).map(|l| l.serials).unwrap_or_default()
+      }
+    };
+    match serials.get(&list.channel) {
+      Some(&seen) if list.serial < seen => Err(Problem::new(Code::Signature, format!("list {} of the {} channel comes after list {seen}", list.serial, list.channel))),
+      Some(&seen) if list.serial == seen => Ok(()),
+      _ => {
+        serials.insert(list.channel.clone(), list.serial);
+        self.own_dirs()?;
+        let lists = Lists { format: "girovo-lists".to_owned(), v: 1, serials };
+        replace(&self.lists_path(), serde_json::to_string_pretty(&lists).unwrap_or_default().as_bytes())?;
+        Ok(())
+      }
+    }
+  }
+
+  /// Whether a change made now could be taken back: the generation in use
+  /// has run, or one that has is kept behind it. A first generation that
+  /// never ran has nothing behind it, so nothing is put on top of it.
+  fn has_way_back(state: Option<&State>) -> bool {
+    state.is_some_and(|s| s.confirmed || s.previous.is_some())
+  }
+
+  /// What `list` has that is newer than a module in use. A module not in
+  /// use is not offered, nor a version a way back left behind, nor one for
+  /// another Core, and nothing while a change could not be taken back.
+  pub fn offers(&self, list: &List) -> Vec<Offer> {
+    let state = self.state();
+    if !Self::has_way_back(state.as_ref()) {
+      return Vec::new();
+    }
+    let in_use = state.as_ref().and_then(|s| self.generation(s.generation)).map(|g| g.modules).unwrap_or_default();
+    let core = Version::parse(CORE_API).unwrap_or_else(|| Version::new(0, 0, 0));
+    list
+      .modules
+      .iter()
+      .filter_map(|entry| {
+        let current = in_use.get(&entry.id)?;
+        let newer = Version::parse(&entry.version)? > Version::parse(current)?;
+        let fits = entry.core.as_deref().is_none_or(|range| Range::parse(range).is_some_and(|r| r.holds(&core)));
+        (newer && fits && !self.refuses(state.as_ref(), &entry.id, &entry.version)).then(|| Offer {
+          id: entry.id.clone(),
+          version: entry.version.clone(),
+          current: current.clone(),
+          bytes: entry.package.size,
+          entry: entry.clone(),
+        })
+      })
+      .collect()
+  }
+
+  /// Takes the package fetched for `entry` into use: it has to be the file
+  /// the list names, a package this build accepts in its own right, and newer
+  /// than what is in use. The new generation starts unconfirmed, with the
+  /// one before as the way back.
+  pub fn update(&self, entry: &Entry, bytes: &[u8]) -> Result<Generation> {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    let other = |detail: &str| Problem::new(Code::Content, format!("{} {}: {detail}", entry.id, entry.version));
+    if bytes.len() as u64 != entry.package.size || hex(&Sha256::digest(bytes)) != entry.package.sha256 {
+      return Err(other("the file fetched is not the package the list names"));
+    }
+    let mut package = Package::open(Cursor::new(bytes), &self.policy)?;
+    if package.manifest.id != entry.id || package.manifest.version != entry.version || hex(&Sha256::digest(&package.manifest_bytes)) != entry.manifest_sha256 {
+      return Err(other("the package is another than the list names"));
+    }
+    let state = self.state();
+    if !Self::has_way_back(state.as_ref()) {
+      return Err(Problem::new(Code::Unsupported, "the modules in use have not run yet: an update now could not be taken back"));
+    }
+    let in_use = state.as_ref().and_then(|s| self.generation(s.generation)).map(|g| g.modules).unwrap_or_default();
+    let current = in_use.get(&entry.id).ok_or_else(|| missing(format!("{} is not in use", entry.id)))?;
+    if Version::parse(current).is_none_or(|current| package.manifest.parsed_version() <= current) {
+      return Err(Problem::new(Code::Unsupported, format!("{} {} is not newer than {current}", entry.id, entry.version)));
+    }
+    if self.refuses(state.as_ref(), &entry.id, &entry.version) {
+      return Err(Problem::new(Code::Unsupported, format!("{} {} was left behind by a way back", entry.id, entry.version)));
+    }
+    let (id, version) = self.install_locked(&mut package)?;
+    self.activate_locked(&[(id, Some(version))], "update")
   }
 
   /// Seeds again with nothing refused: what "Reparieren" does.
@@ -1362,6 +1489,144 @@ mod tests {
     // Nothing of the repair is left lying in the store.
     assert_eq!(fs::read_dir(f.folder.0.join("modules").join("staging")).unwrap().count(), 0);
     assert!(!fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().ends_with(".new")));
+  }
+
+  fn listed(channel: &str, serial: u64, version: &str, package: &[u8], core: Option<&str>) -> List {
+    crate::list::parse(&crate::list::tests::list_for(channel, serial, BANKS, version, package, core)).unwrap()
+  }
+
+  #[test]
+  fn a_list_offers_only_what_is_newer_than_a_module_in_use() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = bank_package("1.0.1", b"[1,2]", Some(&f.next));
+    // Nothing in use yet: nothing to offer.
+    assert_eq!(store.offers(&listed("next", 1, "1.0.1", &package, None)), []);
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm().unwrap();
+    let offers = store.offers(&listed("next", 1, "1.0.1", &package, Some("^1.0")));
+    assert_eq!(offers.iter().map(|o| (o.id.as_str(), o.version.as_str(), o.current.as_str(), o.bytes)).collect::<Vec<_>>(), [(BANKS, "1.0.1", "1.0.0", package.len() as u64)]);
+    // The version in use, an older one, and one for another Core.
+    assert_eq!(store.offers(&listed("next", 1, "1.0.0", &package, None)), []);
+    assert_eq!(store.offers(&listed("next", 1, "0.9.0", &package, None)), []);
+    assert_eq!(store.offers(&listed("next", 1, "1.0.1", &package, Some("^2.0"))), []);
+  }
+
+  #[test]
+  fn an_update_is_taken_into_use_with_the_way_back_kept() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm().unwrap();
+    let package = bank_package("1.0.1", b"[1,2]", Some(&f.next));
+    let list = listed("next", 1, "1.0.1", &package, None);
+    let generation = store.update(&list.modules[0], &package).unwrap();
+    assert_eq!((generation.reason.as_str(), generation.modules.get(BANKS).map(String::as_str)), ("update", Some("1.0.1")));
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1,2]");
+    let status = store.status(&[BANKS]);
+    assert!(status.usable && !status.confirmed && status.previous == Some(1));
+    // Taken: the list has nothing more to offer.
+    assert_eq!(store.offers(&list), []);
+    // Starts that are never confirmed lead back, and the version is not offered again.
+    for _ in 0..UNCONFIRMED_STARTS {
+      assert_eq!(store.begin_start(), None);
+    }
+    assert!(store.begin_start().is_some());
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    assert_eq!(store.offers(&list), []);
+    assert_eq!(store.update(&list.modules[0], &package).unwrap_err().code, Code::Unsupported);
+  }
+
+  #[test]
+  fn nothing_is_put_on_a_first_generation_that_never_ran() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    let package = bank_package("1.0.1", b"[1,2]", Some(&f.next));
+    let list = listed("next", 1, "1.0.1", &package, None);
+    // Nothing lies behind it: an update that did not start could not be taken back.
+    assert_eq!(store.offers(&list), []);
+    assert_eq!(store.update(&list.modules[0], &package).unwrap_err().code, Code::Unsupported);
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    // Once it has run, the update is offered and taken, and a second one on top keeps the way back to the one that ran.
+    store.confirm().unwrap();
+    assert_eq!(store.offers(&list).len(), 1);
+    store.update(&list.modules[0], &package).unwrap();
+    let newer = bank_package("1.0.2", b"[1,2,3]", Some(&f.next));
+    let list = listed("next", 2, "1.0.2", &newer, None);
+    assert_eq!(store.offers(&list).len(), 1);
+    store.update(&list.modules[0], &newer).unwrap();
+    assert_eq!(store.status(&[BANKS]).previous, Some(1));
+  }
+
+  #[test]
+  fn a_serial_memory_that_cannot_be_read_lets_no_list_in() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    let package = bank_package("1.0.1", b"[1,2]", Some(&f.next));
+    store.note_list(&listed("next", 5, "1.0.1", &package, None)).unwrap();
+    // There, and not to be read: not the same as never having seen a list.
+    let lists = store.lists_path();
+    fs::remove_file(&lists).unwrap();
+    fs::create_dir(&lists).unwrap();
+    assert_eq!(store.note_list(&listed("next", 4, "1.0.1", &package, None)).unwrap_err().code, Code::Io);
+    fs::remove_dir(&lists).unwrap();
+    // Gone altogether, the memory starts anew.
+    store.note_list(&listed("next", 4, "1.0.1", &package, None)).unwrap();
+    // Holding something this Core does not read, too.
+    fs::write(&lists, b"not json").unwrap();
+    store.note_list(&listed("next", 3, "1.0.1", &package, None)).unwrap();
+    assert_eq!(store.note_list(&listed("next", 2, "1.0.1", &package, None)).unwrap_err().code, Code::Signature);
+  }
+
+  #[test]
+  fn an_update_has_to_be_the_package_its_list_names() {
+    let f = Fixture::new();
+    let store = f.store();
+    store.seed(&f.seeds("a", "1.0.1", b"[1]"));
+    store.confirm().unwrap();
+    let package = bank_package("1.1.0", b"[1,2]", Some(&f.next));
+    let entry = listed("next", 1, "1.1.0", &package, None).modules.remove(0);
+    let code = |entry: &Entry, bytes: &[u8]| store.update(entry, bytes).unwrap_err().code;
+    // Another file than the list's hash names, by content or by one byte more.
+    let same_size = bank_package("1.1.0", b"[1,3]", Some(&f.next));
+    assert_eq!(code(&entry, &same_size), Code::Content);
+    assert_eq!(code(&entry, &[package.as_slice(), b"0"].concat()), Code::Content);
+    // The file the list names, with a manifest the list does not name.
+    let mut other_manifest = entry.clone();
+    other_manifest.manifest_sha256 = "0".repeat(64);
+    assert_eq!(code(&other_manifest, &package), Code::Content);
+    // A list entry that calls the package another version.
+    let mut other_version = entry.clone();
+    other_version.version = "1.2.0".to_owned();
+    assert_eq!(code(&other_version, &package), Code::Content);
+    // A package nobody this build accepts has signed, named rightly by its list.
+    let unsigned = bank_package("1.1.0", b"[1,2]", None);
+    assert_eq!(code(&listed("next", 1, "1.1.0", &unsigned, None).modules[0], &unsigned), Code::Signature);
+    let foreign = bank_package("1.1.0", b"[1,2]", Some(&key(9)));
+    assert_eq!(code(&listed("next", 1, "1.1.0", &foreign, None).modules[0], &foreign), Code::Signature);
+    // Never a step back, also when a list offers it.
+    let older = bank_package("1.0.0", b"[0]", Some(&f.next));
+    assert_eq!(code(&listed("next", 1, "1.0.0", &older, None).modules[0], &older), Code::Unsupported);
+    // None of it changed what is in use.
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    assert_eq!(store.status(&[BANKS]).generation, Some(1));
+    assert!(store.update(&entry, &package).is_ok());
+  }
+
+  #[test]
+  fn an_older_list_is_not_taken_after_a_newer_one() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = bank_package("1.0.1", b"[1,2]", Some(&f.next));
+    assert!(store.note_list(&listed("next", 4, "1.0.1", &package, None)).is_ok());
+    assert!(store.note_list(&listed("next", 4, "1.0.1", &package, None)).is_ok());
+    assert!(store.note_list(&listed("next", 7, "1.0.1", &package, None)).is_ok());
+    assert_eq!(store.note_list(&listed("next", 6, "1.0.1", &package, None)).unwrap_err().code, Code::Signature);
+    // Each channel counts for itself, and a new store on the same folder remembers.
+    assert!(store.note_list(&listed("nightly", 1, "1.0.1", &package, None)).is_ok());
+    assert_eq!(f.store().note_list(&listed("next", 5, "1.0.1", &package, None)).unwrap_err().code, Code::Signature);
   }
 
   #[test]

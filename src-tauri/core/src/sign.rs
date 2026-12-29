@@ -21,7 +21,10 @@ use sha2::{Digest, Sha256};
 
 use crate::{Code, Problem, Result, hex, json};
 
-const PREFIX: &[u8] = b"girovo-package/1\n";
+/// What a package's manifest is signed behind.
+pub const PACKAGE: &[u8] = b"girovo-package/1\n";
+/// What a channel's module list is signed behind (list.rs).
+pub const LIST: &[u8] = b"girovo-module-list/1\n";
 pub const FORMAT: &str = "girovo-signatures";
 pub const FORMAT_VERSION: u64 = 1;
 pub const MAX_BYTES: usize = 64 * 1024;
@@ -71,12 +74,17 @@ fn bad(detail: impl Into<String>) -> Problem {
   Problem::new(Code::Signature, detail)
 }
 
-fn message(manifest: &[u8]) -> Vec<u8> {
-  [PREFIX, manifest].concat()
+fn message(prefix: &[u8], bytes: &[u8]) -> Vec<u8> {
+  [prefix, bytes].concat()
 }
 
 /// The first of `keys` with a role in `accept` that signed `manifest`, by `signatures` (signatures.json's bytes).
 pub fn verify(manifest: &[u8], signatures: &[u8], keys: &[TrustedKey], accept: &[String]) -> Result<Signer> {
+  verify_as(PACKAGE, manifest, signatures, keys, accept)
+}
+
+/// The same for bytes signed behind `prefix`: a package's manifest or a module list.
+pub fn verify_as(prefix: &[u8], manifest: &[u8], signatures: &[u8], keys: &[TrustedKey], accept: &[String]) -> Result<Signer> {
   let object = json::parse(signatures, MAX_BYTES, Code::Signature)?;
   let list: Signatures = serde_json::from_value(Value::Object(object)).map_err(|e| bad(e.to_string()))?;
   if list.format != FORMAT || list.format_version != FORMAT_VERSION {
@@ -88,7 +96,7 @@ pub fn verify(manifest: &[u8], signatures: &[u8], keys: &[TrustedKey], accept: &
   if list.signatures.len() > 16 {
     return Err(bad("too many signatures"));
   }
-  let message = message(manifest);
+  let message = message(prefix, manifest);
   for entry in list.signatures.iter().filter(|s| s.alg == ED25519) {
     let Some(sig) = BASE64.decode(&entry.sig).ok().filter(|s| s.len() == 64) else { continue };
     for key in keys.iter().filter(|k| k.public.len() == 32 && accept.contains(&k.role) && key_id(&k.public) == entry.keyid) {
@@ -131,11 +139,16 @@ impl SecretKey {
 
   /// signatures.json for `manifest`, signed by this key alone.
   pub fn sign(&self, manifest: &[u8]) -> Vec<u8> {
+    self.sign_as(PACKAGE, manifest)
+  }
+
+  /// The same for bytes signed behind `prefix`.
+  pub fn sign_as(&self, prefix: &[u8], manifest: &[u8]) -> Vec<u8> {
     let list = Signatures {
       format: FORMAT.to_owned(),
       format_version: FORMAT_VERSION,
       manifest_sha256: hex(&Sha256::digest(manifest)),
-      signatures: vec![Signature { keyid: key_id(self.public()), alg: ED25519.to_owned(), sig: BASE64.encode(self.0.sign(&message(manifest)).as_ref()) }],
+      signatures: vec![Signature { keyid: key_id(self.public()), alg: ED25519.to_owned(), sig: BASE64.encode(self.0.sign(&message(prefix, manifest)).as_ref()) }],
     };
     let mut text = serde_json::to_string_pretty(&list).unwrap_or_default();
     text.push('\n');

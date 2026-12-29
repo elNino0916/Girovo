@@ -13,6 +13,7 @@
 //! change is whole or not there, and the way back is the generation before.
 
 pub mod json;
+pub mod list;
 pub mod manifest;
 pub mod package;
 pub mod sign;

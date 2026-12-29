@@ -37,6 +37,7 @@ import { useCanAsk } from '../insights/ask-gate';
 import { openAsk } from '../insights/ask-thread-store';
 import { useContractNotices } from '../insights/contract-notices';
 import { useSettingsPages } from '../settings/Settings';
+import { useUnseenModules } from '../settings/modules-store';
 import { unseenUpdate, useUpdates } from '../updates/store';
 import { BackIcon, BellIcon, AiMarkIcon, SearchIcon } from '../icons';
 import { Dot, IconButton, cx } from '../ui';
@@ -140,13 +141,17 @@ export function Masthead() {
   // number counts the bank's messages only; the app's own news is marked by
   // the dot alone, so it never reads as one more message from the bank.
   const updateSnapshot = useUpdates();
-  const updateUnseen = unseenUpdate(updateSnapshot);
+  const appUnseen = unseenUpdate(updateSnapshot);
+  // A module's newer version (components/settings/modules-store.ts) marks the bell the same way.
+  const moduleUnseen = useUnseenModules();
+  const updateUnseen = appUnseen || moduleUnseen;
   // So does what a contract's price or notice period has to say (lib/contract-watch.ts) — a dot as well.
   const contractUnseen = useContractNotices().unseen.length > 0;
   const inboxName = [
     t.common.nav.messages,
     bankUnread > 0 ? t.shell.unread(bankUnread) : '',
-    updateUnseen ? t.shell.masthead.newAppVersion : '',
+    appUnseen ? t.shell.masthead.newAppVersion : '',
+    moduleUnseen ? t.shell.masthead.newModuleVersion : '',
     contractUnseen ? t.shell.masthead.newContractNews : '',
   ].filter(Boolean).join(', ');
   // Opening the drawer marks everything read. Were the count badge to go out

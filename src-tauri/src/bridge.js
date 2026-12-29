@@ -130,10 +130,14 @@
 
   // Core's modules (src/modules.rs, docs/modules.md): what is in use and how
   // each fares, for Einstellungen → Module, and taking the installer's
-  // packages again. Each answers with the state.
+  // packages again. Each answers with the state. check looks at the
+  // channel's module list and answers with what is newer; install fetches
+  // one such package, only when the user asked for it.
   define('electronModules', {
     status: function () { return invoke('modules_status'); },
     repair: function () { return invoke('modules_repair'); },
+    check: function () { return invoke('modules_check'); },
+    install: function (id, version) { return invoke('modules_install', { id: String(id), version: String(version) }); },
   });
 
   // MT-Media as the publisher (src/publisher_cert.rs, Windows only): the

@@ -3,7 +3,8 @@
 // Einstellungen → Module, the desktop app only (docs/modules.md): the core and
 // the modules in use, each with its version and whether it still passes its
 // check, and the way to look again. A module that does not pass can be taken
-// from the installation again right here.
+// from the installation again right here, and a newer version its channel
+// offers is installed here: nothing of it is fetched before the press.
 //
 // While Girovo runs this page is the modules' place. Core's own window
 // (src-tauri/src/console.rs) comes only when a start cannot go on, because
@@ -14,7 +15,7 @@ import type { ModuleInUse } from '@/types/electron-window';
 import { AlertCircleIcon, CheckCircleIcon, CheckIcon, RefreshIcon } from '../icons';
 import { Button } from '../ui';
 import { useUpdates } from '../updates/store';
-import { checkModules, passes, repairModules, useModules } from './modules-store';
+import { checkModules, installModule, passes, repairModules, useModules } from './modules-store';
 import { SettingItem, SettingsGroup } from './rows';
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || '';
@@ -25,7 +26,7 @@ export function ModulesPage() {
   const t = useT();
   const { locale } = useLocale();
   const { state: update } = useUpdates();
-  const { status, unreadable, busy, repairFailed } = useModules();
+  const { status, unreadable, busy, repairFailed, offers, installing, installFailed, installed } = useModules();
   const words = t.settings.modulesPage;
   const version = update?.current || APP_VERSION;
   const ok = !!status && passes(status);
@@ -44,7 +45,7 @@ export function ModulesPage() {
           summary={unreadable ? words.unreadableHint : !known || ok ? words.hint : undefined}
           alert={known && !ok}
           trailing={(
-            <Button variant="secondary" size="sm" iconLeft={<RefreshIcon size={16} />} busy={busy === 'check'} disabled={!!busy || !known} onClick={checkModules}>
+            <Button variant="secondary" size="sm" iconLeft={<RefreshIcon size={16} />} busy={busy === 'check'} disabled={!!busy || !!installing || !known} onClick={checkModules}>
               {words.check}
             </Button>
           )}
@@ -61,21 +62,40 @@ export function ModulesPage() {
         />
         {status?.modules.map((m) => {
           const good = m.state === 'ok';
+          // A newer version is offered only for a module that passes: a broken one is repaired first.
+          const offer = good ? offers.find((o) => o.id === m.id) : undefined;
+          const failed = offer && installFailed?.id === m.id ? installFailed.reason : null;
           return (
             <SettingItem
               key={m.id}
               icon={good ? <CheckIcon /> : <AlertCircleIcon className="text-red" />}
               title={nameOf(m)}
-              summary={good
-                ? m.summary[locale] || m.summary.de
-                : `${problemOf(m)}. ${busy === 'repair' ? words.repairing : repairFailed ? words.repairFailed : words.repairHint}`}
+              summary={!good
+                ? `${problemOf(m)}. ${busy === 'repair' ? words.repairing : repairFailed ? words.repairFailed : words.repairHint}`
+                : !offer
+                  // A version installed just now is used from the next start.
+                  ? installed.includes(m.id) ? words.afterRestart : m.summary[locale] || m.summary.de
+                  : installing === m.id
+                    ? words.installing
+                    : failed
+                      ? failed === 'network' ? words.installFailed.network : failed === 'io' ? words.installFailed.io : words.installFailed.refused
+                      : words.updateTo(offer.version)}
               alert={!good}
-              trailing={good
-                ? m.version && <span className={VERSION}>{m.version}</span>
-                : (
-                  <Button variant="secondary" size="sm" busy={busy === 'repair'} disabled={!!busy} onClick={() => void repairModules()}>
+              trailing={!good
+                ? (
+                  <Button variant="secondary" size="sm" busy={busy === 'repair'} disabled={!!busy || !!installing} onClick={() => void repairModules()}>
                     {repairFailed ? words.again : words.repair}
                   </Button>
+                )
+                : (
+                  <span className="flex items-center gap-3">
+                    {m.version && <span className={offer ? `${VERSION} max-sm:hidden` : VERSION}>{m.version}</span>}
+                    {offer && (
+                      <Button variant="secondary" size="sm" busy={installing === m.id} disabled={!!installing || !!busy} onClick={() => void installModule(m.id, offer.version)}>
+                        {failed ? words.again : words.install}
+                      </Button>
+                    )}
+                  </span>
                 )}
             />
           );

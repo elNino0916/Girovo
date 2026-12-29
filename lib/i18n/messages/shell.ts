@@ -351,6 +351,7 @@ export const de = {
     skip: 'Zum Inhalt springen',
     /** In the bell's name, after the unread count. */
     newAppVersion: 'neue App-Version',
+    newModuleVersion: 'neue Modul-Version',
     newContractNews: 'Neues zu Verträgen',
   },
 
@@ -810,6 +811,7 @@ export const en: typeof de = {
   masthead: {
     skip: 'Skip to content',
     newAppVersion: 'new app version',
+    newModuleVersion: 'new module version',
     newContractNews: 'contract news',
   },
 

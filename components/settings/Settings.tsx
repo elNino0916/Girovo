@@ -162,6 +162,7 @@ export function useSettingsPages(): PageEntry[] {
   const modules = useModules();
   const modulesState = modules.unreadable ? 'unreadable' : !modules.status ? 'asking' : passes(modules.status) ? 'ok' : 'bad';
   const modulesBad = modulesState === 'unreadable' || modulesState === 'bad';
+  const modulesOffered = modulesState === 'ok' && modules.offers.length > 0;
   const words = t.settings;
   return useMemo(() => {
     const kept = vaultStatus === 'ready' || vaultStatus === 'error' || vaultStatus === 'unavailable';
@@ -198,7 +199,7 @@ export function useSettingsPages(): PageEntry[] {
         : update
           ? `${words.channel.title}: ${channelName(channelInfo(update, update.channel), update.channel, words.channel, locale)}`
           : t.android.updates.playUpdate,
-      modules: {
+      modules: modulesOffered ? words.modulesPage.summaryUpdate : {
         asking: words.modulesPage.summary,
         ok: words.modulesPage.summaryOk,
         bad: words.modulesPage.summaryBad,
@@ -215,7 +216,7 @@ export function useSettingsPages(): PageEntry[] {
       brand: id === 'api' ? <ApiWordmark /> : id === 'ask' ? <AiWordmark /> : undefined,
       Icon: ICONS[id],
     }));
-  }, [t, locale, bank, backgroundChecks, windowsHello, sync, vaultStatus, theme, askPage, askOff, apiBridge, apiOn, apiApps, update, playUpdate, modulesState, modulesBad, words]);
+  }, [t, locale, bank, backgroundChecks, windowsHello, sync, vaultStatus, theme, askPage, askOff, apiBridge, apiOn, apiApps, update, playUpdate, modulesState, modulesBad, modulesOffered, words]);
 }
 
 export function Settings() {

@@ -14,7 +14,7 @@
 // the drawer remembers what was new when it opened, so the messages that
 // brought you here stay marked while you read them.
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ActivityEntry, InboxMessage } from '@/lib/app-types';
 import { copyText } from '@/lib/clipboard';
 import type { ContractNotice } from '@/lib/contract-watch';
@@ -35,6 +35,8 @@ import { fmtSince } from './shell/session';
 import { useShowOnAccount } from './shell/actions';
 import { updates } from './updates/store';
 import { UpdateInboxCard, useUpdateNotice } from './updates/UpdateNotices';
+import { ModuleInboxCards } from './settings/ModuleNotices';
+import { markModulesSeen, openOffers, useModules } from './settings/modules-store';
 
 // The drawer is also opened from places that do not outlive it — the
 // overview's teaser goes once everything is read, a toast times out — so
@@ -55,6 +57,9 @@ function InboxBody() {
   const { messages, messagesAsked, activity, markAllRead, setInboxOpen, banks, markContractsNoticed } = useFints();
   const t = useT();
   const update = useUpdateNotice();
+  // Newer versions of modules (desktop only), under the app's own news.
+  const modulesNow = useModules();
+  const moduleOffers = useMemo(() => openOffers(modulesNow), [modulesNow]);
   const contracts = useContractNotices();
   // What was unread at the moment the drawer opened.
   const [fresh] = useState(() => new Set(messages.filter((m) => !m.read).map((m) => m.id)));
@@ -63,6 +68,10 @@ function InboxBody() {
     markAllRead();
     updates.markSeen();
   }, [markAllRead]);
+  // Seen once the drawer has shown them, also those a look at the list brings while it is open.
+  useEffect(() => {
+    if (moduleOffers.length) markModulesSeen();
+  }, [moduleOffers]);
   // Seen once the drawer has shown them — also those that turn up while it is open.
   useEffect(() => {
     markContractsNoticed(contracts.unseen);
@@ -131,16 +140,19 @@ function InboxBody() {
         </section>
       )}
 
-      {update && (
-        <section aria-labelledby="inbox-update">
+      {(update || moduleOffers.length > 0) && (
+        <section aria-labelledby="inbox-update" className="flex flex-col gap-4">
           <SectionHead id="inbox-update" title={t.shell.inbox.thisApp} count={0} />
-          <UpdateInboxCard
-            notice={update}
-            onOpen={() => {
-              setInboxOpen(false);
-              updates.openDialog();
-            }}
-          />
+          {update && (
+            <UpdateInboxCard
+              notice={update}
+              onOpen={() => {
+                setInboxOpen(false);
+                updates.openDialog();
+              }}
+            />
+          )}
+          <ModuleInboxCards />
         </section>
       )}
     </div>

@@ -87,6 +87,16 @@ export type ModuleInUse = {
   bytes: number;
 };
 
+/** A newer version of a module in use, as its channel's list offers it (src-tauri/core/src/store.rs Offer). */
+export type ModuleOffer = {
+  id: string;
+  version: string;
+  /** The version in use now. */
+  current: string;
+  /** The package's size. */
+  bytes: number;
+};
+
 /** The modules in use and how they fare (src-tauri/core/src/store.rs Status). */
 export type ModulesStatus = {
   core: string;
@@ -486,6 +496,10 @@ declare global {
       status: () => Promise<ModulesStatus>;
       /** Takes the installer's packages again; answers with the state afterwards. */
       repair: () => Promise<ModulesStatus>;
+      /** Looks at the channel's module list: one request for the list, none for a package. Rejects with the reason's name ("network", "signature", …). */
+      check: () => Promise<ModuleOffer[]>;
+      /** Fetches this version of the module, when the channel still offers it, and takes it into use; answers with the state afterwards. Rejects with the reason's name ("changed" and "missing" when the channel offers something else by now). */
+      install: (id: string, version: string) => Promise<ModulesStatus>;
     };
     /** MT-Media as the publisher (src-tauri/src/publisher_cert.rs), Windows only. */
     electronPublisherCert?: {

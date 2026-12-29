@@ -15,12 +15,21 @@
 // own unsigned packages and no other: build.rs gives it their manifests'
 // hashes (GIROVO_SEED_PINS). Official builds from CI sign theirs
 // (scripts/build-modules.mjs).
+//
+// A module changes without a new Girovo through its channel's module list
+// (core/src/list.rs): modules_check fetches the list of this build's channel
+// from girovo.de and says what is newer than the modules in use, and
+// modules_install fetches one such package and takes it into use. Nothing is
+// fetched but the list before the user asks for a package. A build from
+// source has no channel and asks nobody.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
 
 use girovo_core::package::Policy;
 use girovo_core::sign::TrustedKey;
-use girovo_core::store::{Status, Store};
+use girovo_core::store::{Offer, Status, Store};
 use tauri::Manager;
 
 use crate::edition::{self, Edition};
@@ -32,9 +41,91 @@ const SEEDS_DIR: &str = "modules";
 /// The manifests of the packages this build brought unsigned, by SHA-256 (build.rs reads modules/seeds.json). Empty when they are signed.
 const SEED_PINS: &str = env!("GIROVO_SEED_PINS");
 
+/// Where the channels' module lists lie: girovo.de hands out the lists of the modules' repository, each with its signatures (the website's src/modules.ts).
+const LIST_BASE: &str = "https://girovo.de/modules/v1/";
+/// Packages come from the releases of the modules' repository and from nowhere else.
+const PACKAGE_BASE: &str = "https://github.com/elNino0916/GirovoModules/releases/download/";
+/// A server that says nothing for this long is given up.
+const STALL: Duration = Duration::from_secs(30);
+/// The list is small: this long for all of it.
+const LIST_WITHIN: Duration = Duration::from_secs(60);
+/// The slowest download still waited for. A package gets its size at this rate on top of STALL, so a server that drips cannot hold an install open.
+const SLOWEST_BYTES_PER_SECOND: u64 = 16 * 1024;
+
 pub struct Modules {
   store: Option<Store>,
   seeds: Option<PathBuf>,
+  /// What the last look at the list found newer than the modules in use.
+  offers: Mutex<Vec<Offer>>,
+  /// One look or install at a time, so a look never works out its offers around an install.
+  network: tauri::async_runtime::Mutex<()>,
+}
+
+/// The channel whose module list a build follows: its own. A build from source follows none.
+fn channel(edition: Edition) -> Option<&'static str> {
+  match edition {
+    Edition::Release => Some("stable"),
+    Edition::Nightly => Some("nightly"),
+    Edition::Next => Some("next"),
+    Edition::Source => None,
+  }
+}
+
+/// Whether a package may be fetched from `url`: only a release file of the modules' repository.
+fn from_the_repository(url: &str) -> bool {
+  url.strip_prefix(PACKAGE_BASE).is_some_and(|rest| {
+    let mut parts = rest.split('/');
+    let (tag, file) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let plain = |part: &str| !part.is_empty() && part != "." && part != ".." && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+    parts.next().is_none() && plain(tag) && plain(file) && file.ends_with(".gvm")
+  })
+}
+
+/// The hosts GitHub serves a release's file from: github.com sends on to one of its own.
+fn githubs(host: &str) -> bool {
+  host == "github.com" || host.strip_suffix(".githubusercontent.com").is_some_and(|sub| !sub.is_empty())
+}
+
+/// The client for one request. The list is answered in place, so a
+/// redirect from there is followed nowhere. A package's address leads on
+/// within GitHub and is followed only there: whoever answers, no copy of
+/// Girovo is sent to a host of their choosing.
+fn client(app: &tauri::AppHandle, package: bool) -> Result<reqwest::Client, String> {
+  let redirects = if package {
+    reqwest::redirect::Policy::custom(|attempt| {
+      if attempt.previous().len() < 4 && attempt.url().scheme() == "https" && attempt.url().host_str().is_some_and(githubs) { attempt.follow() } else { attempt.stop() }
+    })
+  } else {
+    reqwest::redirect::Policy::none()
+  };
+  reqwest::Client::builder()
+    .https_only(true)
+    .redirect(redirects)
+    .connect_timeout(STALL)
+    // The User-Agent names the app and its version and nothing else about this machine, as the updater's does.
+    .user_agent(format!("Girovo/{}", app.package_info().version))
+    .build()
+    .map_err(|_| "network".to_owned())
+}
+
+/// The file at `url`, refusing anything larger than `max` bytes and anything that takes longer than `within`. A refusal is "network".
+async fn fetch(client: &reqwest::Client, url: &str, max: usize, within: Duration) -> Result<Vec<u8>, String> {
+  let network = || "network".to_owned();
+  let all = async {
+    let mut res = tokio::time::timeout(STALL, client.get(url).send()).await.map_err(|_| network())?.map_err(|_| network())?;
+    if !res.status().is_success() {
+      return Err(network());
+    }
+    let mut out = Vec::new();
+    while let Some(chunk) = tokio::time::timeout(STALL, res.chunk()).await.map_err(|_| network())?.map_err(|_| network())? {
+      if out.len() + chunk.len() > max {
+        return Err(network());
+      }
+      out.extend_from_slice(&chunk);
+    }
+    Ok(out)
+  };
+  tokio::time::timeout(within, all).await.map_err(|_| network())?
 }
 
 /// The roles whose packages an edition takes.
@@ -83,7 +174,7 @@ pub fn start(app: &tauri::AppHandle) -> Modules {
       None => eprintln!("[modules] this build brought no packages"),
     }
   }
-  Modules { store, seeds }
+  Modules { store, seeds, offers: Mutex::new(Vec::new()), network: tauri::async_runtime::Mutex::new(()) }
 }
 
 fn report(seeded: &girovo_core::store::Seeded) {
@@ -169,6 +260,85 @@ pub fn modules_rollback(state: tauri::State<'_, Modules>) -> Result<Status, Stri
   state.rollback()
 }
 
+/// Asks girovo.de for this channel's module list and keeps what it offers:
+/// one small request, answered with the list and its signatures. No package
+/// is fetched. A refusal is its reason's name ("network", "signature", …).
+async fn look(app: &tauri::AppHandle) -> Result<Vec<Offer>, String> {
+  let Some(channel) = channel(edition::edition()) else { return Ok(Vec::new()) };
+  app.state::<Modules>().store()?;
+  let answer = fetch(&client(app, false)?, &format!("{LIST_BASE}{channel}.json"), girovo_core::list::MAX_SIGNED_BYTES, LIST_WITHIN).await?;
+  let app = app.clone();
+  tauri::async_runtime::spawn_blocking(move || {
+    let modules = app.state::<Modules>();
+    let store = modules.store()?;
+    let policy = policy();
+    let read = girovo_core::list::unwrap(&answer).and_then(|(list, signatures)| girovo_core::list::verify(&list, &signatures, &policy.keys, &policy.accept, channel));
+    let found = read.and_then(|(list, _)| {
+      store.note_list(&list)?;
+      Ok(store.offers(&list))
+    });
+    let offers = found.map_err(|problem| {
+      eprintln!("[modules] the {channel} channel's list was not taken: {problem}");
+      problem.code.name().to_owned()
+    })?;
+    *modules.offers.lock().unwrap_or_else(|e| e.into_inner()) = offers.clone();
+    Ok::<_, String>(offers)
+  })
+  .await
+  .map_err(|_| "io".to_owned())?
+}
+
+/// Looks at this channel's module list: what it has that is newer than the
+/// modules in use.
+#[tauri::command]
+pub async fn modules_check(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<Vec<Offer>, String> {
+  if window.label() != "main" {
+    return Err("denied".into());
+  }
+  let modules = app.state::<Modules>();
+  let _one = modules.network.lock().await;
+  look(&app).await
+}
+
+/// Fetches `version` of the module `id` and takes it into use: only on the
+/// user's word, only from the modules' repository, and only the very file
+/// the signed list names. The list is asked again first, so what is
+/// installed is what the channel offers now and not what it offered at the
+/// last look: "changed" when that is another version than the user saw,
+/// "missing" when it is none. Answers with the state afterwards.
+#[tauri::command]
+pub async fn modules_install(app: tauri::AppHandle, window: tauri::WebviewWindow, id: String, version: String) -> Result<Status, String> {
+  if window.label() != "main" {
+    return Err("denied".into());
+  }
+  let modules = app.state::<Modules>();
+  let _one = modules.network.lock().await;
+  let offer = look(&app).await?.into_iter().find(|offer| offer.id == id).ok_or_else(|| "missing".to_owned())?;
+  if offer.version != version {
+    return Err("changed".into());
+  }
+  let package = &offer.entry.package;
+  if !from_the_repository(&package.url) {
+    eprintln!("[modules] {} {} lies outside the modules' repository", offer.id, offer.version);
+    return Err("content".into());
+  }
+  let within = STALL + Duration::from_secs(package.size / SLOWEST_BYTES_PER_SECOND);
+  let bytes = fetch(&client(&app, true)?, &package.url, usize::try_from(package.size).map_err(|_| "content".to_owned())?, within).await?;
+  let app = app.clone();
+  tauri::async_runtime::spawn_blocking(move || {
+    let modules = app.state::<Modules>();
+    let generation = modules.store()?.update(&offer.entry, &bytes).map_err(|problem| {
+      eprintln!("[modules] {} {} was not taken: {problem}", offer.id, offer.version);
+      problem.code.name().to_owned()
+    })?;
+    eprintln!("[modules] {} {} is in use, generation {}", offer.id, offer.version, generation.n);
+    modules.offers.lock().unwrap_or_else(|e| e.into_inner()).retain(|left| left.id != offer.id);
+    modules.status()
+  })
+  .await
+  .map_err(|_| "io".to_owned())?
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -179,6 +349,45 @@ mod tests {
     assert_eq!(accepted(Edition::Next), ["stable", "next"]);
     assert_eq!(accepted(Edition::Nightly), ["stable", "nightly"]);
     assert!(!accepted(Edition::Nightly).contains(&"next") && !accepted(Edition::Next).contains(&"nightly"));
+  }
+
+  #[test]
+  fn a_build_follows_its_own_channels_list_and_a_source_build_none() {
+    assert_eq!(channel(Edition::Release), Some("stable"));
+    assert_eq!(channel(Edition::Nightly), Some("nightly"));
+    assert_eq!(channel(Edition::Next), Some("next"));
+    assert_eq!(channel(Edition::Source), None);
+    // Each channel's own key is among the roles its build takes.
+    for edition in [Edition::Release, Edition::Nightly, Edition::Next] {
+      assert!(accepted(edition).contains(&channel(edition).unwrap()));
+    }
+  }
+
+  #[test]
+  fn a_package_is_fetched_from_the_modules_repository_only() {
+    assert!(from_the_repository("https://github.com/elNino0916/GirovoModules/releases/download/girovo-bankdata-de-1.0.1/girovo-bankdata-de-1.0.1.gvm"));
+    for url in [
+      "https://github.com/elNino0916/Girovo/releases/download/v8.0.0/a.gvm",
+      "https://github.com/elNino0916/GirovoModules/releases/download/../../../evil/x/releases/download/a/a.gvm",
+      "https://github.com/elNino0916/GirovoModules/releases/download/a/b/c.gvm",
+      "https://github.com/elNino0916/GirovoModules/releases/download/a/a.exe",
+      "https://github.com/elNino0916/GirovoModules/releases/download/a/a.gvm?x=1",
+      "https://github.com/elNino0916/GirovoModules/releases/download//a.gvm",
+      "https://github.com.evil.example/elNino0916/GirovoModules/releases/download/a/a.gvm",
+      "http://github.com/elNino0916/GirovoModules/releases/download/a/a.gvm",
+    ] {
+      assert!(!from_the_repository(url), "{url}");
+    }
+  }
+
+  #[test]
+  fn a_packages_address_leads_on_within_github_only() {
+    for host in ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"] {
+      assert!(githubs(host), "{host}");
+    }
+    for host in ["girovo.de", "evilgithub.com", "github.com.evil.example", "githubusercontent.com", ".githubusercontent.com", "githubusercontent.com.evil.example", "raw.githubusercontent.com.evil.example"] {
+      assert!(!githubs(host), "{host}");
+    }
   }
 
   #[test]

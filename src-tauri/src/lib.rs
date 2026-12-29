@@ -291,6 +291,8 @@ pub fn run() {
       modules::modules_confirm,
       modules::modules_repair,
       modules::modules_rollback,
+      modules::modules_check,
+      modules::modules_install,
       model::model_read,
       model::model_open,
       model::model_run,

@@ -15,12 +15,16 @@ and how it works. The plan behind it is the second investigation of
   Core takes it into the store at the first start, and the server reads it
   from there before it evaluates a route (`desktop/server/modules.ts`).
 - **The app's side** (`src-tauri/src/modules.rs`): which keys a build takes
-  packages from, the start, and five commands for the page.
+  packages from, the start, and seven commands for the page.
+- **Updates** (`src-tauri/core/src/list.rs`, the repository
+  [GirovoModules](https://github.com/elNino0916/GirovoModules)): a module
+  gets a newer version without a new Girovo, through its channel's signed
+  list. See "Updates" below.
 
 - **The console** (`src-tauri/src/console.rs`, `src-tauri/shell/console.html`):
   the window that comes when a needed module cannot be used.
 
-Not built yet: loading and updating modules from a repository, every module
+Not built yet: installing a module Girovo does not have yet, every module
 but the bank directory, Android. Android and `next dev` still read
 `banks-data.json` as before.
 
@@ -92,6 +96,7 @@ In the data folder, under `modules/`:
 packages/<id>/<version>/   one unpacked package: manifest.json, signatures.json, files/
 generations/<n>.json       which version of which module is in use
 current.json               the generation in use, the one before, and the start count
+lists.json                 the highest serial seen of each channel's module list
 staging/                   packages while they are unpacked
 ```
 
@@ -101,6 +106,12 @@ version is refused. A copy makes way when it no longer passes its check, or when
 generation in use nor the way back names it. A
 generation names one version per module; changing a module makes a new
 generation and leaves the old one.
+
+A copy that no longer passes is replaced by moving it aside and the fresh one
+into its place. Windows does not move a folder that is open somewhere, in an
+Explorer window for one. Then the copy is mended where it lies: the files
+that do not match are replaced one by one, the manifest last, and the result
+is held to its manifest again.
 
 A version's identifiers after the hyphen are lower case, since a version is
 a folder's name and Windows takes `RC` and `rc` for one.
@@ -187,9 +198,11 @@ gvm sign <manifest.json> (--key <file> | --key-env <NAME>) --out <signatures.jso
 gvm pack <manifest.json> <files dir> [--signatures <file>] --out <package.gvm>
 gvm verify <package.gvm> [--key <role>=<base64 public key>]… [--allow-unsigned]
 gvm show <package.gvm>
+gvm list-sign <list.json> (--key <file> | --key-env <NAME>) --out <signatures.json>
+gvm list-verify <list.json> <signatures.json> --channel <name> --key <role>=<base64 public key>…
 ```
 
-`sign` takes a key file without a password. The stable key has one; signing
+`sign` and `list-sign` take a key file without a password. The stable key has one; signing
 with it is not built yet.
 
 ## The page's commands
@@ -201,6 +214,8 @@ with it is not built yet.
 | `modules_confirm` | the app's word that it runs on this generation |
 | `modules_repair` | takes the installer's packages again; the "Reparieren" of Einstellungen → Module |
 | `modules_rollback` | back to the generation before |
+| `modules_check` | reads the channel's module list and answers with the newer versions it offers; fetches no package |
+| `modules_install {id}` | fetches the version the last check offered for this module and takes it into use; answers with the state |
 
 ## The console
 
@@ -227,6 +242,103 @@ modules have a page in Einstellungen, drawn by the app
 versions, "Erneut prüfen", and "Reparieren" at a module that does not pass.
 The desktop app has the page; a phone has no modules yet.
 
+## Updates
+
+A module gets a newer version through its channel's module list. The
+list says which version of each module is current on that channel and where
+its package lies:
+
+```json
+{
+  "format": "girovo-module-list",
+  "formatVersion": 1,
+  "channel": "next",
+  "serial": 4,
+  "issued": 1798560000,
+  "modules": [
+    {
+      "id": "girovo-bankdata-de",
+      "version": "1.0.1",
+      "manifestSha256": "…",
+      "core": "^1.0",
+      "package": { "url": "https://github.com/elNino0916/GirovoModules/releases/download/…", "size": 59862, "sha256": "…" }
+    }
+  ]
+}
+```
+
+It is signed like a package, by the channel's key over its exact bytes, behind
+a prefix of its own (`girovo-module-list/1`). A package's signature never
+passes as a list's. The list names its channel, so one signed for Next is not
+taken on another channel. Fields a Core does not know are skipped.
+
+### Which list
+
+A build follows its own channel: a release the stable list, a
+Nightly the nightly list, a Next build the Next list. A build from source
+follows none and asks nobody.
+
+### Where it comes from
+
+`https://girovo.de/modules/v1/<channel>.json`
+answers with the list and its signatures in one piece, each as its exact text
+(`girovo-module-list-signed`; the website's `src/modules.ts`). The website
+passes on what the modules' repository has committed and adds nothing that
+has to be trusted.
+
+### When Girovo looks
+
+After each of the app's own update checks
+(`components/settings/modules-store.ts`), and when the user presses "Erneut
+prüfen" on Einstellungen → Module. Who turned the app's checks off is asked
+nothing by itself here either. The look is one small request. A newer version
+shows on Einstellungen → Module and in Mitteilungen.
+
+### What a look does
+
+`modules_check`: the signature is checked first, with the keys this build
+takes packages from. The list's serial is held against the highest seen for
+that channel (`lists.json`): an older list is refused, so nobody can hand
+out a list from before a fix. What is offered is only a newer version of a
+module in use, whose Core range holds, and that the way back has not
+refused. Nothing is offered while the generation in use has never run and
+has none behind it: an update on top of it could not be taken back.
+
+The request follows no redirect, and it has a minute for all of it.
+
+### What an install does
+
+`modules_install`, and only when the user pressed "Installieren": Girovo
+asks for the list once more, so what it installs is what the channel offers
+at that moment and the version the user saw. The package is fetched from the
+modules' repository's releases and from nowhere else, whatever address a
+list names, and a redirect is followed only within GitHub. The download is
+bounded by the size the list gives and by a time that grows with that size.
+The file has to have the size and SHA-256 the list gives, pass as a package
+in its own right (signature, manifest, every file), and be exactly the
+module, version and manifest the list named. Then it is taken into the
+store and a new generation uses it. The version before stays as the way
+back: a new version Girovo does not start on three times is given up and
+refused, as with any change.
+
+The running app keeps the data it started with. The new version is used
+from the next start, and the page says so.
+
+### Where lists and packages are made
+
+In [GirovoModules](https://github.com/elNino0916/GirovoModules): the module's
+sources, a workflow that prepares a new version as a pull request, and one
+that signs, packs, releases and publishes the list when the pull request is
+merged. The key is in two jobs that run on Node alone; packing and checking
+are done by `gvm`, built from this repository at a commit that repository
+names.
+
+### Not built
+
+Lists for Nightly and Stabil (the stable key is not on GitHub),
+a lowest version per module in the list, a date after which a list is too
+old, and installing a module that is not in use yet.
+
 ## Where the modules lie
 
 The `.gvm` files in the installation (`resources/modules`) are the
@@ -248,10 +360,15 @@ out, or when the store's folder cannot be opened.
 
 ## Open
 
-- Official builds in CI: the signing step is written
-  (`scripts/sign-modules.mjs`, the plan job in `nightly.yml`) and has not run
-  on GitHub yet. The workflow file has to be the same on main and nightly
-  before any build.
+- The workflow file `nightly.yml` has to be the same on main, nightly and
+  girovo-next before any build.
+- The installer's copy of the bank directory is still packed from this
+  repository's `modules/` folder. It should be the package GirovoModules
+  released, pinned by its hash, once that repository has made its first
+  release.
+- A list never gets too old by itself. Someone who can hold back the network
+  can keep a copy on an old list; the copy then misses updates and takes
+  nothing wrong.
 - A release's packages need the stable key, which is not on GitHub: not built.
 - Core keeps one generation to go back to.
 - Someone who can write into the data folder can point the store at an older

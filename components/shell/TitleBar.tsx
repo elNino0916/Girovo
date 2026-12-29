@@ -17,6 +17,7 @@ import { useFints } from '../FintsProvider';
 import { ThemeMenu } from '../ThemeToggle';
 import { useContractNotices } from '../insights/contract-notices';
 import { unseenUpdate, useUpdates } from '../updates/store';
+import { useUnseenModules } from '../settings/modules-store';
 import { BellIcon, AiMarkIcon, Icon } from '../icons';
 import { Dot, IconButton, cx } from '../ui';
 import { BrandName, BrandPlate } from './BrandMark';
@@ -33,13 +34,17 @@ const NO_DRAG = { WebkitAppRegion: 'no-drag' } as CSSProperties;
 export function TitleBar({ sidebarOpen, onMenu }: { sidebarOpen: boolean; onMenu: () => void }) {
   const { unreadCount, inboxOpen, setInboxOpen, singleKeyShortcuts } = useFints();
   const t = useT();
-  const updateUnseen = unseenUpdate(useUpdates());
+  const appUnseen = unseenUpdate(useUpdates());
+  // A module's newer version marks the bell the same way (as in Masthead).
+  const moduleUnseen = useUnseenModules();
+  const updateUnseen = appUnseen || moduleUnseen;
   // A contract's price rise or notice period not yet seen in Mitteilungen: the dot, no number (as in Masthead).
   const contractUnseen = useContractNotices().unseen.length > 0;
   const inboxName = [
     t.common.nav.messages,
     unreadCount > 0 ? t.shell.unread(unreadCount) : '',
-    updateUnseen ? t.shell.masthead.newAppVersion : '',
+    appUnseen ? t.shell.masthead.newAppVersion : '',
+    moduleUnseen ? t.shell.masthead.newModuleVersion : '',
     contractUnseen ? t.shell.masthead.newContractNews : '',
   ].filter(Boolean).join(', ');
   // The bell keeps what it showed when it was pressed until its drawer closes (as in Masthead).

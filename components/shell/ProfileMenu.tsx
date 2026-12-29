@@ -44,6 +44,7 @@ import {
   AvatarGlyph, BellIcon, ChevronIcon, GearIcon, LandmarkIcon, LogoutIcon, MoreIcon, PencilIcon, PlusIcon, ShieldIcon, TrashIcon,
 } from '../icons';
 import { unseenUpdate, useUpdates } from '../updates/store';
+import { useUnseenModules } from '../settings/modules-store';
 import { usePhone } from './usePhone';
 import { Button, Checkbox, Dialog, Dot, IconButton, Menu, MenuItem, Overlay, Popover, Sheet, cx, type TriggerProps } from '../ui';
 import { fmtCountdown, fmtSince, holderName, nameInitials, sessionHolder, useCountdown } from './session';
@@ -99,7 +100,8 @@ export function ProfileMenu() {
   // there (the bank's messages, a new app version) marks the chip.
   const phone = usePhone();
   const noBell = phone || tab === 'overview';
-  const updateUnseen = unseenUpdate(useUpdates());
+  const moduleUnseen = useUnseenModules();
+  const updateUnseen = unseenUpdate(useUpdates()) || moduleUnseen;
   const news = noBell && (unreadCount > 0 || updateUnseen);
   // The session's holder, as in the greeting — not the active account's.
   // Girovo 7: with the profile open, its own name (lib/profile.ts).
