@@ -26,6 +26,12 @@ name: Nightly desktop build
 # nightly key, so only copies on the Next channel take it. The schedule
 # builds the nightly alone.
 #
+# Girovo's modules (docs/modules.md on a branch that has them): the plan job
+# signs each module's manifest with the key the build's update manifest is
+# signed with, and the build jobs pack the packages with those signatures.
+# No build job sees the key. A branch without scripts/sign-modules.mjs is
+# built as before.
+#
 # Windows builds started by hand from a branch with scripts/sign-windows.mjs
 # are signed with the MT-Media certificate (docs/mt-media-code-signing.md on
 # the branch): the windows job builds the programs, windows-signed packs and
@@ -71,6 +77,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       sha: ${{ steps.plan.outputs.sha }}
       last: ${{ steps.plan.outputs.last }}
+      modules: ${{ steps.modules.outputs.signed }}
     steps:
       - name: Check out the branch
         uses: actions/checkout@v4
@@ -103,6 +110,34 @@ jobs:
           echo "last=$last" >> "$GITHUB_OUTPUT"
           echo "Girovo $version from $sha (last nightly: ${last:-none}) — build: $build"
 
+      # The modules' signatures. This job installs no package and builds no
+      # program, so nothing from npm or cargo is near the key: the script
+      # runs on Node alone, makes each module's manifest from the branch's
+      # files, holds it to the SHA-256 modules/<id>/released.json names for
+      # its version, and signs those bytes with the nightly key, a Next
+      # build's with the Next key.
+      - uses: actions/setup-node@v4
+        if: steps.plan.outputs.build == 'true' && hashFiles('scripts/sign-modules.mjs') != ''
+        with:
+          node-version: 22
+      - name: Module signatures, with the nightly or the Next key
+        id: modules
+        if: steps.plan.outputs.build == 'true' && hashFiles('scripts/sign-modules.mjs') != ''
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          GIROVO_NIGHTLY_SIGNING_KEY: ${{ secrets.GIROVO_NIGHTLY_SIGNING_KEY }}
+          GIROVO_NEXT_SIGNING_KEY: ${{ secrets.GIROVO_NEXT_SIGNING_KEY }}
+        run: |
+          node scripts/sign-modules.mjs --version "$VERSION" --out module-signatures
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.modules.outputs.signed == 'true'
+        with:
+          name: module-signatures
+          path: module-signatures/
+          if-no-files-found: error
+          retention-days: 3
+
   windows:
     name: Windows installer
     needs: plan
@@ -121,6 +156,12 @@ jobs:
       - name: Set the version
         run: npm version "${{ needs.plan.outputs.version }}" --no-git-tag-version --allow-same-version
       - run: npm ci
+      # The modules' signatures from the plan job (scripts/build-desktop.mjs packs with them).
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.modules == 'true'
+        with:
+          name: module-signatures
+          path: module-signatures
       # From 6.0 the desktop app is a Tauri app: Rust, and the branch's own
       # packaging script (scripts/dist-desktop.mjs: the model, the page, the
       # installer under the Electron build's name, and its blockmap). A branch
@@ -139,6 +180,7 @@ jobs:
         # What makes this the official Girovo (docs/source-builds.md). Without the secret this fails here; a fork makes a source build.
         env:
           GIROVO_OFFICIAL_JSON: ${{ secrets.GIROVO_OFFICIAL_JSON }}
+          GIROVO_MODULE_SIGNATURES: ${{ needs.plan.outputs.modules == 'true' && 'module-signatures' || '' }}
         run: |
           if [ -f scripts/sign-windows.mjs ] && [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             node scripts/dist-desktop.mjs --platform win32 --no-bundle
@@ -166,6 +208,7 @@ jobs:
             package.json
             src-tauri/target/release/Girovo.exe
             src-tauri/binaries/
+            src-tauri/modules/
             src-tauri/onnxruntime/
             models/category-model/
           if-no-files-found: error
@@ -284,9 +327,15 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.modules == 'true'
+        with:
+          name: module-signatures
+          path: module-signatures
       - name: Build AppImage and deb
         env:
           GIROVO_OFFICIAL_JSON: ${{ secrets.GIROVO_OFFICIAL_JSON }}
+          GIROVO_MODULE_SIGNATURES: ${{ needs.plan.outputs.modules == 'true' && 'module-signatures' || '' }}
         run: |
           if [ -f scripts/dist-desktop.mjs ]; then
             node scripts/dist-desktop.mjs --platform linux
