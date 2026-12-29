@@ -11,7 +11,7 @@
 // iOS's.
 
 import type { ComponentProps, CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from 'react';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { haptic } from '../android/haptics';
 import { ChevronIcon } from '../icons';
 import type { ButtonProps, IconButtonProps } from './button';
@@ -114,7 +114,10 @@ export function IosChip({
       type="button"
       data-chip
       data-selected={selected || undefined}
-      onClick={onClick as unknown as Native<'button'>['onClick']}
+      onClick={(e) => {
+        haptic('select');
+        (onClick as unknown as Native<'button'>['onClick'])?.(e);
+      }}
       className={cx('ios-chip', className)}
     >
       {icon && <span className="ios-btn-icon">{icon}</span>}
@@ -122,6 +125,46 @@ export function IosChip({
       {trailing}
     </button>
   );
+}
+
+/**
+ * The raised part of a row of choices, as an element of its own that slides
+ * from one choice to the next: put `thumb` first in the row. It is where the
+ * chosen button is, measured; a row that only changes its size moves it at once.
+ */
+export function useThumb(chosen: string) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const placed = useRef(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const row = el?.parentElement;
+    if (!el || !row) return;
+    const place = (slide: boolean) => {
+      const at = row.querySelector<HTMLElement>(':scope > :is([aria-checked="true"], [aria-selected="true"])');
+      el.hidden = !at;
+      if (!at) return;
+      if (!slide) el.style.transition = 'none';
+      el.style.translate = `${at.offsetLeft}px ${at.offsetTop}px`;
+      el.style.width = `${at.offsetWidth}px`;
+      el.style.height = `${at.offsetHeight}px`;
+      if (slide) return;
+      void el.offsetWidth;
+      el.style.transition = '';
+    };
+    place(placed.current);
+    placed.current = true;
+    // It reports once as it starts watching, which is no change of size.
+    let seen = `${row.offsetWidth} ${row.offsetHeight}`;
+    const ro = new ResizeObserver(() => {
+      const size = `${row.offsetWidth} ${row.offsetHeight}`;
+      if (size === seen) return;
+      seen = size;
+      place(false);
+    });
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [chosen]);
+  return <span ref={ref} aria-hidden className="ios-thumb" />;
 }
 
 /** iOS's segmented control: one track, the choice raised out of it. */
@@ -137,10 +180,11 @@ export function IosSegmented<T extends string>({
   'aria-label': string;
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const thumb = useThumb(value);
   const at = options.findIndex((o) => o.value === value);
   const pick = (v: T) => {
     if (v === value) return;
-    haptic('threshold');
+    haptic('select');
     onChange(v);
   };
   const onKeyDown = (e: ReactKeyboardEvent) => {
@@ -157,6 +201,7 @@ export function IosSegmented<T extends string>({
   };
   return (
     <div role="radiogroup" aria-label={ariaLabel} data-size={size} onKeyDown={onKeyDown} className={cx('ios-segmented', block && 'w-full', className)}>
+      {thumb}
       {options.map((o, i) => (
         <button
           key={o.value}
@@ -202,7 +247,10 @@ export function IosCheck({ onChange, className, ...rest }: Omit<Native<'input'>,
       {...rest}
       type="checkbox"
       className={cx('ios-check shrink-0', className)}
-      onChange={(e) => onChange?.(e.currentTarget.checked)}
+      onChange={(e) => {
+        haptic('select');
+        onChange?.(e.currentTarget.checked);
+      }}
     />
   );
 }

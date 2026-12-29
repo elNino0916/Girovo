@@ -183,7 +183,7 @@ declare global {
       scan(): Promise<{ value: string } | { canceled: true } | { unavailable: true } | { failed: true }>;
     };
     /** A short system touch; follows the phone's touch-feedback setting. */
-    haptic(kind: 'confirm' | 'reject' | 'threshold'): void;
+    haptic(kind: 'confirm' | 'reject' | 'threshold' | 'select'): void;
   }
 
   type GirovoLaunch =

@@ -194,6 +194,8 @@ final class DevicePlugin: CAPPlugin, CAPBridgedPlugin {
             switch kind {
             case "confirm": UINotificationFeedbackGenerator().notificationOccurred(.success)
             case "reject": UINotificationFeedbackGenerator().notificationOccurred(.error)
+            case "select": UISelectionFeedbackGenerator().selectionChanged()
+            case "tap": UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7)
             default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
             call.resolve()

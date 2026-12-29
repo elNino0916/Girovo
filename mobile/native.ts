@@ -164,7 +164,7 @@ export interface GirovoDevicePlugin {
   addListener(event: 'backCancelled' | 'backInvoked', fn: () => void): Promise<PluginListenerHandle>;
 }
 
-export type HapticKind = 'confirm' | 'reject' | 'threshold';
+export type HapticKind = 'confirm' | 'reject' | 'threshold' | 'select' | 'tap';
 
 export const GirovoDevice = registerPlugin<GirovoDevicePlugin>('GirovoDevice');
 
