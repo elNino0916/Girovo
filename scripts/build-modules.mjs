@@ -24,9 +24,14 @@
 // set. Without a key the packages stay unsigned, which only a build from
 // source accepts; an official build in CI stops instead.
 //
+// On GitHub no build job holds a key. The plan job signs each module's
+// manifest (scripts/sign-modules.mjs) and the build jobs pack with what it
+// made: --signatures <dir>, one <id>-<version>.signatures.json per module.
+// A signature that is not for this manifest, or not by a key this build
+// takes, stops the build.
+//
 // Usage:
-//   node scripts/build-modules.mjs [--out <dir>] [--key <file> | --key-env <NAME>] [--gvm <program>]
-//   node scripts/build-modules.mjs --check <dir>     the packages in <dir> against modules/ and the app's keys
+//   node scripts/build-modules.mjs [--out <dir>] [--key <file> | --key-env <NAME> | --signatures <dir>] [--gvm <program>]
 
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -70,6 +75,30 @@ export function moduleDirs() {
     .sort();
 }
 
+/** modules/<name>/module.json. */
+export function readModule(name) {
+  const module = JSON.parse(fs.readFileSync(path.join(MODULES, name, 'module.json'), 'utf8'));
+  if (module.id !== name) throw new Error(`modules/${name}/module.json names the module ${module.id}`);
+  return module;
+}
+
+/**
+ * The files the module in modules/<name> brings, as they go into its package:
+ * [{ inside, bytes }]. Text goes in with plain line feeds, whatever the
+ * checkout made of them: the same package on Windows and on Linux.
+ * { from, binary: true } is taken as it is.
+ */
+export function moduleFiles(name) {
+  const sources = JSON.parse(fs.readFileSync(path.join(MODULES, name, 'sources.json'), 'utf8'));
+  return Object.entries(sources).map(([inside, source]) => ({
+    inside,
+    bytes: typeof source === 'string' ? Buffer.from(fs.readFileSync(path.join(ROOT, source), 'utf8').replace(/\r\n/g, '\n')) : fs.readFileSync(path.join(ROOT, source.from)),
+  }));
+}
+
+/** The file a module's signatures travel in between GitHub's jobs. */
+export const signaturesName = (id, version) => `${id}-${version}.signatures.json`;
+
 /** The variable that holds the key a build of `version` signs with, or null for a release (the stable key is not in CI). */
 export function keyEnvFor(version) {
   const pre = version.split('-')[1];
@@ -92,10 +121,14 @@ const keyArgs = (roles) =>
 
 /**
  * Packs every module into `out`. Returns what it made: [{ id, version, file, signed }].
- * `key`: { file } or { env }, or null for unsigned packages. `roles`: the
- * keys the build these are for takes packages from; all of them when not given.
+ * `key`: { file } or { env }, or null. `signatures`: a folder of signatures
+ * made before (scripts/sign-modules.mjs), in place of a key. With neither
+ * the packages stay unsigned. `roles`: the keys the build these are for
+ * takes packages from; all of them when not given.
  */
-export function buildModules({ out = SEEDS_DIR, key = null, roles = null, gvm = null, log = console.log } = {}) {
+export function buildModules({ out = SEEDS_DIR, key = null, signatures = null, roles = null, gvm = null, log = console.log } = {}) {
+  if (key && signatures) throw new Error('a key or signatures made before, not both');
+  const signed = Boolean(key || signatures);
   const program = gvmProgram(gvm);
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'girovo-modules-'));
   fs.rmSync(out, { recursive: true, force: true });
@@ -104,16 +137,12 @@ export function buildModules({ out = SEEDS_DIR, key = null, roles = null, gvm = 
   try {
     for (const name of moduleDirs()) {
       const dir = path.join(MODULES, name);
-      const module = JSON.parse(fs.readFileSync(path.join(dir, 'module.json'), 'utf8'));
-      if (module.id !== name) throw new Error(`modules/${name}/module.json names the module ${module.id}`);
+      const module = readModule(name);
       const files = path.join(stage, name, 'files');
-      for (const [inside, source] of Object.entries(JSON.parse(fs.readFileSync(path.join(dir, 'sources.json'), 'utf8')))) {
+      for (const { inside, bytes } of moduleFiles(name)) {
         const target = path.join(files, ...inside.split('/'));
         fs.mkdirSync(path.dirname(target), { recursive: true });
-        // Text goes in with plain line feeds, whatever the checkout made of them: the
-        // same package on Windows and on Linux. { from, binary: true } copies as is.
-        if (typeof source === 'string') fs.writeFileSync(target, fs.readFileSync(path.join(ROOT, source), 'utf8').replace(/\r\n/g, '\n'));
-        else fs.copyFileSync(path.join(ROOT, source.from), target);
+        fs.writeFileSync(target, bytes);
       }
       const manifest = path.join(stage, name, 'manifest.json');
       run(program, ['manifest', path.join(dir, 'module.json'), files, '--out', manifest]);
@@ -134,44 +163,25 @@ export function buildModules({ out = SEEDS_DIR, key = null, roles = null, gvm = 
 
       const packArgs = ['pack', manifest, files];
       if (key) {
-        const signatures = path.join(stage, name, 'signatures.json');
-        run(program, ['sign', manifest, ...(key.file ? ['--key', key.file] : ['--key-env', key.env]), '--out', signatures]);
-        packArgs.push('--signatures', signatures);
+        const made = path.join(stage, name, 'signatures.json');
+        run(program, ['sign', manifest, ...(key.file ? ['--key', key.file] : ['--key-env', key.env]), '--out', made]);
+        packArgs.push('--signatures', made);
+      } else if (signatures) {
+        const given = path.join(signatures, signaturesName(name, module.version));
+        if (!fs.existsSync(given)) throw new Error(`no signatures for ${name} ${module.version}: ${signaturesName(name, module.version)} is not in ${path.relative(ROOT, signatures) || '.'}`);
+        packArgs.push('--signatures', given);
       }
       const file = path.join(out, `${name}-${module.version}.gvm`);
       run(program, [...packArgs, '--out', file]);
       // Read back as the app will read it.
-      const checked = run(program, ['verify', file, ...keyArgs(roles), ...(key ? [] : ['--allow-unsigned'])]);
+      const checked = run(program, ['verify', file, ...keyArgs(roles), ...(signed ? [] : ['--allow-unsigned'])]);
       log(`  ${checked}`);
-      made.push({ id: name, version: module.version, file: path.basename(file), signed: Boolean(key), manifest: digest });
+      made.push({ id: name, version: module.version, file: path.basename(file), signed, manifest: digest });
     }
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
   }
   fs.writeFileSync(path.join(out, SEEDS_FILE), `${JSON.stringify({ signed: made.every((m) => m.signed), modules: made }, null, '\t')}\n`);
-  return made;
-}
-
-/**
- * The packages in `dir`, made elsewhere (CI's modules job), against this
- * project: each module at its version, as the app's keys read it. Writes
- * seeds.json beside them.
- */
-export function checkModules({ dir = SEEDS_DIR, roles = null, gvm = null, log = console.log } = {}) {
-  const program = gvmProgram(gvm);
-  const made = [];
-  for (const name of moduleDirs()) {
-    const module = JSON.parse(fs.readFileSync(path.join(MODULES, name, 'module.json'), 'utf8'));
-    const file = path.join(dir, `${name}-${module.version}.gvm`);
-    if (!fs.existsSync(file)) throw new Error(`${path.basename(file)} is not in ${path.relative(ROOT, dir)}`);
-    const released = JSON.parse(fs.readFileSync(path.join(MODULES, name, 'released.json'), 'utf8'));
-    const shown = run(program, ['show', file]);
-    // gvm prints the manifest's bytes; its trailing line break is cut by run().
-    if (sha256(`${shown}\n`) !== released[module.version]) throw new Error(`${path.basename(file)} is not ${name} ${module.version} as modules/${name}/released.json names it`);
-    log(`  ${run(program, ['verify', file, ...keyArgs(roles)])}`);
-    made.push({ id: name, version: module.version, file: path.basename(file), signed: true, manifest: released[module.version] });
-  }
-  fs.writeFileSync(path.join(dir, SEEDS_FILE), `${JSON.stringify({ signed: true, modules: made }, null, '\t')}\n`);
   return made;
 }
 
@@ -185,15 +195,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
     // --roles stable,next: the keys the build these are for takes. Without it, the ones this version's official build takes.
     const roles = arg('--roles') ? arg('--roles').split(',') : rolesFor(version);
-    if (arg('--check')) {
-      console.log('› modules (made before, checked here)');
-      checkModules({ dir: path.resolve(ROOT, arg('--check')), roles, gvm });
-    } else {
-      const byVersion = keyEnvFor(version);
-      const key = arg('--key') ? { file: path.resolve(arg('--key')) } : arg('--key-env') ? { env: arg('--key-env') } : byVersion && process.env[byVersion] ? { env: byVersion } : null;
-      console.log(`› modules${key ? '' : ' (unsigned)'}`);
-      buildModules({ out: arg('--out') ? path.resolve(ROOT, arg('--out')) : SEEDS_DIR, key, roles: key ? roles : null, gvm });
-    }
+    const signatures = arg('--signatures') ? path.resolve(ROOT, arg('--signatures')) : null;
+    const byVersion = keyEnvFor(version);
+    const key = signatures ? null : arg('--key') ? { file: path.resolve(arg('--key')) } : arg('--key-env') ? { env: arg('--key-env') } : byVersion && process.env[byVersion] ? { env: byVersion } : null;
+    console.log(`› modules${key || signatures ? '' : ' (unsigned)'}`);
+    buildModules({ out: arg('--out') ? path.resolve(ROOT, arg('--out')) : SEEDS_DIR, key, signatures, roles: key || signatures ? roles : null, gvm });
   } catch (err) {
     console.error(`build-modules: ${err.message}`);
     process.exit(1);

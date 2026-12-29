@@ -115,8 +115,8 @@ const RELEASE_DIR = path.join(ROOT, 'src-tauri', 'target', DEBUG ? 'debug' : 're
 const programFile = (official) => path.join(RELEASE_DIR, `${official ? 'Girovo' : 'eigener-build'}${PLATFORM === 'win32' ? '.exe' : ''}`);
 
 if (BUNDLE_ONLY) {
-  // The programs, the model and ONNX Runtime come from the build job.
-  for (const p of [path.join('src-tauri', 'target', 'release', 'Girovo.exe'), path.join('src-tauri', 'onnxruntime'), path.join('models', 'category-model')]) {
+  // The programs, the modules' packages, the model and ONNX Runtime come from the build job.
+  for (const p of [path.join('src-tauri', 'target', 'release', 'Girovo.exe'), path.join('src-tauri', 'modules', 'seeds.json'), path.join('src-tauri', 'onnxruntime'), path.join('models', 'category-model')]) {
     if (!fs.existsSync(path.join(ROOT, p))) {
       console.error(`✗ --bundle-only needs ${p} from an earlier --no-bundle build`);
       process.exit(1);

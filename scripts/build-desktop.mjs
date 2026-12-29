@@ -30,7 +30,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { ALIASES, noStrayBuiltins, serverOnly, virtualWith } from './build-mobile.mjs';
-import { SEEDS_DIR, buildModules, checkModules, keyEnvFor, rolesFor } from './build-modules.mjs';
+import { SEEDS_DIR, buildModules, keyEnvFor, rolesFor } from './build-modules.mjs';
 import { fetchModel } from './fetch-model.mjs';
 import { officialOrExit } from './official.ts';
 
@@ -121,22 +121,21 @@ fs.rmSync(DIST, { recursive: true, force: true });
 fs.cpSync(out, DIST, { recursive: true });
 console.log(`✓ ${path.relative(ROOT, DIST)}`);
 
-// The modules the installer brings. GIROVO_MODULES=prebuilt: CI made and
-// signed them in a job of their own, which alone holds the key; here they
-// are only checked. Otherwise they are packed now, signed where this build's
-// key is at hand. An official build in CI never ships unsigned ones.
-if (process.env.GIROVO_MODULES === 'prebuilt') {
-  console.log('› modules (made before, checked here)');
-  checkModules({ dir: SEEDS_DIR, roles: rolesFor(version, Boolean(official)) });
-} else {
+// The modules the installer brings, packed now. GIROVO_MODULE_SIGNATURES:
+// the folder of signatures GitHub's plan job made (scripts/sign-modules.mjs),
+// the only job that holds the key; the packages are packed with them and
+// checked against this build's keys. Otherwise they are signed where this
+// build's key is at hand. An official build in CI never ships unsigned ones.
+{
+  const signatures = process.env.GIROVO_MODULE_SIGNATURES ? path.resolve(ROOT, process.env.GIROVO_MODULE_SIGNATURES) : null;
   const keyEnv = keyEnvFor(version);
-  const key = keyEnv && process.env[keyEnv] ? { env: keyEnv } : null;
-  if (!key && official && process.env.CI) {
-    console.error('An official build signs its modules: hand them in ready-made (GIROVO_MODULES=prebuilt) or give the key.');
+  const key = !signatures && keyEnv && process.env[keyEnv] ? { env: keyEnv } : null;
+  if (!key && !signatures && official && process.env.CI) {
+    console.error('An official build signs its modules: hand in their signatures (GIROVO_MODULE_SIGNATURES) or give the key.');
     process.exit(1);
   }
-  console.log(`› modules${key ? '' : ' (unsigned)'}`);
-  buildModules({ out: SEEDS_DIR, key, roles: rolesFor(version, Boolean(official)), log: (line) => console.log(line) });
+  console.log(`› modules${key || signatures ? '' : ' (unsigned)'}`);
+  buildModules({ out: SEEDS_DIR, key, signatures, roles: rolesFor(version, Boolean(official)), log: (line) => console.log(line) });
 }
 
 // The category model's weights run in the shell, on ONNX Runtime loaded at

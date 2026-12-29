@@ -161,9 +161,21 @@ its `module.json`, build once locally and commit the new line in
 
 Signing: `--key <file>` or `--key-env <NAME>`. Without either, a Next build
 takes `GIROVO_NEXT_SIGNING_KEY` and any other pre-release
-`GIROVO_NIGHTLY_SIGNING_KEY` when the variable is set. With
-`GIROVO_MODULES=prebuilt` the desktop build makes nothing and only checks the
-packages it finds, for a workflow whose signing job alone holds the key.
+`GIROVO_NIGHTLY_SIGNING_KEY` when the variable is set.
+
+On GitHub no build job holds a key (`.github/workflows/nightly.yml`). The
+plan job runs `scripts/sign-modules.mjs` before anything is installed or
+built. That script uses Node alone. It makes each module's manifest from
+`modules/<id>/`, holds it to the SHA-256 that `released.json` names for the
+version, and signs those bytes, so the key signs only what the repository
+has released under a version. The build jobs get the signatures as files
+(`GIROVO_MODULE_SIGNATURES`, or `--signatures <dir>`), pack the packages
+with them, and `gvm verify` reads each one back with the keys the build
+takes. A signature for another manifest or by another key stops the build.
+
+The script writes the manifest a second time, in JavaScript, where
+`gvm manifest` is Core's own code. The two must give the same bytes; the
+check against `released.json` stops the run when they do not.
 
 ## gvm
 
@@ -220,8 +232,11 @@ out, or when the store's folder cannot be opened.
 
 ## Open
 
-- Official builds in CI: the build job has no signing key, so the workflow
-  needs a step that signs the packages before the page is built.
+- Official builds in CI: the signing step is written
+  (`scripts/sign-modules.mjs`, the plan job in `nightly.yml`) and has not run
+  on GitHub yet. The workflow file has to be the same on main and nightly
+  before any build.
+- A release's packages need the stable key, which is not on GitHub: not built.
 - Core keeps one generation to go back to.
 - Someone who can write into the data folder can point the store at an older
   package that MT-Media once signed, and mark the newer one as refused. Core
