@@ -24,6 +24,15 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         return configuration
     }
 
+    /// Only iOS's own keyboard types here. iOS keeps others off password fields
+    /// by itself, but not off a login name, an IBAN, or a PIN that is being shown.
+    func application(
+        _ application: UIApplication,
+        shouldAllowExtensionPointIdentifier point: UIApplication.ExtensionPointIdentifier
+    ) -> Bool {
+        point != .keyboard
+    }
+
     /// With the app in front its own session reads the banks: nothing pops up over it.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,

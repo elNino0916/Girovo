@@ -314,7 +314,7 @@ export function TxDetail({
           </ul>
         )}
 
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div data-actions className="mt-4 flex flex-wrap gap-2">
           {seeds.repeat && (
             <Button size="sm" variant="secondary" iconLeft={<TransferIcon size={16} />} onClick={() => startTransfer(seeds.repeat!)}>
               {words.repeat}

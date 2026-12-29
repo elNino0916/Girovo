@@ -1,4 +1,5 @@
 import UIKit
+import WebKit
 
 /// The window's controller: the page (BridgeViewController), the keyboard
 /// it gives way to, the tab bar over it, and the cover over it in the app switcher.
@@ -9,6 +10,7 @@ final class RootViewController: UIViewController {
     private let screenGuard = ScreenGuard()
     let tabs = TabBar()
     private var pagePins: [NSLayoutConstraint] = []
+    private var ground: NSKeyValueObservation?
 
     /// Whether this iOS lets the page be kept off screenshots at all.
     var canGuard: Bool { screenGuard.canvas != nil }
@@ -27,6 +29,10 @@ final class RootViewController: UIViewController {
         }
         guardScreen()
         page.didMove(toParent: self)
+        // Round the keyboard's corners the window shows: in the page's own colour, not in black or white.
+        ground = page.webView?.observe(\.underPageBackgroundColor, options: [.initial, .new]) { [weak self] web, _ in
+            MainActor.assumeIsolated { self?.view.backgroundColor = web.underPageBackgroundColor }
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
     }

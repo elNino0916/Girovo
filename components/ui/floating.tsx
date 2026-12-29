@@ -17,6 +17,7 @@ import {
 import { M3eDivider } from '@m3e/react/divider';
 import { M3eMenu, M3eMenuItem, M3eMenuItemGroup, M3eMenuItemRadio } from '@m3e/react/menu';
 import { anchorPosition, type Placement } from '@/lib/anchor';
+import { IS_IOS } from '@/lib/platform';
 import { revealInLayer, safeFocusTarget } from './layers';
 import { FOOTER_EDGE, useScrollEdges } from './overlay';
 import { cx, NO_DRAG } from './shared';
@@ -201,6 +202,8 @@ export function Menu({
     if (!open || !rendered || !menu || !anchor || menu.isOpen) return;
     let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // A chip half out of its row: in first, or the menu opens past the screen's edge with it.
+    if (IS_IOS) anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     void menu.show(anchor).then(() => {
       timer = setTimeout(() => {
         if (gone || !menu.isOpen) return;

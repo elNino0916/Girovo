@@ -1,0 +1,631 @@
+/* ==========================================================================
+   iPhone — the controls (components/ui/ios.tsx)
+   ==========================================================================
+   What is pressed, switched and typed into on the iPhone, in iOS's shapes and
+   sizes: 44pt to touch, capsules for what is pressed, filled boxes for what is
+   typed into, and a press that dims instead of a ripple. In the components
+   layer, so a caller's own classes (a margin, a width) still win.
+   Android and the desktop never render any of it.
+   ========================================================================== */
+
+@layer components {
+  /* ---- buttons ---------------------------------------------------------- */
+  .ios-btn {
+    --btn-bg: color-mix(in srgb, var(--md-primary) 13%, transparent);
+    --btn-ink: var(--md-primary);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 6px 18px;
+    border-radius: 999px;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    font-size: 16px;
+    line-height: 20px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-align: center;
+    touch-action: manipulation;
+    transition: opacity 0.18s, background-color 0.18s, transform 0.18s;
+  }
+  .ios-btn[data-size='lg'] {
+    min-height: 52px;
+    font-size: 17px;
+    line-height: 22px;
+  }
+  .ios-btn[data-size='sm'] {
+    min-height: 36px;
+    padding: 5px 14px;
+    font-size: 15px;
+  }
+  .ios-btn[data-size='xs'] {
+    min-height: 30px;
+    padding: 3px 12px;
+    font-size: 14px;
+    line-height: 18px;
+  }
+  .ios-btn[data-variant='primary'] {
+    --btn-bg: var(--md-primary);
+    --btn-ink: var(--md-on-primary);
+  }
+  .ios-btn[data-variant='danger'] {
+    --btn-bg: var(--md-sys-color-error);
+    --btn-ink: var(--md-sys-color-on-error);
+  }
+  .ios-btn:is([data-variant='tertiary'], [data-variant='quiet']) {
+    --btn-bg: transparent;
+    padding-inline: 12px;
+    font-weight: 500;
+  }
+  .ios-btn[data-variant='quiet'] {
+    --btn-ink: var(--ink-2);
+  }
+  .ios-btn:active {
+    opacity: 0.62;
+  }
+  .ios-btn:is([data-variant='primary'], [data-variant='danger'], [data-variant='secondary']):active {
+    transform: scale(0.975);
+    opacity: 0.8;
+  }
+  .ios-btn:disabled {
+    --btn-bg: var(--fill);
+    --btn-ink: color-mix(in srgb, var(--ink) 40%, transparent);
+  }
+  .ios-btn:is([data-variant='tertiary'], [data-variant='quiet']):disabled {
+    --btn-bg: transparent;
+  }
+  /* A button smaller than a finger still takes one. */
+  .ios-btn:is([data-size='sm'], [data-size='xs'])::before {
+    content: '';
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 44px;
+    translate: 0 -50%;
+  }
+  /* (A count behind the words keeps its distance.) */
+  .ios-btn-label > .tnum {
+    margin-left: 6px;
+  }
+  .ios-btn-icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .ios-icon-btn {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    color: var(--ink-2);
+    touch-action: manipulation;
+    transition: opacity 0.18s, background-color 0.18s;
+  }
+  .ios-icon-btn[data-icon-button='md'] {
+    width: 40px;
+    height: 40px;
+  }
+  .ios-icon-btn[data-tone='bar'] {
+    width: var(--band-ctl, 40px);
+    height: var(--band-ctl, 40px);
+    color: var(--bar-ink);
+  }
+  .ios-icon-btn[data-tone='stage'] {
+    color: var(--stage-ink-2);
+  }
+  .ios-icon-btn[aria-pressed='true'] {
+    color: var(--md-primary);
+  }
+  .ios-icon-btn:active {
+    opacity: 0.5;
+  }
+  .ios-icon-btn:disabled {
+    opacity: 0.36;
+  }
+
+  /* ---- chips ------------------------------------------------------------- */
+  .ios-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--chip-bg, var(--fill));
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 500;
+    white-space: nowrap;
+    touch-action: manipulation;
+    transition: background-color 0.18s, color 0.18s, opacity 0.18s;
+  }
+  /* Brought into its row for its menu, it keeps off the screen's edge. */
+  .ios-chip {
+    scroll-margin-inline: 16px;
+  }
+  .ios-chip > .ios-btn-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ios-chip[data-selected] {
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+    font-weight: 600;
+  }
+  button.ios-chip:active {
+    opacity: 0.6;
+  }
+  .ios-chip:disabled {
+    opacity: 0.4;
+  }
+
+  /* ---- segmented control -------------------------------------------------- */
+  .ios-segmented {
+    display: inline-flex;
+    max-width: 100%;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--fill);
+  }
+  .ios-segmented.w-full {
+    display: flex;
+  }
+  .ios-segmented > button {
+    position: relative;
+    display: inline-flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 34px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 18px;
+    font-weight: 500;
+    touch-action: manipulation;
+    transition: background-color 0.2s, box-shadow 0.2s, opacity 0.18s;
+  }
+  .ios-segmented[data-size='sm'] > button {
+    min-height: 28px;
+    padding: 3px 10px;
+  }
+  .ios-segmented > button > .ios-btn-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ios-segmented > button[aria-checked='true'] {
+    background: var(--segment);
+    box-shadow: var(--segment-shadow);
+    font-weight: 600;
+  }
+  .ios-segmented > button:active:not([aria-checked='true']) {
+    opacity: 0.5;
+  }
+  .ios-segmented > button:disabled {
+    opacity: 0.36;
+  }
+  .ios-segmented > button::before {
+    content: '';
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 44px;
+    translate: 0 -50%;
+  }
+
+  /* ---- switch and check mark ------------------------------------------------ */
+  .ios-switch {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    display: block;
+    width: 62px;
+    height: 28px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--switch-off);
+    transition: background-color 0.24s;
+    touch-action: manipulation;
+  }
+  .ios-switch::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 37px;
+    height: 24px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
+    transition: transform 0.28s cubic-bezier(0.3, 1.2, 0.4, 1);
+  }
+  .ios-switch::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+  .ios-switch:checked {
+    background: var(--switch-on, var(--md-primary));
+  }
+  .ios-switch:checked::before {
+    transform: translateX(21px);
+  }
+  .ios-switch:active::before {
+    transform: scale(1.06);
+  }
+  .ios-switch:checked:active::before {
+    transform: translateX(21px) scale(1.06);
+  }
+  .ios-switch:disabled {
+    opacity: 0.4;
+  }
+
+  .ios-check {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    display: block;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 34%, transparent);
+    transition: background-color 0.16s, box-shadow 0.16s;
+    touch-action: manipulation;
+  }
+  .ios-check:checked {
+    background: var(--md-primary);
+    box-shadow: none;
+  }
+  .ios-check:checked::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--md-on-primary);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.4 11.5l3.1 3.1 6.1-7'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.4 11.5l3.1 3.1 6.1-7'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  .ios-check::after {
+    content: '';
+    position: absolute;
+    inset: -11px;
+  }
+
+  /* ---- fields ----------------------------------------------------------------- */
+  .ios-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .ios-field-label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-inline: 4px;
+    color: var(--ink-2);
+    font-size: 14px;
+    line-height: 19px;
+    font-weight: 500;
+  }
+  .ios-field-note {
+    padding-inline: 4px;
+    color: var(--ink-2);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .ios-field-note[data-error] {
+    color: var(--red);
+  }
+  .ios-box {
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
+    min-height: 50px;
+    border-radius: var(--radius-field);
+    background: var(--box, var(--fill));
+    box-shadow: inset 0 0 0 2px transparent;
+    transition: box-shadow 0.16s;
+  }
+  .ios-box[data-dense] {
+    min-height: 44px;
+  }
+  .ios-box:focus-within:not(:has(.ios-box-side button:focus)) {
+    box-shadow: inset 0 0 0 2px var(--md-primary);
+  }
+  .ios-box[data-invalid] {
+    box-shadow: inset 0 0 0 2px var(--red);
+  }
+  .ios-box > :is(input, textarea, select) {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+    height: auto;
+    min-height: inherit;
+    padding: 0 16px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: var(--ink);
+    caret-color: var(--md-primary);
+    font-size: 17px;
+    line-height: 24px;
+    letter-spacing: 0;
+    outline: none;
+  }
+  .ios-box > textarea {
+    padding-block: 13px;
+    resize: none;
+  }
+  .ios-box > select {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 40px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .ios-box > :is(input, textarea, select):disabled {
+    color: color-mix(in srgb, var(--ink) 45%, transparent);
+    -webkit-text-fill-color: currentColor;
+    opacity: 1;
+  }
+  .ios-box-side {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    padding-left: 14px;
+    color: var(--ink-3);
+    font-size: 17px;
+  }
+  .ios-box-side:not([data-end]) + :is(input, textarea) {
+    padding-left: 10px;
+  }
+  .ios-box-side[data-end] {
+    padding: 0 10px 0 0;
+  }
+  .ios-box:has(> .ios-box-side[data-end]) > input {
+    padding-right: 8px;
+  }
+  .ios-select-mark {
+    position: relative;
+    flex-direction: column;
+    justify-content: center;
+    width: 0;
+    margin: 0;
+    padding: 0 !important;
+    translate: -28px 0;
+  }
+  .ios-select-mark > * + * {
+    margin-top: -5px;
+  }
+
+  /* ---- waiting --------------------------------------------------------------- */
+  .ios-spinner {
+    animation: ios-spin 0.9s steps(8) infinite;
+  }
+  [data-pulled] > .ios-spinner {
+    animation: none;
+  }
+  .ios-progress {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--fill);
+  }
+  .ios-progress > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--md-primary);
+    transition: width 0.3s;
+  }
+}
+@keyframes ios-spin {
+  to { rotate: 360deg; }
+}
+
+@media screen {
+  :root[data-os='ios'] {
+    --segment: #fff;
+    --segment-shadow: 0 1px 4px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04);
+    --switch-off: color-mix(in srgb, var(--md-on-surface) 17%, transparent);
+  }
+  :root[data-os='ios'][data-theme='dark'] {
+    --segment: color-mix(in srgb, var(--md-on-surface) 24%, transparent);
+    --segment-shadow: none;
+    --switch-off: color-mix(in srgb, var(--md-on-surface) 24%, transparent);
+  }
+  /* Straight on the page's ground, what is typed into and what filters is as white as a card. */
+  :root[data-os='ios'] :is([data-ios-auth], [data-field-head], [data-field-sheet]) {
+    --box: var(--card);
+    --chip-bg: var(--card);
+  }
+  :root[data-os='ios'] :is(.panel, [data-sheet], [data-panel], [data-popover]) {
+    --box: var(--fill);
+    --chip-bg: var(--fill);
+  }
+  /* Glyphs: 17 to 22pt, whatever size Material's control gave them. */
+  :root[data-os='ios'] .ios-btn-icon .ms-icon {
+    font-size: 19px !important;
+  }
+  :root[data-os='ios'] .ios-btn:is([data-size='sm'], [data-size='xs']) .ms-icon {
+    font-size: 17px !important;
+  }
+  :root[data-os='ios'] .ios-chip .ms-icon {
+    font-size: 16px !important;
+  }
+  :root[data-os='ios'] .ios-icon-btn .ms-icon {
+    font-size: 22px !important;
+  }
+  :root[data-os='ios'] .ios-icon-btn[data-tone='bar'] .ms-icon {
+    font-size: 24px !important;
+  }
+
+  /* A place's tabs (a booking's Details, Notiz, Kategorie): the segmented control again. */
+  :root[data-os='ios'] [role='tablist'] {
+    display: flex;
+    gap: 0;
+    margin-inline: 0;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--fill);
+    box-shadow: none;
+  }
+  :root[data-os='ios'] [role='tablist'] > [role='tab'] {
+    flex: 1 1 auto;
+    justify-content: center;
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 999px;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  :root[data-os='ios'] [role='tablist'] > [role='tab'][aria-selected='true'] {
+    background: var(--segment);
+    box-shadow: var(--segment-shadow);
+    font-weight: 600;
+  }
+  :root[data-os='ios'] [role='tablist'] > [role='tab'] > span[aria-hidden].absolute {
+    display: none;
+  }
+
+  /* iOS breaks no word in a notice, and a tag on a filled box is a shade of it, not the box again. */
+  :root[data-os='ios'] [data-toast] p {
+    hyphens: manual;
+  }
+  :root[data-os='ios'] .bg-inset .bg-inset {
+    background-color: var(--fill);
+  }
+  /* What can be done with a thing stands in one row of like buttons. */
+  :root[data-os='ios'] [data-actions] .ios-btn[data-variant='tertiary'] {
+    --btn-bg: color-mix(in srgb, var(--md-primary) 13%, transparent);
+    padding-inline: 14px;
+    font-weight: 600;
+  }
+  /* A detail's groups are cards, as everywhere else, not parts between rules. */
+  :root[data-os='ios'] [role='tabpanel'] > section {
+    margin-top: 14px !important;
+    padding: 14px 16px 16px !important;
+    border: 0;
+    border-radius: var(--radius-card);
+    background: var(--card);
+  }
+
+  /* ---- Einstellungen, as iOS's own: quiet names over the groups, a coloured tile per page ---- */
+  :root[data-os='ios'] [data-setting] > :is(h1, h2, h3),
+  :root[data-os='ios'] section > :is(h1, h2, h3):has(+ [data-settings-group]) {
+    color: var(--ink-2);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  :root[data-os='ios'] [data-item] > span > span:first-child {
+    font-size: 17px;
+    line-height: 22px;
+  }
+  :root[data-os='ios'] [data-item] > span > span:first-child:not(.font-medium) {
+    font-weight: 400;
+  }
+  :root[data-os='ios'] [data-page-tile] {
+    --tile: #727a83;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--tile);
+    color: #fff;
+  }
+  :root[data-os='ios'] [data-page-tile] .ms-icon {
+    font-size: 20px !important;
+  }
+  :root[data-os='ios'] [data-page-tile='security'] { --tile: #0a7a5f; }
+  :root[data-os='ios'] [data-page-tile='notifications'] { --tile: #d93a45; }
+  :root[data-os='ios'] [data-page-tile='accounts'] { --tile: #2b6be4; }
+  :root[data-os='ios'] [data-page-tile='devices'] { --tile: #6a55cc; }
+  :root[data-os='ios'] [data-page-tile='appearance'] { --tile: #c25a12; }
+  :root[data-os='ios'] [data-page-tile='privacy'] { --tile: #0b7f98; }
+
+  /* A choice out of a few (the bank's ways to approve): one card, its rows apart by a hairline. */
+  :root[data-os='ios'] [data-options] {
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background: var(--box, var(--fill));
+  }
+  :root[data-os='ios'] [data-options] > li {
+    position: relative;
+  }
+  :root[data-os='ios'] [data-options] > li + li::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 68px;
+    height: 0.5px;
+    background: var(--line);
+  }
+  :root[data-os='ios'] [data-options] > li > :is(button, a) {
+    width: 100%;
+    margin: 0;
+    padding-inline: 14px;
+    border-radius: 0;
+    background: none;
+  }
+  :root[data-os='ios'] [data-options] > li:has(> a) + li::before {
+    left: 54px;
+  }
+  :root[data-os='ios'] [data-options] > li > :is(button, a):active {
+    background: var(--fill);
+  }
+  /* The login stands on the ground: its boxes are cards there. */
+  :root[data-os='ios'] [data-ios-auth] .bg-inset {
+    background-color: var(--card);
+  }
+
+  /* The caret is the accent wherever something is typed (WebKit's own is blue). */
+  :root[data-os='ios'] :is(input, textarea) {
+    caret-color: var(--md-primary);
+  }
+  /* A menu keeps off the screen's edge, and its first row wears no keyboard's ring. */
+  :root[data-os='ios'] m3e-menu {
+    margin-left: -8px;
+  }
+  :root[data-os='ios']:not([data-keys]) m3e-menu {
+    --m3e-focus-ring-color: transparent;
+  }
+
+  /* A row that is pressed whole darkens under the finger. */
+  :root[data-os='ios'] :is([data-item], [data-tx-row], [data-account-row], [role='option'], a.bg-surface, summary):is(button, a, [role='button'], [role='option'], summary):active,
+  /* A question Girovo AI suggests: a filled capsule, two lines of it still round. */
+  :root[data-os='ios'] [data-suggestion] {
+    min-height: 34px;
+    border-radius: 17px;
+    background: var(--fill);
+    box-shadow: none;
+  }
+  :root[data-os='ios'] [data-suggestion]:active {
+    opacity: 0.6;
+  }
+  :root[data-os='ios'] :is([data-pressable], li > button):not(.ios-btn, .ios-chip, .ios-icon-btn):active {
+    background-color: var(--card-press);
+    transition: background-color 0s 0.06s;
+  }
+
+  /* The focus ring is a keyboard's: with a finger, an opened sheet's first
+     button would wear one nobody asked for (mobile/bridges/press.ts). */
+  :root[data-os='ios']:not([data-keys]) :focus-visible {
+    outline: none;
+  }
+}

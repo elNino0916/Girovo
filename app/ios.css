@@ -55,7 +55,7 @@
     --glass-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.05), 0 6px 24px rgb(0 0 0 / 0.1);
 
     --radius-card: 26px;
-    --radius-chip: 999px;
+    --radius-chip: 18px;
     --radius-sheet: 38px;
     --radius-field: 16px;
     --scrim: rgb(0 0 0 / 0.28);
@@ -94,8 +94,25 @@
 @media screen {
   :root[data-os='ios'] body {
     --font-ui: -apple-system;
-    --font-plex-mono: ui-monospace;
+    --font-plex-mono: -apple-system;
     letter-spacing: 0;
+    /* What the window shows round the keyboard's corners (RootViewController.swift). */
+    background-color: var(--ground);
+  }
+  :root[data-os='ios'] body:has([data-align] [data-sheet]) {
+    background-color: color-mix(in srgb, #000 28%, var(--ground));
+  }
+  :root[data-os='ios'][data-theme='dark'] body:has([data-align] [data-sheet]) {
+    background-color: color-mix(in srgb, #000 50%, var(--ground));
+  }
+  :root[data-os='ios'] body:has([data-panel]) {
+    background-color: var(--raised);
+  }
+  /* An IBAN in the text's own face, its figures one width, as iOS sets account numbers. */
+  :root[data-os='ios'] :is(.num, .iban, .font-mono) {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    word-spacing: 0;
   }
   /* San Francisco brings its own spacing for every size. */
   :root[data-os='ios'] :is(.text-\[12px\], .text-\[12\.5px\], .text-\[13px\], .text-\[13\.5px\], .text-\[14px\], .text-\[14\.5px\], .text-\[15px\], .text-\[16px\]):not(.iban) {
@@ -134,19 +151,19 @@
   :root[data-os='ios'] [data-shell] > header > [data-topbar] {
     background: transparent;
   }
-  :root[data-os='ios'] [data-shell] > header :is(button, a, m3e-icon-button, [role='dialog']) {
+  :root[data-os='ios'] [data-shell] > header :is(button, a, [role='dialog']) {
     pointer-events: auto;
   }
   /* What passes under the bars blurs out towards the screen's edge, so the clock and the buttons stay readable. */
   :root[data-os='ios'] [data-shell]:not([data-frame]) > header::before {
     content: '';
     position: absolute;
-    inset: 0 0 -24px;
-    background: linear-gradient(color-mix(in srgb, var(--field) 92%, transparent) 40%, color-mix(in srgb, var(--field) 40%, transparent));
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
-    -webkit-mask-image: linear-gradient(#000 68%, transparent);
-    mask-image: linear-gradient(#000 68%, transparent);
+    inset: 0 0 -18px;
+    background: color-mix(in srgb, var(--field) 86%, transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-mask-image: linear-gradient(#000 78%, transparent);
+    mask-image: linear-gradient(#000 78%, transparent);
     opacity: 0;
     transition: opacity 0.2s;
   }
@@ -176,10 +193,26 @@
   :root[data-os='ios'] [data-topbar-title] {
     zoom: calc(min(var(--text-zoom, 1), 1.2) / var(--text-zoom, 1));
   }
-  :root[data-os='ios'] :is(m3e-icon-button ~ [data-topbar-title], .anim-drawer [data-topbar] h2) {
-    font-size: 18px;
+  /* Beside the way back it is in the middle of the bar: what one side has more than the other is kept free there. */
+  :root[data-os='ios'] [data-icon-button] ~ [data-topbar-title] {
+    flex: 1 1 0;
+    font-size: 17px;
     line-height: 24px;
     font-weight: 600;
+    letter-spacing: 0;
+    text-align: center;
+    padding-left: 44px;
+  }
+  :root[data-os='ios'] [data-icon-button] ~ [data-topbar-title]:has(~ .max-sm\:hidden) {
+    padding: 0 44px 0 0;
+  }
+  :root[data-os='ios'] [data-icon-button] ~ [data-topbar-title] + div {
+    display: none;
+  }
+  :root[data-os='ios'] .anim-drawer [data-topbar] h2 {
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 700;
     letter-spacing: 0;
   }
 
@@ -207,15 +240,26 @@
     border-radius: 999px;
   }
   :root[data-os='ios'] :is([data-bar-actions], [data-search-bar])::before,
-  :root[data-os='ios'] :is([data-topbar] > div > m3e-icon-button, [data-topbar] > m3e-icon-button, [data-demo-banner] > div, [data-toast]) {
+  :root[data-os='ios'] :is([data-topbar] > div > [data-icon-button], [data-topbar] > [data-icon-button], [data-ask-bar] > [data-icon-button], [data-demo-banner] > div, [data-toast]) {
     background: var(--glass);
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
     box-shadow: var(--glass-edge), var(--glass-shadow) !important;
   }
-  :root[data-os='ios'] :is([data-topbar] > div > m3e-icon-button, [data-topbar] > m3e-icon-button) {
+  :root[data-os='ios'] :is([data-topbar] > div > [data-icon-button], [data-topbar] > [data-icon-button], [data-ask-bar] > [data-icon-button]) {
     margin-inline: 0;
     border-radius: 999px;
+  }
+  /* Girovo AI's own bar, the same way. */
+  :root[data-os='ios'] [data-ask-bar] {
+    position: relative;
+    z-index: 1;
+    padding-inline: 16px;
+  }
+  :root[data-os='ios'] [data-ask-bar] h2 {
+    margin-left: 8px;
+    font-size: 20px;
+    font-weight: 600;
   }
 }
 
@@ -311,41 +355,10 @@
   }
 }
 
-/* ---- controls ----------------------------------------------------------- */
-@media screen {
-  /* iOS's switch: a capsule in a capsule, no outline. */
-  :root[data-os='ios'] m3e-switch {
-    --m3e-switch-track-width: 60px;
-    --m3e-switch-track-height: 28px;
-    --m3e-switch-track-outline-width: 0px;
-    --m3e-switch-selected-handle-width: 36px;
-    --m3e-switch-selected-handle-height: 24px;
-    --m3e-switch-unselected-handle-width: 36px;
-    --m3e-switch-unselected-handle-height: 24px;
-    --m3e-switch-with-icon-handle-width: 36px;
-    --m3e-switch-with-icon-handle-height: 24px;
-    --m3e-switch-pressed-handle-width: 38px;
-    --m3e-switch-pressed-handle-height: 26px;
-    --m3e-switch-unselected-track-color: color-mix(in srgb, var(--md-on-surface) 18%, transparent);
-    --m3e-switch-unselected-hover-track-color: color-mix(in srgb, var(--md-on-surface) 18%, transparent);
-    --m3e-switch-unselected-focus-track-color: color-mix(in srgb, var(--md-on-surface) 18%, transparent);
-    --m3e-switch-unselected-pressed-track-color: color-mix(in srgb, var(--md-on-surface) 22%, transparent);
-    --m3e-switch-unselected-handle-color: #fff;
-    --m3e-switch-unselected-hover-handle-color: #fff;
-    --m3e-switch-unselected-focus-handle-color: #fff;
-    --m3e-switch-unselected-pressed-handle-color: #fff;
-  }
-  :root[data-os='ios'] :is(m3e-filter-chip, m3e-chip) {
-    --m3e-chip-container-shape: 999px;
-  }
-}
+/* ---- controls: app/ios-controls.css ------------------------------------- */
 
 /* ---- the flows: Überweisen, Geld anfordern ------------------------------- */
 @media screen {
-  :root[data-os='ios'] m3e-form-field {
-    --m3e-outlined-form-field-container-shape: var(--radius-field);
-    --m3e-form-field-tracking: 0;
-  }
   :root[data-os='ios'] [data-panel] > header h2 {
     font-weight: 700;
   }
@@ -415,6 +428,13 @@
     max-width: 340px;
     border-radius: 34px;
   }
+  /* One with something to type or to choose in it is a small sheet, not an alert: it takes the width. */
+  :root[data-os='ios'] [data-align='center']:has(> [data-dialog='basic'] .ios-box) {
+    padding-inline: 12px;
+  }
+  :root[data-os='ios'] [data-dialog='basic']:has(.ios-box) {
+    max-width: 420px;
+  }
   :root[data-os='ios'] [data-dialog='basic'] [data-dialog-header] h2 {
     font-size: 18px;
     line-height: 24px;
@@ -423,9 +443,33 @@
   :root[data-os='ios'] [data-dialog='basic'] [data-dialog-actions] > * {
     flex: 1 1 auto;
   }
-  :root[data-os='ios'] [data-dialog='basic'] [data-dialog-actions] > m3e-button[variant='text'] {
-    border-radius: 999px;
+  :root[data-os='ios'] [data-dialog='basic'] [data-dialog-actions] > .ios-btn:is([data-variant='tertiary'], [data-variant='quiet']) {
     background: var(--fill);
+  }
+  :root[data-os='ios'] [data-dialog='basic'] [data-dialog-header] > span:first-child {
+    display: none;
+  }
+  :root[data-os='ios'] [data-dialog='basic'] [data-dialog-header]:has(> span:first-child) :is(h2, div) {
+    text-align: left;
+  }
+  :root[data-os='ios'] [data-dialog='basic'] [data-dialog-header] {
+    align-items: stretch !important;
+  }
+  /* (Indented to stand under the title beside a pictogram, which an alert has not.) */
+  :root[data-os='ios'] [data-dialog='basic'] .pl-\[54px\] {
+    padding-left: 0;
+  }
+  /* What asks for attention (an approval, the logout ahead): its sign on the sheet, no band in the brand's colour. */
+  :root[data-os='ios'] [data-sheet] > [data-pinned]:first-child {
+    height: auto;
+    padding-top: 30px;
+    background: none;
+    color: var(--md-primary);
+  }
+  :root[data-os='ios'] [data-sheet] > [data-pinned]:first-child > span {
+    width: 60px;
+    height: 60px;
+    background: color-mix(in srgb, var(--md-primary) 13%, transparent);
   }
   /* The search opens into the capsule it came from. */
   :root[data-os='ios'] [data-search-view] > div {
@@ -441,6 +485,67 @@
     background: var(--glass);
     box-shadow: var(--glass-edge), var(--glass-shadow);
   }
+}
+
+/* ---- the login ------------------------------------------------------------- */
+@media screen {
+  :root[data-os='ios'] [data-ios-auth] {
+    background: var(--ground);
+  }
+  :root[data-os='ios'] [data-ios-auth] > [data-scroll-root] {
+    background: linear-gradient(var(--field), var(--ground) 440px);
+  }
+  /* What scrolls up blurs out under the clock. */
+  :root[data-os='ios'] [data-ios-auth]::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 5;
+    height: calc(env(safe-area-inset-top, 0px) + 14px);
+    background: color-mix(in srgb, var(--field) 80%, transparent);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    -webkit-mask-image: linear-gradient(#000 74%, transparent);
+    mask-image: linear-gradient(#000 74%, transparent);
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+  }
+  :root[data-os='ios'][data-scrolled] [data-ios-auth]::before {
+    opacity: 1;
+  }
+  :root[data-os='ios'] [data-ios-auth] :is(h1) {
+    font-weight: 700;
+  }
+}
+
+/* ---- pull to refresh: the activity indicator alone, on nothing ------------- */
+@media screen {
+  :root[data-os='ios'] [data-pull-indicator] {
+    box-shadow: none;
+  }
+}
+
+/* ---- notices --------------------------------------------------------------- */
+@media screen {
+  /* From above, as iOS's own, and under the bar: at the foot they lay over a sheet's buttons, on the bar over the way back. */
+  :root[data-os='ios'] [data-toasts] {
+    top: calc(var(--barbar-h) + 2px);
+    bottom: auto;
+    padding-inline: 10px;
+  }
+  :root[data-os='ios'] [data-toast].anim-toast {
+    animation-name: ios-toast-in;
+  }
+  :root[data-os='ios'] [data-toast] {
+    background: var(--glass-thick);
+    -webkit-backdrop-filter: var(--glass-filter-thick);
+    backdrop-filter: var(--glass-filter-thick);
+  }
+}
+@keyframes ios-toast-in {
+  from { opacity: 0; transform: translateY(-40px) scale(0.96); }
+  to { opacity: 1; transform: none; }
 }
 
 /* ---- one thing at a time -------------------------------------------------- */

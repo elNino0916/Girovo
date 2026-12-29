@@ -47,13 +47,15 @@ export function SettingsGroup({
  * lists them itself): its glyph on a disc in the primary container, its name,
  * and what is on it or how it is set. Pressed whole, it opens the page.
  */
-export function PageItem({ icon, title, summary, alert, onClick }: {
-  icon: ReactNode; title: ReactNode; summary?: ReactNode; alert?: boolean; onClick: () => void;
+export function PageItem({ page, icon, title, summary, alert, onClick }: {
+  /** Which page: the iPhone gives each its tile's colour (app/ios-controls.css). */
+  page: string; icon: ReactNode; title: ReactNode; summary?: ReactNode; alert?: boolean; onClick: () => void;
 }) {
   return (
     <button type="button" data-item data-pressable onClick={onClick} className={cx(ITEM, 'min-h-[72px]')}>
       <span
         aria-hidden
+        data-page-tile={page}
         className="relative grid size-10 shrink-0 place-items-center rounded-full bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)] [&>svg]:size-[22px]"
       >
         {icon}

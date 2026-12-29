@@ -41,6 +41,8 @@ export function Icon({
         {...data}
         aria-hidden="true"
         data-filled={filled || undefined}
+        // iOS draws its own symbol for it (ios/App/Girovo/Symbols.swift).
+        data-ms={IS_IOS ? ms : undefined}
         className={join('ms-icon shrink-0', className)}
         // The box is the glyph's own em (app/material.css), at any text size.
         style={{ fontSize: size, ...(rest.style as object) }}
