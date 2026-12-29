@@ -1,0 +1,176 @@
+# Modules
+
+Girovo 8 is Girovo in modules: a small Core and separate parts, each with a
+version of its own. This page says what is built on the branch `girovo-next`
+and how it works. The plan behind it is the second investigation of
+2026-12-29; where this page and the code disagree, the code is right.
+
+## What is built
+
+- **Core** (`src-tauri/core`, the crate `girovo-core`): the package format,
+  the signature check, the store with its generations, and the tool `gvm`.
+  It knows nothing of Tauri, the page or FinTS.
+- **The first module**, `girovo-bankdata-de`: the bank directory. The desktop
+  server's script no longer holds it. The installer brings it as a package,
+  Core takes it into the store at the first start, and the server reads it
+  from there before it evaluates a route (`desktop/server/modules.ts`).
+- **The app's side** (`src-tauri/src/modules.rs`): which keys a build takes
+  packages from, the start, and five commands for the page.
+
+Not built yet: the console (the window that comes when a needed module is
+missing), loading and updating modules from a repository, every module but
+the bank directory, Android. Android and `next dev` still read
+`banks-data.json` as before.
+
+## A package
+
+A module comes as one file, `<id>-<version>.gvm`. It is a ZIP, used only to
+carry the files. Core reads a narrow form of it and refuses everything else:
+no Zip64, no encryption, no data descriptors, no extra fields, no comments,
+stored or deflated entries only, plain ASCII names, at most 2000 entries, the
+entries back to back from the first byte, and each local header equal to its
+directory record.
+
+Inside:
+
+```
+manifest.json      what the module is, and every file with size and SHA-256
+signatures.json    who signed the exact bytes of manifest.json
+files/…            the files, exactly the ones the manifest lists
+```
+
+Trust comes from the manifest. A signature covers `girovo-package/1\n`
+followed by the manifest's bytes as they are in the package. Every file is
+held to the size and hash the manifest gives. So a package is as good as its
+manifest's signature, however it was zipped.
+
+The manifest is strict JSON: no duplicate keys, no floats, no `null`, at most
+eight levels, at most 256 KB, no unknown fields. Top-level fields that start
+with `x-` are ignored. The fields are in `core/src/manifest.rs`; the ones a
+module must give are `format`, `formatVersion`, `id`, `version`, `kind`,
+`platform`, `name`, `publisher` and `files`.
+
+A file's path is ASCII letters, digits, `.`, `_` and `-` in folders divided by
+`/`, with no leading or trailing dot, no name Windows reserves, and no two
+paths that differ only in case.
+
+## Signatures and keys
+
+`signatures.json` holds a list, each entry with the key's id, the algorithm
+and the signature. Core needs one Ed25519 signature by a key whose role the
+build accepts. Entries with an algorithm it does not know are skipped, so a
+second algorithm can be added later without breaking older builds.
+
+The keys are the update keys (`src-tauri/src/updater/trust.rs`), under a
+prefix of their own, so a signature for an update is never one for a package.
+A dedicated package key comes with the repository stage.
+
+| Build | Takes packages signed by |
+| --- | --- |
+| Girovo | stable |
+| Girovo Nightly | stable, nightly |
+| Girovo Next | stable, next |
+| Eigener Build | any of the three, and unsigned ones |
+
+A package without a signature is taken only by a build from source, or by a
+build whose own packages are unsigned (`src-tauri/modules/seeds.json`, read
+by `build.rs`). An official build in CI stops when its packages would be
+unsigned. A package with a signature that does not hold is refused
+everywhere, also where unsigned ones are taken.
+
+## The store
+
+In the data folder, under `modules/`:
+
+```
+packages/<id>/<version>/   one unpacked package: manifest.json, signatures.json, files/
+generations/<n>.json       which version of which module is in use
+current.json               the generation in use, the one before, and the start count
+staging/                   packages while they are unpacked
+```
+
+Versions lie side by side. Taking a package in never changes one that is
+there. A generation names one version per module; changing a module makes a
+new generation and leaves the old one.
+
+`current.json` is replaced in one step (written beside, synced, renamed), so
+a start finds either the old state or the new one.
+
+Whenever Core hands out a module's file it checks the manifest's signature
+again and holds the file to its size and hash. A file changed in the store is
+refused.
+
+### The way back
+
+Every start is counted (`begin_start`). The app confirms the generation once
+it runs on it (`modules_confirm`, sent when the server has the bank
+directory). A generation that was started more than three times without that
+word is given up: Core goes back to the generation before and marks the
+versions that came new with it as refused, so the next start does not take
+them again. `modules_repair` clears those marks and takes the installer's
+packages again.
+
+### What the installer brings
+
+The packages lie in the program's resources, `modules/*.gvm`. At each start
+Core takes one in when the store lacks the module, holds an older version of
+it, or the version in use no longer passes its check. A version marked as
+refused is left out as long as the one in use works. A fresh install
+therefore starts without any download.
+
+## Making a module
+
+```
+modules/<id>/module.json     the manifest without its files
+modules/<id>/sources.json    path in the package → path in the project
+modules/<id>/released.json   version → SHA-256 of that version's manifest
+```
+
+`node scripts/build-modules.mjs` packs every folder in `modules/` into
+`src-tauri/modules/`. `scripts/build-desktop.mjs` runs it at the end. Text
+files go in with plain line feeds, so Windows and Linux make the same
+package.
+
+One version is one content. `released.json` holds a version to the manifest
+it was first built with. When a module's files change, raise the version in
+its `module.json`, build once locally and commit the new line in
+`released.json`. In CI a version that is not in the file stops the build.
+
+Signing: `--key <file>` or `--key-env <NAME>`. Without either, a Next build
+takes `GIROVO_NEXT_SIGNING_KEY` and any other pre-release
+`GIROVO_NIGHTLY_SIGNING_KEY` when the variable is set. With
+`GIROVO_MODULES=prebuilt` the desktop build makes nothing and only checks the
+packages it finds, for a workflow whose signing job alone holds the key.
+
+## gvm
+
+Core's own code as a command, built from `src-tauri/core`:
+
+```
+gvm manifest <module.json> <files dir> --out <manifest.json>
+gvm sign <manifest.json> (--key <file> | --key-env <NAME>) --out <signatures.json>
+gvm pack <manifest.json> <files dir> [--signatures <file>] --out <package.gvm>
+gvm verify <package.gvm> [--key <role>=<base64 public key>]… [--allow-unsigned]
+gvm show <package.gvm>
+```
+
+`sign` takes a key file without a password. The stable key has one; signing
+with it is not built yet.
+
+## The page's commands
+
+| Command | What it does |
+| --- | --- |
+| `modules_status` | the modules in use, each `ok`, `missing` or `broken`, and whether Girovo can run |
+| `module_read {id, path}` | one file of a module in use, as bytes; a refusal is the reason's name |
+| `modules_confirm` | the app's word that it runs on this generation |
+| `modules_repair` | takes the installer's packages again |
+| `modules_rollback` | back to the generation before |
+
+## Open
+
+- The console. Until it is built, a start without a usable bank directory
+  goes on with an empty one and logs the reason.
+- Official builds in CI: the build job has no signing key, so the workflow
+  needs a step that signs the packages before the page is built.
+- Core keeps one generation to go back to.
