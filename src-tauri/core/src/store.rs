@@ -199,6 +199,70 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
   fs::rename(&beside, path)
 }
 
+/// `from` moved to `to` in the same folder tree, over whatever lies there:
+/// a folder or a link in a file's place goes first, the link itself and never
+/// what it points to.
+fn move_over(from: &Path, to: &Path) -> io::Result<()> {
+  if let Ok(meta) = fs::symlink_metadata(to) {
+    if plain_dir(to) {
+      fs::remove_dir_all(to)?;
+    } else if !meta.file_type().is_file() {
+      fs::remove_dir(to).or_else(|_| fs::remove_file(to))?;
+    } else if cfg!(windows) && meta.permissions().readonly() {
+      // Windows does not move a file over one marked read-only (replace).
+      let mut permissions = meta.permissions();
+      #[allow(clippy::permissions_set_readonly_false)]
+      permissions.set_readonly(false);
+      let _ = fs::set_permissions(to, permissions);
+    }
+  }
+  fs::rename(from, to)
+}
+
+/// Whether the file at `path` is a file of its own with exactly these bytes' size and hash.
+fn is_file_of(path: &Path, size: u64, sha256: &str) -> bool {
+  if !fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file() && meta.len() == size) {
+    return false;
+  }
+  let Ok(file) = File::open(path) else { return false };
+  let mut sha = Sha256::new();
+  io::copy(&mut file.take(size.saturating_add(1)), &mut sha).is_ok_and(|read| read == size) && hex(&sha.finalize()) == sha256
+}
+
+/// A broken copy in `target` put right from the fresh one in `staging`, file
+/// by file, for when the folder itself cannot be moved away. Every folder on
+/// the way is one of the store's own, never a link. The manifest comes last:
+/// until then the copy does not pass and nothing of it is used.
+fn mend(staging: &Path, target: &Path, manifest: &Manifest) -> io::Result<()> {
+  if !plain_dir(target) {
+    return Err(io::Error::new(io::ErrorKind::InvalidInput, "a package's folder is a link"));
+  }
+  for file in &manifest.files {
+    let to = package::file_path(target, &file.path);
+    let mut dir = target.join(package::FILES_DIR);
+    own_dir(&dir)?;
+    let mut parts: Vec<&str> = file.path.split('/').collect();
+    parts.pop();
+    for part in parts {
+      dir.push(part);
+      own_dir(&dir)?;
+    }
+    if !is_file_of(&to, file.size, &file.sha256) {
+      move_over(&package::file_path(staging, &file.path), &to)?;
+    }
+  }
+  for name in [package::SIGNATURES_NAME, package::MANIFEST_NAME] {
+    let (from, to) = (staging.join(name), target.join(name));
+    if fs::symlink_metadata(&from).is_ok() {
+      move_over(&from, &to)?;
+    } else if fs::symlink_metadata(&to).is_ok() {
+      // An unsigned package: signatures left by another content are not its own.
+      fs::remove_file(&to).or_else(|_| fs::remove_dir(&to))?;
+    }
+  }
+  Ok(())
+}
+
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
   let mut text = String::new();
   File::open(path).ok()?.take(1024 * 1024).read_to_string(&mut text).ok()?;
@@ -382,15 +446,19 @@ impl Store {
     let placed = (|| {
       if fs::symlink_metadata(&target).is_ok() {
         let aside = self.root.join("staging").join(format!("old-{id}-{version}-{}-{}", std::process::id(), STAGED.fetch_add(1, Ordering::Relaxed)));
-        fs::rename(&target, &aside)?;
+        if fs::rename(&target, &aside).is_err() {
+          // Windows moves no folder that a window or a program has open
+          // inside it. The copy is broken, so it is mended where it lies.
+          return mend(&staging, &target, &package.manifest);
+        }
         let _ = fs::remove_dir_all(&aside);
       }
       fs::rename(&staging, &target)
     })();
-    if let Err(err) = placed {
-      let _ = fs::remove_dir_all(&staging);
-      return Err(err.into());
-    }
+    let _ = fs::remove_dir_all(&staging);
+    placed?;
+    // What lies there now is held to its manifest once more, whichever way it came.
+    self.verify(&id, &version)?;
     Ok((id, version))
   }
 
@@ -1213,6 +1281,87 @@ mod tests {
     fs::write(package::file_path(&store.package_dir(BANKS, "1.0.0"), "banks.json"), b"[0]").unwrap();
     assert_eq!(changed(&store.repair(&f.seeds("b", "1.1.0", b"[1,2]"))), [(BANKS, "1.1.0")]);
     assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1,2]");
+  }
+
+  /// Keeps a package's folder from being moved while it lives, as a window
+  /// or a program open inside it does on Windows: there by a process whose
+  /// working folder it is, elsewhere by a parent folder that takes no change.
+  struct Held {
+    #[cfg(windows)]
+    child: std::process::Child,
+    #[cfg(not(windows))]
+    parent: PathBuf,
+  }
+
+  impl Held {
+    fn new(package: &Path) -> Held {
+      #[cfg(windows)]
+      {
+        let child = std::process::Command::new("cmd")
+          .args(["/C", "ping -n 60 127.0.0.1 >NUL"])
+          .current_dir(package.join(package::FILES_DIR))
+          .stdin(std::process::Stdio::null())
+          .stdout(std::process::Stdio::null())
+          .stderr(std::process::Stdio::null())
+          .spawn()
+          .unwrap();
+        // Until the process stands in its folder.
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        Held { child }
+      }
+      #[cfg(not(windows))]
+      {
+        use std::os::unix::fs::PermissionsExt;
+        let parent = package.parent().unwrap().to_path_buf();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o555)).unwrap();
+        Held { parent }
+      }
+    }
+  }
+
+  impl Drop for Held {
+    fn drop(&mut self) {
+      #[cfg(windows)]
+      {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+      }
+      #[cfg(not(windows))]
+      {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&self.parent, fs::Permissions::from_mode(0o755));
+      }
+    }
+  }
+
+  #[test]
+  fn a_broken_copy_whose_folder_cannot_be_moved_is_mended_where_it_lies() {
+    let f = Fixture::new();
+    let store = f.store();
+    let seeds = f.seeds("a", "1.0.0", b"[1,2,3]");
+    store.seed(&seeds);
+    store.confirm().unwrap();
+    let dir = store.package_dir(BANKS, "1.0.0");
+    let file = package::file_path(&dir, "banks.json");
+    // A file gone, as deleted by hand with the folder open in a window.
+    fs::remove_file(&file).unwrap();
+    {
+      let _held = Held::new(&dir);
+      assert_eq!(store.repair(&seeds), Seeded::default());
+      assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1,2,3]");
+    }
+    // A file with other content, and a manifest that was written over.
+    fs::write(&file, b"[0]").unwrap();
+    fs::write(dir.join(package::MANIFEST_NAME), b"{}").unwrap();
+    {
+      let _held = Held::new(&dir);
+      assert_eq!(store.repair(&seeds), Seeded::default());
+    }
+    assert!(store.verify(BANKS, "1.0.0").is_ok());
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1,2,3]");
+    // Nothing of the repair is left lying in the store.
+    assert_eq!(fs::read_dir(f.folder.0.join("modules").join("staging")).unwrap().count(), 0);
+    assert!(!fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().ends_with(".new")));
   }
 
   #[test]
