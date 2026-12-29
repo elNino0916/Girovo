@@ -17,11 +17,12 @@
 
 import { lookupBlz } from './banks';
 import { refusalOf, type BankSide, type CheckedLogin } from './background-check';
+import { PENDING_SEG, PendingInteraction } from './fints-pending';
 import { fetchStatements } from './fints-statements';
 import { IS_ANDROID } from './platform';
 import { restorePlan } from './product-fallback';
 import { removeSecurityKeys } from './security-key';
-import { accountsFor, balanceFromStatements, bankAnswerText, serializeTransactions } from './serialize';
+import { accountCurrency, accountsFor, balanceFromStatements, bankAnswerText, serializeTransactions } from './serialize';
 import { bankLoginAllowed, dropSession, FALLBACK_PRODUCT_ID, getSession, loginInUse, newSession, PRODUCT_ID, restoredClient } from './session';
 import { forgetProfile, loadProfile, markPinRefused, profileState } from './state-store';
 import { removeWindowsHello } from './windows-hello';
@@ -70,10 +71,31 @@ export const bankSide: BankSide = {
         kind: 'ok',
         transactions: serializeTransactions(resp.statements),
         balance: balance ? { value: balance.balance, currency: balance.currency || 'EUR' } : null,
+        // What the bank sent beside them (lib/fints-statements.ts): undefined for no list, null for one not readable.
+        pending: resp.notedStatements && serializeTransactions(resp.notedStatements, accountCurrency(s, accountNumber)),
       };
     } catch (err) {
       // Not reached, or an answer lib-fints could not read: nothing about the PIN.
       console.warn('[background] read failed:', (err as Error)?.message || err);
+      return { kind: 'failed' };
+    }
+  },
+
+  async pending(handle, accountNumber, free) {
+    const s = getSession(handle);
+    if (!s) return { kind: 'failed' };
+    try {
+      if (!accountsFor(s).find((a) => a.accountNumber === accountNumber)?.canPending) return { kind: 'none' };
+      // A bank that lists HKVMK as taking an approval may send one to the
+      // user's phone out of nowhere: asked only where the app has seen it come without.
+      const rule = s.client.config.bankingInformation?.bpd?.allowedTransactions?.find((t) => t.transId === PENDING_SEG);
+      if (!free && rule?.tanRequired !== false) return { kind: 'none' };
+      const resp = await s.client.startCustomerOrderInteraction(new PendingInteraction(accountNumber));
+      if (resp.requiresTan) return { kind: 'approval' };
+      if (!resp.success) return refusalOf(bankAnswerText(resp));
+      return { kind: 'ok', pending: serializeTransactions(resp.pendingStatements, accountCurrency(s, accountNumber)) };
+    } catch (err) {
+      console.warn('[background] pending failed:', (err as Error)?.message || err);
       return { kind: 'failed' };
     }
   },

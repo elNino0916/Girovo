@@ -866,7 +866,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
   );
   const [backgroundAsk, setBackgroundAsk] = useState(opts.backgroundChecks === 'ask');
   // What the checks' notices are about, and the limits: in memory.
-  const [alerts, setAlerts] = useState<AlertsView>({ prefs: { every: true, dearer: true, income: true, transfers: true, upcoming: true }, amounts: true, accounts: {} });
+  const [alerts, setAlerts] = useState<AlertsView>({ prefs: { every: true, dearer: true, income: true, transfers: true, upcoming: true, pending: true }, amounts: true, accounts: {} });
   // Sync between devices: a state to show, nothing synced.
   const [sync, setSync] = useState<SyncInfo>(() => (opts.sync
     ? {
@@ -3244,6 +3244,8 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
       return { ...next, accounts: Object.fromEntries(keys.map((k) => [k, next.accounts[k] ?? { checked: true, cents: null }])) };
     },
     sendAlertWatch: async () => backgroundChecks === true,
+    // Made-up figures never go to Siri, the watch or the car, as they never go to the widget.
+    glanceTotal: null,
     askCategory: async () => null,
     sync, syncOpen,
     openSync: () => setSyncOpen(true),

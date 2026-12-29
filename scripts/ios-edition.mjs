@@ -30,6 +30,9 @@ export function iosEdition(official, version) {
     CURRENT_PROJECT_VERSION: process.env.GIROVO_BUILD ? `${buildNumber(version)}.${process.env.GIROVO_BUILD}` : String(buildNumber(version)),
     ASSETCATALOG_COMPILER_APPICON_NAME: official ? 'AppIcon' : 'AppIconSource',
     GIROVO_LAUNCH_SCREEN: official ? 'LaunchScreen' : 'LaunchScreenSource',
+    // Girovo in the car, only with GIROVO_CARPLAY=1 in the environment: Apple grants CarPlay by category and
+    // has none for banks. ios/project.yml picks the entitlements and the code by it.
+    GIROVO_CARPLAY: process.env.GIROVO_CARPLAY === '1' ? 'YES' : 'NO',
   };
   const xcconfig = [
     '// Written by scripts/build-ios.mjs — not kept in git.',

@@ -61,11 +61,21 @@ function fakeBank(answers: Record<string, unknown>, { busy = [] as string[] } = 
       if (typeof a === 'string') return { kind: a as 'approval' | 'failed' };
       // { transactions, balance }: an answer with the statement's closing balance.
       if (a && !Array.isArray(a) && typeof a === 'object') {
-        const r = a as { transactions?: SerializedTransaction[]; balance?: number };
-        return { kind: 'ok', transactions: r.transactions ?? [], balance: r.balance == null ? null : { value: r.balance, currency: 'EUR' } };
+        const r = a as { transactions?: SerializedTransaction[]; balance?: number; pending?: SerializedTransaction[] | null };
+        return { kind: 'ok', transactions: r.transactions ?? [], balance: r.balance == null ? null : { value: r.balance, currency: 'EUR' }, ...('pending' in r ? { pending: r.pending } : {}) };
       }
       return { kind: 'ok', transactions: (a as SerializedTransaction[] | undefined) ?? [] };
     },
+    ...(Object.keys(answers).some((k) => k.endsWith(':pending')) ? {
+      async pending(handle: string, accountNumber: string, free: boolean) {
+        const a = answers[`${handle}:${accountNumber}:pending`];
+        if (a === undefined || (a === 'needs-free' && !free)) return { kind: 'none' as const };
+        asked.push(`${handle}:${accountNumber}:pending`);
+        if (a === 'refused') return { kind: 'refused' as const, pin: true };
+        if (a === 'approval' || a === 'failed') return { kind: a };
+        return { kind: 'ok' as const, pending: Array.isArray(a) ? a as SerializedTransaction[] : [] };
+      },
+    } : {}),
     close(handle) { closed.push(handle); },
     busy(login) { return busy.includes(login.blz); },
   };
@@ -738,4 +748,81 @@ test('planned: each day\'s expected bookings at nine the morning before, nothing
   assert.match(plan[0].text, /^Eingang von etwa 2\.500,00\s€$/);
   await setAlerts(store, secret, { prefs: { upcoming: false } });
   assert.deepEqual(await plannedNotices(store, secret, late), []);
+});
+
+const debit = (day: string, amount: number, name: string, ref = '') => tx(day, amount, name, '', { bookingText: 'LASTSCHRIFT', e2eReference: ref });
+const at = (hours: number) => NOW + hours * 3600_000;
+
+test('a Lastschrift is said while it is vorgemerkt, once, and not again when it books', async () => {
+  const store = memoryStore();
+  await enroll(store, secret, [spk], true);
+  const check = (transactions: SerializedTransaction[], pending: SerializedTransaction[] | null | undefined, hours: number) =>
+    runCheck(store, secret, fakeBank({ '50050201:DE01': { transactions, ...(pending === undefined ? {} : { pending }) } }).side, at(hours));
+  // A Sparkasse with nothing vorgemerkt sends no list at all; the first item after that is news.
+  assert.deepEqual((await check([], undefined, 0)).notices, []);
+  const power = debit('2026-11-04', -89, 'Stadtwerke');
+  const found = await check([], [power], 6);
+  assert.deepEqual(found.notices.map((n) => [n.kind, n.title]), [['pending', 'Lastschrift vorgemerkt bei Sparkasse']]);
+  assert.match(found.notices[0].lines[0], /−89,00\s€ · Stadtwerke/);
+  assert.deepEqual((await check([], [power], 12)).notices, []);
+  // An unreadable list changes nothing.
+  assert.deepEqual((await check([], null, 18)).notices, []);
+  // Booked, without its reference and a day later; the bank may still list it beside.
+  const booked = tx('2026-11-05', -89, 'STADTWERKE MUSTERSTADT', 'B1', { bookingText: 'LASTSCHRIFT' });
+  assert.deepEqual((await check([booked], [power], 30)).notices, []);
+  // A second one of the same amount is news of its own.
+  const next = await check([booked, tx('2026-11-06', -89, 'STADTWERKE MUSTERSTADT', 'B2')], [], 54);
+  assert.deepEqual(next.notices.map((n) => n.kind), ['new']);
+});
+
+test('what was vorgemerkt at the first check is only learnt, and its booking is news', async () => {
+  const store = memoryStore();
+  await enroll(store, secret, [spk], true);
+  const gym = debit('2026-11-04', -30, 'Gym');
+  assert.deepEqual((await runCheck(store, secret, fakeBank({ '50050201:DE01': { pending: [gym] } }).side, NOW)).notices, []);
+  const found = await runCheck(store, secret, fakeBank({ '50050201:DE01': { transactions: [gym], pending: [] } }).side, at(24));
+  assert.deepEqual(found.notices.map((n) => n.kind), ['new']);
+});
+
+test('switched off, nothing vorgemerkt is said and no bank is asked for it; salary waits for its booking', async () => {
+  const store = memoryStore();
+  await enroll(store, secret, [spk], true);
+  const list = (items: SerializedTransaction[]) => fakeBank({ '50050201:DE01': [], '50050201:DE01:pending': items });
+  await runCheck(store, secret, list([]).side, NOW);
+  const pay = tx('2026-11-04', 2500, 'Arbeitgeber', '', { bookingText: 'LOHN GEHALT' });
+  assert.deepEqual((await runCheck(store, secret, list([pay]).side, at(6))).notices, []);
+  const paid = await runCheck(store, secret, fakeBank({ '50050201:DE01': [pay], '50050201:DE01:pending': [] }).side, at(12));
+  assert.deepEqual(paid.notices.map((n) => n.kind), ['income']);
+  await setAlerts(store, secret, { prefs: { pending: false } });
+  const off = list([debit('2026-11-05', -5, 'Kiosk')]);
+  assert.deepEqual((await runCheck(store, secret, off.side, at(18))).notices, []);
+  assert.ok(!off.asked.some((a) => a.endsWith(':pending')));
+});
+
+test('a bank that wants an approval for them is not asked again, until the app got them without one', async () => {
+  const store = memoryStore();
+  await enroll(store, secret, [spk], true);
+  const answers = { '50050201:DE01': [], '50050201:DE01:pending': 'approval' };
+  const first = fakeBank(answers);
+  assert.deepEqual((await runCheck(store, secret, first.side, NOW)).notices, []);
+  assert.equal((await enrolled(store, secret))!.logins[0].paused, undefined);
+  const second = fakeBank(answers);
+  await runCheck(store, secret, second.side, at(6));
+  assert.deepEqual([first, second].map((b) => b.asked.filter((a) => a.endsWith(':pending')).length), [1, 0]);
+
+  // Seen in the app, without an approval: asked from now on, and what the app showed is no news.
+  const seen = debit('2026-11-04', -12, 'Verein');
+  await touch(store, secret, spk, 'DE01', undefined, at(7), { pending: [seen], pendingFree: true });
+  const third = await runCheck(store, secret, fakeBank({ '50050201:DE01': [], '50050201:DE01:pending': [seen, debit('2026-11-05', -7, 'Kiosk')] }).side, at(12));
+  assert.equal(third.notices.length, 1);
+  assert.deepEqual(third.notices[0].lines.length, 1);
+  assert.match(third.notices[0].lines[0], /Kiosk/);
+});
+
+test('a PIN refused while asking for them leaves the box like any refusal', async () => {
+  const store = memoryStore();
+  await enroll(store, secret, [spk], true);
+  const found = await runCheck(store, secret, fakeBank({ '50050201:DE01': [], '50050201:DE01:pending': 'refused' }).side, NOW);
+  assert.deepEqual(found.notices.map((n) => n.kind), ['refused']);
+  assert.equal(await isOn(store), false);
 });

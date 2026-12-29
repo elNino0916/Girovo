@@ -6,8 +6,10 @@
 //   state  {secret}                      → { on, amounts, logins }   the kept logins, without PINs
 //   enroll {secret, sessionIds, amounts} → { on, count, skipped }    keeps the PINs of those sessions
 //                                          the bank took and that have a remembered device
-//   touch  {secret, sessionId, accountNumber?, keys?} → { kept }     a kept login takes the PIN the
-//                                          bank just took, resumes, and counts these bookings as seen
+//   touch  {secret, sessionId, accountNumber?, keys?, pending?, pendingFree?} → { kept }   a kept login
+//                                          takes the PIN the bank just took, resumes, and counts these
+//                                          bookings and Vorgemerkte as seen (`pendingFree`: they came
+//                                          without an approval)
 //   forget {secret, login}               → { on }        one login's PIN
 //   alerts {secret, accounts, set?}      → { on, prefs, amounts, accounts }  what the notices are about
 //                                          and each account's limit (lib/payment-alerts.ts); `accounts`
@@ -32,6 +34,7 @@ import {
   type CheckedLogin, type LimitChange,
 } from '@/lib/background-check';
 import { REMINDERS_MAX } from '@/lib/contract-watch';
+import { readKnown } from '@/lib/pending';
 import { PREF_KEYS, readCents, readReminder, readWatch } from '@/lib/payment-alerts';
 import { backgroundServed, backgroundStore } from '@/lib/background-store';
 import { msgs } from '@/lib/i18n';
@@ -53,6 +56,8 @@ type BackgroundBody = {
   login?: unknown;
   accountNumber?: unknown;
   keys?: unknown;
+  pending?: unknown;
+  pendingFree?: unknown;
   accounts?: unknown;
   set?: unknown;
   contracts?: unknown;
@@ -79,6 +84,8 @@ function accountOf(v: unknown): { key: string; login: { blz: string; userId: str
 /** A statement's worth of booking keys at most. */
 const REQUEST_MAX_BYTES = 256 * 1024;
 const KEYS_MAX = 600;
+/** An account's Vorgemerkte at most. */
+const PENDING_ITEMS_MAX = 200;
 
 export const POST = wrap(async (req: Request) => {
   const said = msgs().background.api;
@@ -131,7 +138,8 @@ export const POST = wrap(async (req: Request) => {
       const keys = Array.isArray(b.keys)
         ? b.keys.filter((k): k is string => typeof k === 'string' && k.length <= 300).slice(0, KEYS_MAX)
         : undefined;
-      return json({ kept: await touch(store, secret, login, account, keys) });
+      const pending = Array.isArray(b.pending) ? b.pending.slice(0, PENDING_ITEMS_MAX).map(readKnown).filter((k) => !!k) : undefined;
+      return json({ kept: await touch(store, secret, login, account, keys, undefined, { pending, pendingFree: b.pendingFree === true }) });
     }
     case 'forget': {
       const login = readLoginName(b.login);

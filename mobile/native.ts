@@ -7,6 +7,7 @@
 
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { IntegrityFacts } from '../lib/device-integrity.ts';
+import type { GlanceSnapshot } from '../lib/glance.ts';
 
 // ---------------------------------------------------------------------------
 // Bank and web requests outside the WebView's origin rules.
@@ -198,6 +199,27 @@ export interface GirovoWidgetPlugin {
 }
 
 export const GirovoWidget = registerPlugin<GirovoWidgetPlugin>('GirovoWidget');
+
+// ---------------------------------------------------------------------------
+// The iPhone's only (GlancePlugin.swift): the Gesamtsaldo and the next expected
+// bookings for Siri, the Apple Watch and CarPlay, kept only while it is on.
+
+/** `watch`: an Apple Watch is paired; `carplay`: this build has the CarPlay app; `carPin`: a PIN for it is set. */
+export type GlanceState = { on: boolean; watch: boolean; carplay: boolean; carPin: boolean };
+
+export interface GirovoGlancePlugin {
+  state(): Promise<GlanceState>;
+  /** Off deletes what was kept. */
+  setOn(opts: { on: boolean }): Promise<{ on: boolean }>;
+  /** Everything worded and formatted (lib/glance.ts); `stored` is false while it is off. */
+  update(opts: GlanceSnapshot): Promise<{ stored: boolean }>;
+  /** Deletes the figures; the switch stays. */
+  clear(): Promise<void>;
+  /** Four digits, each 1 to 8; empty removes it. */
+  setCarPin(opts: { pin: string }): Promise<{ carPin: boolean }>;
+}
+
+export const GirovoGlance = registerPlugin<GirovoGlancePlugin>('GirovoGlance');
 
 // ---------------------------------------------------------------------------
 // "Neue Umsätze melden" (BackgroundPlugin.java, lib/background-check.ts): the

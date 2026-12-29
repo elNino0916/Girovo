@@ -43,12 +43,14 @@ export type AlertPrefs = {
   transfers: boolean;
   /** An expected booking of Verträge & Abos, the day before. */
   upcoming: boolean;
+  /** A booking the bank lists as vorgemerkt, before it books: a Lastschrift the evening before. */
+  pending: boolean;
 };
 
 /** The choices by name, as the page may change them. */
-export const PREF_KEYS = ['every', 'dearer', 'income', 'transfers', 'upcoming'] as const satisfies readonly (keyof AlertPrefs)[];
+export const PREF_KEYS = ['every', 'dearer', 'income', 'transfers', 'upcoming', 'pending'] as const satisfies readonly (keyof AlertPrefs)[];
 
-export const DEFAULT_PREFS: AlertPrefs = { every: true, dearer: true, income: true, transfers: true, upcoming: true };
+export const DEFAULT_PREFS: AlertPrefs = { every: true, dearer: true, income: true, transfers: true, upcoming: true, pending: true };
 
 export type WatchedContract = {
   /** The series' identity (seriesBase), e.g. "out|cred:DE98ZZZ09999999999|mref:M-1". */
@@ -149,7 +151,7 @@ export function readPrefs(v: unknown): AlertPrefs {
     every, dearer: r.dearer !== false, income: r.income !== false,
     // A box from before had no choice for them: transfers were told with every booking, or not at all.
     transfers: typeof r.transfers === 'boolean' ? r.transfers : every,
-    upcoming: r.upcoming !== false,
+    upcoming: r.upcoming !== false, pending: r.pending !== false,
   };
 }
 

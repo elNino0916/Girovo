@@ -39,7 +39,7 @@ import {
 import {
   ApiError, BACK_EVENT, PIN_REFUSED_EVENT, SESSION_EXPIRED_EVENT, get, post, store, type SessionExpiredDetail,
 } from '@/lib/client-api';
-import { IS_ANDROID } from '@/lib/platform';
+import { IS_ANDROID, IS_IOS } from '@/lib/platform';
 import { forgetHello, helloAvailable, helloOn, helloShell, helloStoreBroken, sealWithHello } from '@/lib/windows-hello-client';
 import { NO_PROFILE, loginPlan, startingOrder, withProfileBanks, type ProfileInfo, type UnlockedBank, type UnlockWay } from '@/lib/profile-client';
 import {
@@ -94,7 +94,7 @@ import {
   dropKeys, keyMoves, keysLeadingTo, moveEntries, movesInVault, pageTies, sharedKeys, showFiled, VAULT_MAX_BYTES,
   type BookingGroup, type KeyMoves, type ShownFiled,
 } from '@/lib/booking-keys';
-import { afterStatementRead, pendingView, type PendingRead } from '@/lib/pending';
+import { afterStatementRead, pendingView, readKnown, type PendingRead } from '@/lib/pending';
 import { sanitizeGoals, type SavingsGoal } from '@/lib/savings-goal';
 import { settleRequests, withRequests, type Incoming } from '@/lib/split-requests';
 import { recordSentOrder, type SentOrder } from '@/lib/sent-orders';
@@ -108,6 +108,8 @@ import {
 } from '@/lib/app-types';
 import type { AnalysisPeriod, AnalysisScope } from '@/lib/app-types';
 import { PAGE_OF, type SettingsPage } from '@/lib/settings-pages';
+import type { GlanceTotal } from '@/lib/glance';
+import { forgetGlance } from './settings/glance-store';
 import type { ManualContract, ManualDay } from '@/lib/manual-contracts';
 import type {
   BalanceResponse, BankOrderKind, BankOrdersAnswer, BankOrdersResponse, BankStatementsAnswer, BankStatementsResponse,
@@ -436,6 +438,10 @@ function useFintsState() {
   // Android: the home screen widget was cleared ("Gerät vergessen", the wiped
   // data) — it gets no figure again until the next login.
   const widgetClearedRef = useRef(false);
+  // The iPhone: the same Gesamtsaldo for Siri, the Apple Watch and CarPlay,
+  // under the widget's conditions; null while none may leave the page
+  // (components/settings/Glance.tsx GlanceFeed hands it over).
+  const [glanceTotal, setGlanceTotal] = useState<GlanceTotal | null>(null);
   const setSyncBoth = useCallback((info: SyncInfo | null) => {
     syncRef.current = info;
     setSyncState(info);
@@ -479,6 +485,8 @@ function useFintsState() {
   const merchantsAsked = useRef<Set<string>>(new Set());
   const logoConsentRef = useRef<LogoConsent>('unasked');
   /** The Vorgemerkt lists, for the logo lookup that catches up after a yes. */
+  /** By account: whether the bank last handed out its Vorgemerkte without an approval. */
+  const pendingFreeRef = useRef<Record<string, boolean>>({});
   const pendingFetchedRef = useRef(pendingFetched);
   pendingFetchedRef.current = pendingFetched;
   const notedFetchedRef = useRef(notedFetched);
@@ -1420,6 +1428,8 @@ function useFintsState() {
     if (IS_ANDROID) {
       widgetClearedRef.current = true;
       void window.girovoMobile?.widget?.clear();
+      forgetGlance();
+      setGlanceTotal(null);
     }
     openedLinkedRef.current = [];
     setLinkedUnlockBoth(null);
@@ -2373,6 +2383,7 @@ function useFintsState() {
       });
       if (!isCurrent(sid)) return;
       if (data.needsTan) {
+        pendingFreeRef.current[account.accountNumber] = false;
         startApproval(methodFor(account.accountNumber), data, {
           onDone: (r) => { finish(); if (r.kind === 'pending') apply(r.pending); },
           retry: () => { finish(); void loadPending(account); },
@@ -2381,6 +2392,7 @@ function useFintsState() {
         });
       } else {
         finish();
+        pendingFreeRef.current[account.accountNumber] = true;
         apply(data.pending);
       }
     } catch (err) {
@@ -4016,6 +4028,8 @@ function useFintsState() {
       for (const b of banksBefore) void phone?.biometric.forget(b.blz, b.userId);
       widgetClearedRef.current = true;
       void phone?.widget?.clear();
+      forgetGlance();
+      setGlanceTotal(null);
     }
     setProfileBoth((p) => ({ ...p, exists: false, open: false, name: '', hello: false }));
     toast(msgs().profile.settings.deleted, 'info');
@@ -4677,6 +4691,8 @@ function useFintsState() {
     if (IS_ANDROID) {
       widgetClearedRef.current = true;
       void window.girovoMobile?.widget?.clear();
+      forgetGlance();
+      setGlanceTotal(null);
     }
     if (opts?.wipeData === true) {
       if (await wipeVaultWith((sid, linked) => post('/api/forget-device', { sessionId: sid, wipeData: true, linked }))) {
@@ -5676,11 +5692,17 @@ function useFintsState() {
   // a phone Girovo keeps nothing on (lib/device-integrity.ts).
   useEffect(() => {
     const phone = IS_ANDROID ? window.girovoMobile : undefined;
+    const glance = IS_IOS ? phone?.glance : undefined;
     // Cleared by "Gerät vergessen" or the wiped data: nothing goes back this session.
-    if (!phone?.widget || widgetClearedRef.current || view !== 'dashboard' || !accounts.length) return;
+    if (!phone?.widget || widgetClearedRef.current || view !== 'dashboard' || !accounts.length) {
+      setGlanceTotal(null);
+      return;
+    }
     // "Letzte Salden behalten" off: no balance stays on the phone, the widget's neither.
     if (vaultStatus === 'ready' && vault?.keepBalances === false) {
       void phone.widget.clear().catch(() => {});
+      void glance?.clear();
+      setGlanceTotal(null);
       return;
     }
     const absent = banks.filter((b) => b.state === 'remembered').length;
@@ -5693,12 +5715,19 @@ function useFintsState() {
     const readTimes = f.counted.map((a) => (isDepot(a)
       ? (portfolios[a.accountNumber] ? Date.parse(portfolios[a.accountNumber].readAt) : NaN)
       : balanceAt[a.accountNumber] ?? NaN)).filter(Number.isFinite);
-    const stamp = said.stamp(readTimes.length ? new Date(Math.min(...readTimes)) : new Date());
+    const at = readTimes.length ? new Date(Math.min(...readTimes)) : new Date();
+    const stamp = said.stamp(at);
+    const total: GlanceTotal = { cents: f.total, at: at.getTime() };
+    let current = true;
     void phone.integrity().catch(() => null).then((facts) => {
       // A forget or wipe while the check ran: nothing goes back.
       if (widgetClearedRef.current || keepsNothing(facts)) return;
       void phone.widget.update(amount, stamp, said.title);
+      if (glance && current) setGlanceTotal((was) => (was?.cents === total.cents && was.at === total.at ? was : total));
     });
+    return () => {
+      current = false;
+    };
   }, [view, accounts, counted, banks, balances, balanceAt, portfolios, vault?.keepBalances, vaultStatus]);
 
   // "Neue Umsätze melden": whether the shell here can keep the PINs, and
@@ -5757,6 +5786,27 @@ function useFintsState() {
       }).catch(() => {}));
     }
   }, [backgroundChecks, fetches, sessionFor]);
+
+  // The same for the Vorgemerkte the app shows. Fetched on their own without
+  // an approval, they tell the checks that they may ask for them as well.
+  const touchedPendingRef = useRef<Record<string, number>>({});
+  useEffect(() => {
+    if (backgroundChecks !== true) return;
+    for (const [source, reads] of [['noted', notedFetched], ['fetched', pendingFetched]] as const) {
+      for (const [acct, read] of Object.entries(reads)) {
+        const id = `${source}|${acct}`;
+        if (touchedPendingRef.current[id] === read.loadedAt) continue;
+        const sid = sessionFor(acct);
+        if (!sid) continue;
+        touchedPendingRef.current[id] = read.loadedAt;
+        const pending = read.txs.slice(0, 200).map((t) => readKnown(t)).filter((k) => !!k);
+        const pendingFree = source === 'fetched' && pendingFreeRef.current[acct] === true;
+        void backgroundSecret().then((secret) => secret && post('/api/background', {
+          op: 'touch', secret, sessionId: sid, accountNumber: acct, pending, pendingFree,
+        }).catch(() => {}));
+      }
+    }
+  }, [backgroundChecks, notedFetched, pendingFetched, sessionFor]);
 
   /** The bank an account belongs to, as the view shows it. */
   const bankOf = useCallback((a: Pick<SerializedAccount, 'accountNumber'> | null | undefined): BankEntry | null => {
@@ -6827,6 +6877,8 @@ function useFintsState() {
     // "Neue Umsätze melden" (lib/background-check.ts)
     backgroundChecks, backgroundAsk, setBackgroundChecks, openBackgroundAsk, closeBackgroundAsk,
     backgroundAlerts, sendAlertWatch, askCategory,
+    // the iPhone's Siri, Apple Watch and CarPlay (lib/glance.ts)
+    glanceTotal,
     // sync between devices (lib/sync.ts)
     sync, syncOpen, openSync, closeSync, syncNow, createSync, syncCode, joinSync, leaveSync,
   };

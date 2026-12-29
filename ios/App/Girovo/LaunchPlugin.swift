@@ -4,9 +4,9 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// How the app was opened, beyond its icon (Android's LaunchPlugin.java): a
-/// shortcut on the icon — Überweisen, GiroCode scannen, Geld anfordern — or a
-/// file another app handed over, an invoice as an image or a PDF, for the
-/// GiroCode on it. Each launch reaches the page as a "launch" event, kept
+/// shortcut on the icon — Überweisen, GiroCode scannen, Geld anfordern — the
+/// same by Siri, or a file another app handed over, an invoice as an image or a
+/// PDF, for the GiroCode on it. Each launch reaches the page as a "launch" event, kept
 /// until the page listens (components/android/useLaunches.ts): the dashboard
 /// acts on it once someone is logged in.
 @objc(GirovoLaunchPlugin)
@@ -98,7 +98,13 @@ final class LaunchInbox: @unchecked Sendable {
     /// The type's last part, as project.yml names it.
     @discardableResult
     func add(shortcut: UIApplicationShortcutItem) -> Bool {
-        guard let kind = shortcut.type.split(separator: ".").last.map(String.init), ["transfer", "scan", "request"].contains(kind) else { return false }
+        shortcut.type.split(separator: ".").last.map { add(kind: String($0)) } ?? false
+    }
+
+    /// A form to open, by its name: from the icon, or from Siri (Intents.swift).
+    @discardableResult
+    func add(kind: String) -> Bool {
+        guard ["transfer", "scan", "request"].contains(kind) else { return false }
         add(["kind": kind])
         return true
     }

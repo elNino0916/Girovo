@@ -20,6 +20,7 @@ import * as common from './common.ts';
 import * as depot from './depot.ts';
 import * as docs from './docs.ts';
 import * as format from './format.ts';
+import * as glance from './glance.ts';
 import * as history from './history.ts';
 import * as insights from './insights.ts';
 import * as orders from './orders.ts';
@@ -70,6 +71,7 @@ export const deTexts = {
   plus: plus.de,
   api: api.de,
   profile: profile.de,
+  glance: glance.de,
 };
 
 type Texts = typeof deTexts;
@@ -103,6 +105,7 @@ export const enTexts: Texts = {
   plus: plus.en,
   api: api.en,
   profile: profile.en,
+  glance: glance.en,
 };
 
 // The iPhone says Face ID where Android says Fingerabdruck (ios.ts).

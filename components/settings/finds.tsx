@@ -13,10 +13,12 @@ import { MESSAGES, type Messages } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n/locale';
 import { useFints } from '../FintsProvider';
 import {
-  ArchiveIcon, BellIcon, BoltIcon, CalendarIcon, ChartIcon, ClockIcon, FileIcon, GlobeIcon, ImageIcon, LockIcon, MoonIcon,
+  ArchiveIcon, BellIcon, BoltIcon, CalendarIcon, CarIcon, ChartIcon, ClockIcon, FileIcon, GlobeIcon, ImageIcon, LockIcon, MoonIcon,
   NoteIcon, ExpandIcon, PaletteIcon, UserIcon, ReceiptIcon, RefreshIcon, ShieldIcon, SplitIcon, TagIcon, WalletIcon,
 } from '../icons';
 import { useAskPage } from './AskSettings';
+import { VoiceIcon } from './Glance';
+import { useGlance } from './glance-store';
 import { useUsageConsent } from '../telemetry/usage';
 import { useUpdates } from '../updates/store';
 
@@ -56,6 +58,10 @@ export function useSettingFinds(): SettingFind[] {
     && (window as { __girovoShell?: { platform?: string } }).__girovoShell?.platform === 'windows';
   // Girovo AI's answer style, where its page is shown.
   const askPage = useAskPage();
+  // The iPhone app's only: Siri, the Apple Watch and CarPlay.
+  const glance = useGlance();
+  const siri = !!glance;
+  const carplay = !!glance?.carplay;
   const fromFile = update?.kind === 'nsis' && typeof window !== 'undefined' && !!window.electronUpdater?.chooseFile;
   return useMemo(() => {
     const s = (target: SettingsTarget, words: WordsId, name: (m: Messages) => string, icon: SettingFind['icon']): SettingFind =>
@@ -85,11 +91,13 @@ export function useSettingFinds(): SettingFind[] {
       ready && s('keepBalances', 'keepBalances', (m) => m.settings.balances.keep, (p) => <WalletIcon {...p} />),
       // What "Neue Umsätze melden" reports: only while it is on, as on the page.
       backgroundChecks === true && s('alerts', 'alerts', (m) => m.background.alerts.title, (p) => <BellIcon {...p} />),
+      siri && s('glance', 'glance', (m) => m.glance.label, (p) => <VoiceIcon {...p} />),
+      carplay && s('carPin', 'carPin', (m) => m.glance.pin.title, (p) => <CarIcon {...p} />),
       // With the updater only (the desktop app, the GitHub APK), as on the page.
       !!update && s('channel', 'channel', (m) => m.settings.channel.title, (p) => <SplitIcon {...p} />),
       update?.early !== undefined && s('early', 'early', (m) => m.settings.early.title, (p) => <BoltIcon {...p} />),
       fromFile && s('fromFile', 'fromFile', (m) => m.settings.fromFile.title, (p) => <FileIcon {...p} />),
     ];
     return list.filter((x): x is SettingFind => !!x);
-  }, [logos, usage, vaultStatus, backgroundChecks, update, fromFile, publisher, askPage, profile.open]);
+  }, [logos, usage, vaultStatus, backgroundChecks, update, fromFile, publisher, askPage, profile.open, siri, carplay]);
 }

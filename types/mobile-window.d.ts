@@ -173,6 +173,21 @@ declare global {
       update(amount: string, stamp: string, title: string): Promise<boolean>;
       clear(): Promise<void>;
     };
+    /**
+     * The iPhone app's only (GlancePlugin.swift): the Gesamtsaldo and the next
+     * expected bookings for Siri, the Apple Watch and CarPlay, kept only while
+     * the user has it on (`update` answers whether they were). `state` is null
+     * when the app gave no answer; `setOn` and `setCarPin` answer whether they
+     * worked. Off deletes what was kept, `clear` only the figures. The PIN is
+     * four digits from 1 to 8; an empty one removes it.
+     */
+    glance?: {
+      state(): Promise<GirovoGlanceState | null>;
+      setOn(on: boolean): Promise<boolean>;
+      update(snapshot: import('../lib/glance').GlanceSnapshot): Promise<boolean>;
+      clear(): Promise<void>;
+      setCarPin(pin: string): Promise<boolean>;
+    };
     launch: {
       on(fn: (launch: GirovoLaunch) => void): () => void;
       /** A shared file, read through Android's content provider. */
@@ -197,6 +212,7 @@ declare global {
   /** A further bank's login as a fingerprint opened it: its BLZ, login name and PIN. */
   type GirovoSealedLogin = { blz: string; userId: string; pin: string };
   type GirovoIntegrity = import('../lib/device-integrity').Integrity;
+  type GirovoGlanceState = import('../mobile/native').GlanceState;
   type GirovoNanoStatus = import('../mobile/native').NanoStatus;
   type GirovoNanoProgress = import('../mobile/native').NanoProgress;
 

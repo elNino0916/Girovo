@@ -5,7 +5,7 @@
 //   BackgroundAlertsRow  Einstellungen → Sicherheit, under the switch while it
 //                        is on: what the notices are about, and its dialog —
 //                        every new booking, dearer contracts, incoming money,
-//                        transfers, expected bookings, a limit per account,
+//                        Vorgemerkte, transfers, expected bookings, a limit per account,
 //                        amounts in the notices or not
 //   AlertWatch           nothing to see: hands the checks Verträge & Abos'
 //                        contracts and regular incomes while the user is in
@@ -38,6 +38,7 @@ function useLimitAccounts(): SerializedAccount[] {
 function summaryOf(view: AlertsView, words: Messages['background']['alerts']): string {
   const parts = [
     view.prefs.every && words.parts.every,
+    view.prefs.pending && words.parts.pending,
     view.prefs.dearer && words.parts.dearer,
     view.prefs.income && words.parts.income,
     view.prefs.transfers && words.parts.transfers,
@@ -221,6 +222,7 @@ function AlertsDialog({ accounts, initial, onClose }: {
         <>
           <div className="space-y-2">
             <AlertChoice label={words.every} checked={prefs.every} disabled={busy} onChange={(on) => change('every', on)} />
+            <AlertChoice label={words.pending} description={words.pendingHint} checked={prefs.pending} disabled={busy} onChange={(on) => change('pending', on)} />
             <AlertChoice label={words.transfers} description={words.transfersHint} checked={prefs.transfers} disabled={busy} onChange={(on) => change('transfers', on)} />
             <AlertChoice label={words.upcoming} description={words.upcomingHint} checked={prefs.upcoming} disabled={busy} onChange={(on) => change('upcoming', on)} />
             <AlertChoice label={words.income} description={words.incomeHint} checked={prefs.income} disabled={busy} onChange={(on) => change('income', on)} />

@@ -61,6 +61,7 @@ dist/
 /ios/App/Girovo/Info.plist
 /ios/App/Girovo/Girovo.entitlements
 /ios/App/GirovoWidget/Info.plist
+/ios/App/Watch/Info.plist
 /ios/App/GirovoWidget/GirovoWidget.entitlements
 # The signing team and profiles are whoever builds it: theirs
 /ios/App/Signing.xcconfig

@@ -24,6 +24,9 @@ export const de = {
   incomeTitle: (n: number, bank: string) => (n === 1 ? `Geld eingegangen bei ${bank}` : `${n} Eingänge bei ${bank}`),
   /** Transfers in and out (the lines carry the sign). */
   transferTitle: (n: number, bank: string) => `${n === 1 ? 'Neue Überweisung' : `${n} neue Überweisungen`} bei ${bank}`,
+  /** Vorgemerkte Umsätze, before they book. `debit`: the one there is is a Lastschrift. */
+  pendingTitle: (n: number, bank: string, debit: boolean) =>
+    `${n > 1 ? `${n} Umsätze` : debit ? 'Lastschrift' : 'Umsatz'} vorgemerkt bei ${bank}`,
   /** An expected booking, the day before (or on the day, when a check came late). */
   upcomingTitle: (when: 'tomorrow' | 'today', name: string) => `${when === 'today' ? 'Heute' : 'Morgen'} erwartet: ${name}`,
   upcomingMany: (when: 'tomorrow' | 'today', n: number) => `${when === 'today' ? 'Heute' : 'Morgen'} erwartet: ${n} Buchungen`,
@@ -73,7 +76,7 @@ export const de = {
   alerts: {
     title: 'Was Girovo meldet',
     /** The row's summary: what is on, in a list. */
-    parts: { every: 'neue Umsätze', dearer: 'teurere Verträge', income: 'Eingänge', transfers: 'Überweisungen', upcoming: 'erwartete Buchungen', low: 'Kontostand' },
+    parts: { every: 'neue Umsätze', dearer: 'teurere Verträge', income: 'Eingänge', transfers: 'Überweisungen', upcoming: 'erwartete Buchungen', pending: 'Vormerkungen', low: 'Kontostand' },
     nothing: 'Nur Kündigungsfristen und wenn eine Bank auf dich wartet',
     intro: 'Jeder Umsatz wird nur einmal gemeldet.',
     every: 'Jeden neuen Umsatz',
@@ -85,6 +88,8 @@ export const de = {
     transfersHint: 'Geld, das du überweist oder überwiesen bekommst.',
     upcoming: 'Erwartete Buchungen',
     upcomingHint: 'Am Tag vorher, zum Beispiel Miete, Abos oder Gehalt.',
+    pending: 'Vorgemerkte Umsätze',
+    pendingHint: 'Zum Beispiel eine Lastschrift, noch bevor sie abgebucht wird.',
     low: 'Kontostand unter …',
     lowHint: 'Girovo meldet sich, sobald der Kontostand darunter fällt. Leer: aus.',
     lowFor: (account: string) => `Grenze für ${account}`,
@@ -119,6 +124,7 @@ export const en: typeof de = {
     days > 1 ? `Cancel by ${day}, ${days} days left` : days === 1 ? `Cancel by ${day}, 1 day left` : `Cancel by today, ${day}`,
   incomeTitle: (n, bank) => (n === 1 ? `Money came in at ${bank}` : `${n} payments came in at ${bank}`),
   transferTitle: (n, bank) => `${n === 1 ? 'New transfer' : `${n} new transfers`} at ${bank}`,
+  pendingTitle: (n, bank, debit) => `${n > 1 ? `${n} transactions` : debit ? 'Direct debit' : 'Transaction'} pending at ${bank}`,
   upcomingTitle: (when, name) => `Expected ${when}: ${name}`,
   upcomingMany: (when, n) => `Expected ${when}: ${n} transactions`,
   upcomingText: (incoming, amount, about) =>
@@ -154,7 +160,7 @@ export const en: typeof de = {
 
   alerts: {
     title: 'What Girovo reports',
-    parts: { every: 'new transactions', dearer: 'pricier contracts', income: 'incoming money', transfers: 'transfers', upcoming: 'expected transactions', low: 'balance' },
+    parts: { every: 'new transactions', dearer: 'pricier contracts', income: 'incoming money', transfers: 'transfers', upcoming: 'expected transactions', pending: 'pending transactions', low: 'balance' },
     nothing: 'Only notice periods and when a bank is waiting for you',
     intro: 'Each transaction is reported only once.',
     every: 'Every new transaction',
@@ -166,6 +172,8 @@ export const en: typeof de = {
     transfersHint: 'Money you send or receive by transfer.',
     upcoming: 'Expected transactions',
     upcomingHint: 'The day before, for example rent, subscriptions or salary.',
+    pending: 'Pending transactions',
+    pendingHint: 'For example a direct debit, before it is collected.',
     low: 'Balance below …',
     lowHint: 'Girovo tells you as soon as the balance falls below it. Empty: off.',
     lowFor: (account) => `Limit for ${account}`,

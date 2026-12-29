@@ -38,6 +38,9 @@
 //   regular income, an account under a limit. A booking is told once, by the
 //   most specific notice; the contracts and incomes come from Verträge & Abos
 //   while the user is in (setWatch), kept in the box beside the PINs.
+// - Vorgemerkte Umsätze: many banks send them with the Umsätze; others are
+//   asked for them on their own, but only where that costs no approval
+//   (BankSide.pending). One said here is not said again when it books.
 // - A cancellation reminder the user set (lib/contract-watch.ts) is said
 //   once per date, from its lead until its day, whatever the bank answers.
 //
@@ -54,7 +57,9 @@ import { newSalt, openBox, parseBox, sealBox } from './crypto-box.ts';
 import { isCredentialAnswer, isPinRefusal } from './bank-answer.ts';
 import { KEY_MARK, txKey } from './categories.ts';
 import { dayKey, displayName, fmtDate, fmtMoney, fmtSignedMoney, toLocalDate } from './format.ts';
+import { bookingKind } from './categorize.ts';
 import { dayNum, reminderDue } from './contract-watch.ts';
+import { mergeKnown, notListed, pendingOf, readKnown, unbookedPending, type KnownPending } from './pending.ts';
 import type { SerializedTransaction } from './fints-types';
 import { msgs } from './i18n/index.ts';
 import type { SealedLogin } from './linked-unlock.ts';
@@ -72,6 +77,12 @@ export type CheckedLogin = SealedLogin & {
   paused?: 'approval' | 'login';
   /** When the last check read from its bank. */
   checkedAt?: string;
+  /**
+   * Whether its bank hands out the Vorgemerkte asked for on their own without
+   * an approval: 'free' as the app has seen it, 'approval' once it wanted one
+   * — then no check asks again. Without either, the bank's own word counts.
+   */
+  pending?: 'free' | 'approval';
 };
 
 /**
@@ -102,6 +113,8 @@ type Box = {
   limits: Record<string, Record<string, Limit>>;
   /** By login: the accounts said to be under their limit — said once, until the balance is back above it. */
   below: Record<string, string[]>;
+  /** By login, by account: the Vormerkposten met; no entry before an account's first list. */
+  pending: Record<string, Record<string, KnownPending[]>>;
 };
 
 const EMPTY_WATCH: Watch = { contracts: [], income: [] };
@@ -110,10 +123,10 @@ const EMPTY_WATCH: Watch = { contracts: [], income: [] };
 export type Notice = {
   /** Stable per bank and kind, so a later notice replaces an earlier one. */
   key: string;
-  kind: 'new' | 'approval' | 'login' | 'refused' | 'dearer' | 'income' | 'transfer' | 'low' | 'remind' | 'upcoming';
+  kind: 'new' | 'approval' | 'login' | 'refused' | 'dearer' | 'income' | 'transfer' | 'low' | 'remind' | 'upcoming' | 'pending';
   title: string;
   text: string;
-  /** The bookings, one line each (kinds 'new', 'income', 'transfer' and 'upcoming'). */
+  /** The bookings, one line each (kinds 'new', 'income', 'transfer', 'pending' and 'upcoming'). */
   lines: string[];
 };
 
@@ -128,9 +141,23 @@ export type BankSide = {
   /** The login opened on its remembered device — no bank traffic — or 'login' when it does not open. */
   open(login: CheckedLogin): Promise<{ handle: string; accounts: CheckedAccount[] } | 'login'>;
   read(handle: string, accountNumber: string, from: Date): Promise<
-    | { kind: 'ok'; transactions: SerializedTransaction[]; balance?: { value: number; currency: string } | null }
+    | {
+      kind: 'ok'; transactions: SerializedTransaction[]; balance?: { value: number; currency: string } | null;
+      /** The Vorgemerkte the bank sent along: undefined when it sent no such list, null for one not readable. */
+      pending?: SerializedTransaction[] | null;
+    }
     | { kind: 'approval' | 'failed' }
     /** `pin`: with the bank's own codes for the PIN (refusalOf) — only then does `refused` below run. */
+    | { kind: 'refused'; pin?: boolean }
+  >;
+  /**
+   * An account's Vorgemerkte asked for on their own. 'none': not offered, or
+   * the bank says it takes an approval and `free` does not know better —
+   * nothing was sent then.
+   */
+  pending?(handle: string, accountNumber: string, free: boolean): Promise<
+    | { kind: 'ok'; pending: SerializedTransaction[] }
+    | { kind: 'none' | 'approval' | 'failed' }
     | { kind: 'refused'; pin?: boolean }
   >;
   close(handle: string): void;
@@ -199,8 +226,10 @@ function readLogin(v: unknown): CheckedLogin | null {
   if (!pin || pin.length > PIN_MAX || CONTROLS.test(pin)) return null;
   const paused = r.paused === 'approval' || r.paused === 'login' ? r.paused : undefined;
   const checkedAt = typeof r.checkedAt === 'string' && !Number.isNaN(Date.parse(r.checkedAt)) ? r.checkedAt : undefined;
+  const pending = r.pending === 'free' || r.pending === 'approval' ? r.pending : undefined;
   return {
     blz, userId, pin, bank: bank.slice(0, 80) || blz,
+    ...(pending ? { pending } : {}),
     ...(paused ? { paused } : {}),
     ...(checkedAt ? { checkedAt } : {}),
   };
@@ -248,9 +277,20 @@ function sanitizeBox(v: unknown): Box {
       if (accts.length) below[lk] = [...new Set(accts)];
     }
   }
+  const pending: Box['pending'] = {};
+  const rawPending = (r.pending && typeof r.pending === 'object' ? r.pending : {}) as Record<string, unknown>;
+  for (const l of logins) {
+    const byAccount = rawPending[loginKey(l)];
+    if (!byAccount || typeof byAccount !== 'object') continue;
+    const out: Record<string, KnownPending[]> = {};
+    for (const [acct, items] of Object.entries(byAccount as Record<string, unknown>)) {
+      if (acct.length <= 64 && Array.isArray(items)) out[acct] = items.map(readKnown).filter((k): k is KnownPending => !!k);
+    }
+    pending[loginKey(l)] = out;
+  }
   return {
     v: SEEN_KEYS, amounts: r.amounts !== false, logins, seen,
-    prefs: readPrefs(r.prefs), watch: readWatch(r.watch), limits, below,
+    prefs: readPrefs(r.prefs), watch: readWatch(r.watch), limits, below, pending,
   };
 }
 
@@ -331,20 +371,24 @@ export async function enroll(store: BackgroundStore, secret: Buffer, logins: rea
   const after = await change(store, secret, (prior) => {
     const kept = sanitizeBox({ logins: logins.map(({ paused: _p, ...l }) => l) }).logins.map((l) => {
       const before = prior?.logins.find((p) => sameLogin(p, l));
-      return before?.checkedAt ? { ...l, checkedAt: before.checkedAt } : l;
+      return {
+        ...l, ...(before?.checkedAt ? { checkedAt: before.checkedAt } : {}), ...(before?.pending ? { pending: before.pending } : {}),
+      };
     });
     const seen: Box['seen'] = {};
     const limits: Box['limits'] = {};
     const below: Box['below'] = {};
+    const pending: Box['pending'] = {};
     for (const l of kept) {
       const lk = loginKey(l);
       if (prior?.seen[lk]) seen[lk] = prior.seen[lk];
       if (prior?.limits[lk]) limits[lk] = prior.limits[lk];
       if (prior?.below[lk]) below[lk] = prior.below[lk];
+      if (prior?.pending[lk]) pending[lk] = prior.pending[lk];
     }
     return {
       v: SEEN_KEYS, amounts, logins: kept, seen,
-      prefs: prior?.prefs ?? DEFAULT_PREFS, watch: prior?.watch ?? EMPTY_WATCH, limits, below,
+      prefs: prior?.prefs ?? DEFAULT_PREFS, watch: prior?.watch ?? EMPTY_WATCH, limits, below, pending,
     };
   });
   return after?.logins.length ?? 0;
@@ -362,10 +406,12 @@ export async function forget(store: BackgroundStore, secret: Buffer, login: Pick
     const seen = { ...box.seen };
     const limits = { ...box.limits };
     const below = { ...box.below };
+    const pending = { ...box.pending };
+    delete pending[loginKey(login)];
     delete seen[loginKey(login)];
     delete limits[loginKey(login)];
     delete below[loginKey(login)];
-    return { ...box, logins: box.logins.filter((l) => !sameLogin(l, login)), seen, limits, below };
+    return { ...box, logins: box.logins.filter((l) => !sameLogin(l, login)), seen, limits, below, pending };
   });
 }
 
@@ -438,9 +484,12 @@ export async function setWatch(
  * The user logged in and the bank took the PIN: a kept login takes that PIN
  * (it may have been changed) and checks resume. With `account` and `keys`,
  * the bookings the app just showed count as seen — no notice for them later.
+ * So do the Vorgemerkte in `more.pending`; their booking is still news.
+ * `more.pendingFree`: the bank just handed them out without an approval.
  */
 export async function touch(
   store: BackgroundStore, secret: Buffer, login: SealedLogin, account?: string, keys?: readonly string[], now = Date.now(),
+  more: { pending?: readonly KnownPending[]; pendingFree?: boolean } = {},
 ): Promise<boolean> {
   let kept = false;
   await change(store, secret, (box) => {
@@ -449,14 +498,19 @@ export async function touch(
     kept = true;
     const { paused: _p, ...rest } = box.logins[at];
     const logins = [...box.logins];
-    logins[at] = { ...rest, pin: login.pin };
+    logins[at] = { ...rest, pin: login.pin, ...(more.pendingFree ? { pending: 'free' as const } : {}) };
     const seen = { ...box.seen };
     if (account && keys?.length && account.length <= 64) {
       const lk = loginKey(login);
       // An account never checked yet starts from what the app has shown.
       seen[lk] = { ...seen[lk], [account]: mergeSeen(seen[lk]?.[account] ?? [], [...keys], now) };
     }
-    return { ...box, logins, seen };
+    let { pending } = box;
+    if (account && more.pending && account.length <= 64) {
+      const lk = loginKey(login);
+      pending = { ...pending, [lk]: { ...pending[lk], [account]: mergeKnown(pending[lk]?.[account] ?? [], more.pending, now) } };
+    }
+    return { ...box, logins, seen, pending };
   });
   return kept;
 }
@@ -624,6 +678,17 @@ export async function plannedNotices(store: BackgroundStore, secret: Buffer, now
   return out;
 }
 
+/** Vorgemerkte Umsätze at one bank: a single Lastschrift is called one, where the bank says so. */
+function pendingNotice(login: CheckedLogin, txs: readonly SerializedTransaction[], amounts: boolean): Notice {
+  const debit = txs.length === 1 && Number(txs[0].amount) < 0 && !!(txs[0].bookingText || txs[0].transactionCode)
+    && bookingKind(txs[0]) === 'lastschrift';
+  const lines = linesOf(txs, amounts);
+  return {
+    key: `${login.blz}|${login.userId}|pending`, kind: 'pending',
+    title: msgs().background.pendingTitle(txs.length, login.bank, debit), text: lines.slice(0, 2).join('\n'), lines,
+  };
+}
+
 function noticeFor(kind: 'new' | 'income' | 'transfer' | 'approval' | 'login' | 'refused', login: CheckedLogin, lines: string[] = [], count = 0): Notice {
   const said = msgs().background;
   const key = `${login.blz}|${login.userId}|${kind}`;
@@ -648,6 +713,10 @@ type Learnt = {
   repriced: Array<{ key: string; shop?: string; from: number; cents: number }>;
   /** By account read: under its limit now. */
   below: Record<string, boolean>;
+  /** By account: the Vormerkposten met, said or booked in this round. */
+  pending: Record<string, KnownPending[]>;
+  /** The bank wanted an approval for them. */
+  pendingApproval?: true;
 };
 
 /** What one login's check came to, made on the box as it is then (see `change`). */
@@ -674,10 +743,17 @@ function settle(box: Box | null, login: CheckedLogin, outcome: Outcome, now: num
     // The user typed a new PIN meanwhile (touch): that one was never tried.
     if (current.pin !== login.pin) return 'keep';
     delete seen[lk];
-    return { ...box, logins: logins.filter((_, i) => i !== at), seen };
+    const pending = { ...box.pending };
+    delete pending[lk];
+    return { ...box, logins: logins.filter((_, i) => i !== at), seen, pending };
   }
   mergeIn(outcome.seen);
-  let { watch, below } = box;
+  let { watch, below, pending } = box;
+  if (learnt && Object.keys(learnt.pending).length) {
+    const mine = { ...pending[lk] };
+    for (const [acct, items] of Object.entries(learnt.pending)) mine[acct] = mergeKnown(mine[acct] ?? [], items, now);
+    pending = { ...pending, [lk]: mine };
+  }
   if (learnt?.repriced.length) {
     // The dearer price is the usual one now: the next booking at it is no news.
     const contracts = watch.contracts.map((c) => {
@@ -701,7 +777,8 @@ function settle(box: Box | null, login: CheckedLogin, outcome: Outcome, now: num
   } else if (outcome.checkedAt) {
     logins[at] = { ...current, checkedAt: outcome.checkedAt };
   }
-  return { ...box, logins, seen, watch, below };
+  if (learnt?.pendingApproval) logins[at] = { ...logins[at], pending: 'approval' };
+  return { ...box, logins, seen, watch, below, pending };
 }
 
 /**
@@ -758,7 +835,9 @@ export function runCheck(store: BackgroundStore, secret: Buffer, bank: BankSide,
       if (!opened) continue;
       let outcome: Outcome;
       const fresh: SerializedTransaction[] = [];
-      const learnt: Learnt = { repriced: [], below: {} };
+      /** Vorgemerkte not met before. */
+      const announced: Array<{ account: string; tx: SerializedTransaction }> = [];
+      const learnt: Learnt = { repriced: [], below: {}, pending: {} };
       if (opened === 'login') {
         outcome = { kind: 'pause', why: 'login' };
         notices.push(noticeFor('login', login));
@@ -767,6 +846,8 @@ export function runCheck(store: BackgroundStore, secret: Buffer, bank: BankSide,
         const lk = loginKey(login);
         const seenNow = start.seen[lk] ?? {};
         const read: Record<string, string[]> = {};
+        const knownPending = start.pending[lk] ?? {};
+        let askPending = prefs.pending && login.pending !== 'approval' && !!bank.pending;
         let stop: 'approval' | 'refused' | 'failed' | null = null;
         // Refused with the bank's own codes for the PIN, not only by the sound of it.
         let byCode = false;
@@ -784,7 +865,14 @@ export function runCheck(store: BackgroundStore, secret: Buffer, bank: BankSide,
             }
             const prior = seenNow[account.accountNumber];
             // The first check of an account only learns what is there.
-            if (prior) fresh.push(...newBookings(prior, got.transactions));
+            const booked = prior ? newBookings(prior, got.transactions) : [];
+            const met = [...(knownPending[account.accountNumber] ?? [])];
+            for (const t of booked) {
+              const was = pendingOf(met, t);
+              // Said when it was vorgemerkt: its booking is not said again.
+              if (was < 0 || !met[was].told) fresh.push(t);
+              if (was >= 0) (learnt.pending[account.accountNumber] ??= []).push(met[was] = { ...met[was], booked: true });
+            }
             read[account.accountNumber] = got.transactions.map(txKey);
             const limit = start.limits[lk]?.[account.accountNumber];
             const under = belowLimit(limit, got.balance?.value);
@@ -793,6 +881,34 @@ export function runCheck(store: BackgroundStore, secret: Buffer, bank: BankSide,
               if (under && !start.below[lk]?.includes(account.accountNumber)) {
                 notices.push(lowNotice(login, account.accountNumber, limit, got.balance, amounts));
               }
+            }
+            let listed = got.pending;
+            if (listed === undefined && askPending) {
+              const asked = await bank.pending!(opened.handle, account.accountNumber, login.pending === 'free').catch(() => ({ kind: 'failed' as const }));
+              if (asked.kind === 'ok') {
+                // A list of its own may still name what the Umsätze just showed as booked.
+                listed = [...unbookedPending(asked.pending, got.transactions)];
+              } else if (asked.kind === 'refused') {
+                stop = 'refused';
+                byCode = asked.pin === true;
+                break;
+              } else if (asked.kind !== 'none') {
+                // Without them the check goes on; the bank is not asked for them again this round.
+                askPending = false;
+                if (asked.kind === 'approval') learnt.pendingApproval = true;
+              }
+            }
+            // No list sent is none to list (Sparkassen leave the part out): the next item is new.
+            if (listed !== null) learnt.pending[account.accountNumber] ??= [];
+            if (listed) {
+              const items = learnt.pending[account.accountNumber] ??= [];
+              // As with the bookings, an account's first list is only learnt.
+              const unmet = knownPending[account.accountNumber] ? notListed(listed, met) : [];
+              for (const t of listed) {
+                const k = readKnown(t);
+                if (k && !unmet.includes(t)) items.push(k);
+              }
+              announced.push(...unmet.map((tx) => ({ account: account.accountNumber, tx })));
             }
           }
         } finally {
@@ -814,12 +930,27 @@ export function runCheck(store: BackgroundStore, secret: Buffer, bank: BankSide,
         const income: SerializedTransaction[] = [];
         const transfers: SerializedTransaction[] = [];
         const plain: SerializedTransaction[] = [];
-        for (const t of fresh) {
+        const saidDearer = (t: SerializedTransaction): boolean => {
           const dearer = prefs.dearer ? dearerCharge(contracts, t) : null;
-          if (dearer) {
-            notices.push(dearerNotice(login, dearer.contract, dearer.cents, t, amounts));
-            learnt.repriced.push({ key: dearer.contract.key, shop: dearer.contract.shop, from: dearer.contract.cents, cents: dearer.cents });
-            contracts = contracts.map((c) => (c === dearer.contract ? { ...c, cents: dearer.cents } : c));
+          if (!dearer) return false;
+          notices.push(dearerNotice(login, dearer.contract, dearer.cents, t, amounts));
+          learnt.repriced.push({ key: dearer.contract.key, shop: dearer.contract.shop, from: dearer.contract.cents, cents: dearer.cents });
+          contracts = contracts.map((c) => (c === dearer.contract ? { ...c, cents: dearer.cents } : c));
+          return true;
+        };
+        const pending: SerializedTransaction[] = [];
+        for (const { account, tx: t } of announced) {
+          const k = readKnown(t);
+          if (!k) continue;
+          // Salary is said once it is there; until then it is only met.
+          const waits = !prefs.pending || (prefs.income && isIncome(start.watch.income, t));
+          if (!waits && !saidDearer(t)) pending.push(t);
+          learnt.pending[account].push(waits ? k : { ...k, told: true });
+        }
+        if (pending.length) notices.push(pendingNotice(login, pending, amounts));
+        for (const t of fresh) {
+          if (saidDearer(t)) {
+            continue;
           } else if (prefs.income && isIncome(start.watch.income, t)) {
             income.push(t);
           } else if (prefs.transfers && isTransfer(t)) {

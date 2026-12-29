@@ -107,7 +107,8 @@ optisch (flicker code), chipTAN QR, photoTAN, chipTAN manuell and smsTAN.
   Umsätze bei Sparkasse", with the amounts unless switched off; Android's lock
   screen shows only "Neue Umsätze". The first check of an account only learns
   what is there; bookings already shown in the app count as seen. *Was Girovo
-  meldet* picks what is told: every booking, transfers, dearer contracts,
+  meldet* picks what is told: every booking, vorgemerkte ones before they book
+  (asked for only where the bank wants no approval for them), transfers, dearer contracts,
   regular income, a balance below a limit, and expected bookings of *Verträge
   & Abos* the day before (on the iPhone planned with iOS for nine in the
   morning, since iOS may leave a check out for days). For this

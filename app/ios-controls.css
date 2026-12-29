@@ -611,6 +611,7 @@
   }
   :root[data-os='ios'] [data-page-tile='security'] { --tile: #0a7a5f; }
   :root[data-os='ios'] [data-page-tile='notifications'] { --tile: #d93a45; }
+  :root[data-os='ios'] [data-page-tile='glance'] { --tile: #b0388f; }
   :root[data-os='ios'] [data-page-tile='accounts'] { --tile: #2b6be4; }
   :root[data-os='ios'] [data-page-tile='devices'] { --tile: #6a55cc; }
   :root[data-os='ios'] [data-page-tile='appearance'] { --tile: #c25a12; }
