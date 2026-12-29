@@ -157,6 +157,9 @@ export interface GirovoDevicePlugin {
   haptic(opts: { kind: HapticKind }): Promise<void>;
   /** While a layer is open the back gesture is the page's, with its progress (mobile/bridges/back.ts). */
   setBackLayer(opts: { open: boolean }): Promise<void>;
+  /** The iPhone's own tab bar over the page (mobile/bridges/tabs.ts); no labels, no bar. */
+  setTabs(opts: { labels: string[]; current: number; tint: string }): Promise<void>;
+  addListener(event: 'tabPicked', fn: (e: { index: number }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'backProgress', fn: (e: { progress: number; edge: 'left' | 'right' }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'backCancelled' | 'backInvoked', fn: () => void): Promise<PluginListenerHandle>;
 }

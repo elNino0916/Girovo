@@ -13,6 +13,12 @@ declare global {
     ready: Promise<void>;
     /** Hands a file to another app through Android's share sheet. */
     share(name: string, blob: Blob, title?: string): Promise<void>;
+    /** The iPhone app only: its tab bar is iOS's own, over the page (mobile/bridges/tabs.ts). */
+    tabs?: {
+      show(labels: string[], current: number): void;
+      hide(): void;
+      onPick(fn: (index: number) => void): () => void;
+    };
     /** "Screenshots sperren", in the iPhone app only: on, screenshots and recordings show Girovo empty. */
     screenshots?: {
       state(): Promise<{ supported: boolean; secure: boolean }>;

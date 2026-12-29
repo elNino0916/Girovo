@@ -1,23 +1,18 @@
 /* ==========================================================================
-   iPhone — what differs from the Android phone
+   iPhone — Liquid Glass over the phone's page
    ==========================================================================
-   The iPhone shows the phone's page: app/material.css and app/android.css
-   apply to it as they are (<html data-platform="android" data-os="ios">,
-   lib/platform.ts). This only undoes what WebKit does on its own, and gives
-   way to the home indicator. See ios/README.md.
+   The iPhone shows the phone's page (<html data-platform="android"
+   data-os="ios">, lib/platform.ts) in iOS's own language: what is pressed
+   floats as glass over the page, what is read lies on it as cards. The tab
+   bar is iOS's own (ios/App/Girovo/TabBar.swift); the glass here is made to
+   stand beside it. See DESIGN.md, "The iPhone", and ios/README.md.
+
+   Glass is for what floats: bars, their buttons, menus, dialogs, sheets,
+   notices. A card is never glass, and glass never lies on glass.
    ========================================================================== */
 
+/* ---- what WebKit does on its own --------------------------------------- */
 @media screen {
-  :root[data-os='ios'] {
-    /* The home indicator's inset is 34pt, twice what the strip needs once the
-       bar stands on it: the bar's own bottom padding already covers half. */
-    --bottombar-h: calc(64px + max(0px, env(safe-area-inset-bottom, 0px) - 12px));
-  }
-
-  :root[data-os='ios'] [data-bottombar] {
-    padding-bottom: max(0px, env(safe-area-inset-bottom, 0px) - 12px);
-  }
-
   /* A long press on a control or a link is the page's, not a preview of it. */
   :root[data-os='ios'] :is(a, button, summary, label, [role='button'], [role='tab'], [role='menuitem'], [role='option'], m3e-button, m3e-icon-button) {
     -webkit-touch-callout: none;
@@ -27,5 +22,445 @@
   :root[data-os='ios'] :is(input[type='search'], input[type='date'], input[type='time'], input[type='month']) {
     -webkit-appearance: none;
     appearance: none;
+  }
+
+  /* The text size chosen in iOS (app/layout.tsx, IOS_TEXT_ZOOM_SCRIPT). An
+     icon's box is its em, which grows with it here, unlike Android's. */
+  :root[data-os='ios'] body {
+    -webkit-text-size-adjust: var(--text-adjust, 100%);
+  }
+  :root[data-os='ios'] .ms-icon {
+    width: 1em;
+    height: 1em;
+  }
+}
+
+/* ---- the roles --------------------------------------------------------- */
+@media screen {
+  :root[data-os='ios'] {
+    /* The page's ground and the cards on it. */
+    --ground: var(--md-surface-container-low);
+    --card: var(--md-surface-container-lowest);
+    --card-line: color-mix(in srgb, var(--md-outline-variant) 70%, transparent);
+    --card-press: color-mix(in srgb, var(--md-on-surface) 7%, transparent);
+    --fill: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
+    --paper: var(--ground);
+
+    /* Glass: the page shows through, blurred and stronger in colour, under a lit edge. */
+    --glass: rgb(255 255 255 / 0.58);
+    --glass-thick: color-mix(in srgb, var(--md-surface) 84%, transparent);
+    --glass-filter: blur(18px) saturate(190%);
+    --glass-filter-thick: blur(36px) saturate(190%);
+    --glass-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.7), inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 -1px 1px rgb(255 255 255 / 0.35);
+    --glass-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.05), 0 6px 24px rgb(0 0 0 / 0.1);
+
+    --radius-card: 26px;
+    --radius-chip: 999px;
+    --radius-sheet: 38px;
+    --radius-field: 16px;
+    --scrim: rgb(0 0 0 / 0.28);
+    --barbar-h: calc(60px + env(safe-area-inset-top, 0px));
+    /* The room a page leaves at its end, for what floats there. */
+    --page-end: calc(max(var(--bottombar-h), env(safe-area-inset-bottom, 0px)) + 20px);
+  }
+  :root[data-os='ios'][data-theme='dark'] {
+    --ground: var(--md-surface-container-lowest);
+    --card: var(--md-surface-container);
+    --glass: color-mix(in srgb, var(--md-surface-container-highest) 52%, transparent);
+    --glass-thick: color-mix(in srgb, var(--md-surface-container-low) 82%, transparent);
+    --glass-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.14), inset 0 1px 1px rgb(255 255 255 / 0.2), inset 0 -1px 1px rgb(255 255 255 / 0.06);
+    --glass-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.4), 0 8px 28px rgb(0 0 0 / 0.36);
+    --scrim: rgb(0 0 0 / 0.5);
+  }
+  :root[data-os='ios']:has([data-bottombar]) {
+    /* iOS's tab bar: 49pt over the home indicator's strip. */
+    --bottombar-h: calc(49px + env(safe-area-inset-bottom, 0px));
+  }
+  :root[data-os='ios']:has([data-demo-banner]) {
+    --page-end: calc(max(var(--bottombar-h), env(safe-area-inset-bottom, 0px)) + 72px);
+  }
+  /* "Transparenz reduzieren": the same shapes, filled. */
+  @media (prefers-reduced-transparency: reduce) {
+    :root[data-os='ios'] {
+      --glass: var(--md-surface-container-high) !important;
+      --glass-thick: var(--md-surface-container-low) !important;
+      --glass-filter: none !important;
+      --glass-filter-thick: none !important;
+    }
+  }
+}
+
+/* ---- the type: San Francisco ------------------------------------------- */
+@media screen {
+  :root[data-os='ios'] body {
+    --font-ui: -apple-system;
+    --font-plex-mono: ui-monospace;
+    letter-spacing: 0;
+  }
+  /* San Francisco brings its own spacing for every size. */
+  :root[data-os='ios'] :is(.text-\[12px\], .text-\[12\.5px\], .text-\[13px\], .text-\[13\.5px\], .text-\[14px\], .text-\[14\.5px\], .text-\[15px\], .text-\[16px\]):not(.iban) {
+    letter-spacing: 0;
+  }
+  :root[data-os='ios'] :is(#main .section-head, .section-head) {
+    font-size: 20px;
+    line-height: 25px;
+    font-weight: 600;
+  }
+}
+
+/* ---- the frame: bars that float over the page --------------------------- */
+@media screen {
+  :root[data-os='ios'] [data-shell] {
+    position: relative;
+    background-color: var(--ground);
+  }
+  /* The page runs from edge to edge; its brand colour is light from above, and stays while it scrolls. */
+  :root[data-os='ios'] [data-shell]:not([data-frame]) > [data-scroll-root] {
+    padding-top: var(--barbar-h);
+    scroll-padding-top: var(--barbar-h);
+    background: linear-gradient(var(--field), var(--ground) 440px);
+  }
+  :root[data-os='ios'] #main {
+    padding-bottom: var(--page-end);
+  }
+
+  :root[data-os='ios'] [data-shell]:not([data-frame]) > header {
+    --bar: transparent;
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 40;
+    pointer-events: none;
+  }
+  :root[data-os='ios'] [data-shell] > header > [data-topbar] {
+    background: transparent;
+  }
+  :root[data-os='ios'] [data-shell] > header :is(button, a, m3e-icon-button, [role='dialog']) {
+    pointer-events: auto;
+  }
+  /* What passes under the bars blurs out towards the screen's edge, so the clock and the buttons stay readable. */
+  :root[data-os='ios'] [data-shell]:not([data-frame]) > header::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -24px;
+    background: linear-gradient(color-mix(in srgb, var(--field) 92%, transparent) 40%, color-mix(in srgb, var(--field) 40%, transparent));
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    -webkit-mask-image: linear-gradient(#000 68%, transparent);
+    mask-image: linear-gradient(#000 68%, transparent);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  :root[data-os='ios'][data-scrolled] [data-shell]:not([data-frame]) > header::before {
+    opacity: 1;
+  }
+  :root[data-os='ios'] [data-bottombar] {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 30;
+    height: calc(var(--bottombar-h) + 28px);
+    background: linear-gradient(transparent, color-mix(in srgb, var(--ground) 82%, transparent) 70%);
+    pointer-events: none;
+  }
+
+  /* The bar's name: large on a place, small beside the way back. */
+  :root[data-os='ios'] [data-topbar-title] {
+    font-size: 30px;
+    line-height: 36px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  :root[data-os='ios'] [data-bar-actions] {
+    flex: none;
+  }
+  /* The largest text sizes grow it by a fifth at most: it has one line beside the buttons. */
+  :root[data-os='ios'] [data-topbar-title] {
+    zoom: calc(min(var(--text-zoom, 1), 1.2) / var(--text-zoom, 1));
+  }
+  :root[data-os='ios'] :is(m3e-icon-button ~ [data-topbar-title], .anim-drawer [data-topbar] h2) {
+    font-size: 18px;
+    line-height: 24px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  /* Its buttons share one capsule of glass, the way back has its own. (A
+     capsule's glass is drawn behind it: on the element itself it would hold
+     the panels that open inside.) */
+  :root[data-os='ios'] :is([data-bar-actions], [data-search-bar]) {
+    position: relative;
+    background: transparent;
+    --search-bg: transparent;
+  }
+  :root[data-os='ios'] [data-bar-actions] {
+    height: 44px;
+    padding-inline: 4px;
+    gap: 0;
+  }
+  :root[data-os='ios'] [data-search-bar] {
+    height: 48px;
+  }
+  :root[data-os='ios'] :is([data-bar-actions], [data-search-bar])::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 999px;
+  }
+  :root[data-os='ios'] :is([data-bar-actions], [data-search-bar])::before,
+  :root[data-os='ios'] :is([data-topbar] > div > m3e-icon-button, [data-topbar] > m3e-icon-button, [data-demo-banner] > div, [data-toast]) {
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-edge), var(--glass-shadow) !important;
+  }
+  :root[data-os='ios'] :is([data-topbar] > div > m3e-icon-button, [data-topbar] > m3e-icon-button) {
+    margin-inline: 0;
+    border-radius: 999px;
+  }
+}
+
+/* ---- the page: cards ---------------------------------------------------- */
+@media screen {
+  :root[data-os='ios'] [data-field-head] {
+    --inset: var(--fill);
+    padding-bottom: 20px;
+    background: none;
+  }
+  /* (An account's sheet pulls itself up over the field by 40px, components/Dashboard.tsx.) */
+  :root[data-os='ios'] [data-field-head]:not(section > *) {
+    padding-bottom: 60px;
+  }
+  :root[data-os='ios'] :is([data-field-sheet], [data-page-sheet]) {
+    border-radius: 0;
+    background: none;
+  }
+  :root[data-os='ios'] [data-field-sheet] {
+    margin: 0 !important;
+    padding: 0;
+  }
+  :root[data-os='ios'] #main .panel {
+    --surface: var(--card);
+    --paper: var(--card);
+    --line: var(--card-line);
+    margin-inline: 0;
+    padding-block: 8px;
+    border-radius: var(--radius-card);
+    background: var(--card);
+  }
+  :root[data-os='ios'] #main .panel:is(.overflow-hidden, .overflow-clip) {
+    overflow: clip;
+  }
+  :root[data-os='ios'] #main .panel.gap-px {
+    padding: 0;
+  }
+  /* The Umsätze: every day a card of its own, its name on the ground above it. */
+  :root[data-os='ios'] #main .panel:has([data-tx-list]) {
+    --paper: var(--ground);
+    margin-inline: -16px;
+    background: none;
+  }
+  :root[data-os='ios'] #main [data-day-header] {
+    position: static;
+    padding: 18px 32px 6px;
+    background: none;
+  }
+  :root[data-os='ios'] #main [data-day-header]::before {
+    display: none;
+  }
+  :root[data-os='ios'] #main [data-day-header] h3 {
+    color: var(--ink-2);
+  }
+  :root[data-os='ios'] :is([data-tx-list] section > ul, [data-field-sheet] ul:has(> li > [data-account-row])) {
+    margin-inline: 16px;
+    padding-block: 4px;
+    border-radius: var(--radius-card);
+    background: var(--card);
+    overflow: clip;
+  }
+  :root[data-os='ios'] [data-field-sheet] li > [data-account-row] {
+    box-shadow: none;
+  }
+  :root[data-os='ios'] [data-field-sheet] li:has(> [data-account-row]) + li::before {
+    content: '';
+    display: block;
+    height: 0.5px;
+    margin-left: 72px;
+    background: var(--card-line);
+  }
+  :root[data-os='ios'] [data-field-sheet] section > div:has(> h3) {
+    padding-inline: 32px;
+  }
+
+  /* Einstellungen: a group is one card, its rows ruled off from each other. */
+  :root[data-os='ios'] [data-settings-group] > [data-item] {
+    background-color: var(--card);
+    border-radius: 0;
+  }
+  :root[data-os='ios'] [data-settings-group] > [data-item] ~ [data-item] {
+    margin-top: 0;
+    border-top: 0.5px solid;
+    border-image: linear-gradient(to right, transparent 16px, var(--card-line) 16px) 1;
+  }
+  :root[data-os='ios'] [data-settings-group] > [data-item]:not([data-item] ~ [data-item]) {
+    border-top-left-radius: var(--radius-card);
+    border-top-right-radius: var(--radius-card);
+  }
+  :root[data-os='ios'] [data-settings-group] > [data-item]:not(:has(~ [data-item])) {
+    border-bottom-left-radius: var(--radius-card);
+    border-bottom-right-radius: var(--radius-card);
+  }
+}
+
+/* ---- controls ----------------------------------------------------------- */
+@media screen {
+  /* iOS's switch: a capsule in a capsule, no outline. */
+  :root[data-os='ios'] m3e-switch {
+    --m3e-switch-track-width: 60px;
+    --m3e-switch-track-height: 28px;
+    --m3e-switch-track-outline-width: 0px;
+    --m3e-switch-selected-handle-width: 36px;
+    --m3e-switch-selected-handle-height: 24px;
+    --m3e-switch-unselected-handle-width: 36px;
+    --m3e-switch-unselected-handle-height: 24px;
+    --m3e-switch-with-icon-handle-width: 36px;
+    --m3e-switch-with-icon-handle-height: 24px;
+    --m3e-switch-pressed-handle-width: 38px;
+    --m3e-switch-pressed-handle-height: 26px;
+    --m3e-switch-unselected-track-color: color-mix(in srgb, var(--md-on-surface) 18%, transparent);
+    --m3e-switch-unselected-hover-track-color: color-mix(in srgb, var(--md-on-surface) 18%, transparent);
+    --m3e-switch-unselected-focus-track-color: color-mix(in srgb, var(--md-on-surface) 18%, transparent);
+    --m3e-switch-unselected-pressed-track-color: color-mix(in srgb, var(--md-on-surface) 22%, transparent);
+    --m3e-switch-unselected-handle-color: #fff;
+    --m3e-switch-unselected-hover-handle-color: #fff;
+    --m3e-switch-unselected-focus-handle-color: #fff;
+    --m3e-switch-unselected-pressed-handle-color: #fff;
+  }
+  :root[data-os='ios'] :is(m3e-filter-chip, m3e-chip) {
+    --m3e-chip-container-shape: 999px;
+  }
+}
+
+/* ---- the flows: Überweisen, Geld anfordern ------------------------------- */
+@media screen {
+  :root[data-os='ios'] m3e-form-field {
+    --m3e-outlined-form-field-container-shape: var(--radius-field);
+    --m3e-form-field-tracking: 0;
+  }
+  :root[data-os='ios'] [data-panel] > header h2 {
+    font-weight: 700;
+  }
+  :root[data-os='ios'] [data-panel] > header [data-dialog-close] {
+    border-radius: 999px;
+    background: var(--fill);
+  }
+}
+
+/* ---- what opens over the page -------------------------------------------- */
+@media screen {
+  :root[data-os='ios'] :is([data-align='bottom'], [data-align='center']):has([data-sheet]:not([data-dialog='basic'])) {
+    padding-inline: 8px;
+    padding-bottom: 8px;
+  }
+  /* The glass is behind the sheet, not on it: a layer opened from inside keeps the whole screen. */
+  :root[data-os='ios'] [data-sheet] {
+    isolation: isolate;
+    border-radius: var(--radius-sheet);
+    background: transparent;
+    box-shadow: var(--glass-shadow);
+  }
+  :root[data-os='ios'] [data-sheet]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--glass-thick);
+    -webkit-backdrop-filter: var(--glass-filter-thick);
+    backdrop-filter: var(--glass-filter-thick);
+    box-shadow: var(--glass-edge);
+    pointer-events: none;
+  }
+  :root[data-os='ios'] [data-sheet] > [data-dialog-close] {
+    border-radius: 999px;
+    background-color: var(--fill);
+  }
+  :root[data-os='ios'] [data-toast] {
+    border-radius: 24px;
+    color: var(--ink);
+    --md-sys-color-on-surface-variant: var(--ink-2);
+    --md-sys-color-primary: var(--md-primary);
+  }
+}
+
+/* ---- menus, dialogs, the search ------------------------------------------ */
+@media screen {
+  :root[data-os='ios'] m3e-menu {
+    --m3e-menu-container-color: transparent;
+    --m3e-menu-container-shape: 24px;
+    --m3e-menu-container-elevation: none;
+    --m3e-menu-item-shape: 16px;
+    --m3e-menu-item-first-child-shape: 18px;
+    --m3e-menu-item-last-child-shape: 18px;
+    --m3e-menu-item-selected-shape: 16px;
+    --m3e-menu-item-selected-container-color: var(--fill);
+    --m3e-menu-item-selected-color: var(--ink);
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--card) 66%, transparent);
+    -webkit-backdrop-filter: var(--glass-filter-thick);
+    backdrop-filter: var(--glass-filter-thick);
+    box-shadow: var(--glass-edge), var(--glass-shadow);
+  }
+  /* An alert: its words from the left, its answers as two capsules side by side. */
+  :root[data-os='ios'] [data-dialog='basic'] {
+    max-width: 340px;
+    border-radius: 34px;
+  }
+  :root[data-os='ios'] [data-dialog='basic'] [data-dialog-header] h2 {
+    font-size: 18px;
+    line-height: 24px;
+    font-weight: 600;
+  }
+  :root[data-os='ios'] [data-dialog='basic'] [data-dialog-actions] > * {
+    flex: 1 1 auto;
+  }
+  :root[data-os='ios'] [data-dialog='basic'] [data-dialog-actions] > m3e-button[variant='text'] {
+    border-radius: 999px;
+    background: var(--fill);
+  }
+  /* The search opens into the capsule it came from. */
+  :root[data-os='ios'] [data-search-view] > div {
+    --raised: var(--ground);
+    background: linear-gradient(var(--field), var(--ground) 440px);
+  }
+  :root[data-os='ios'] [data-search-view] > div > div:first-child {
+    height: 48px;
+    margin: calc(env(safe-area-inset-top, 0px) + 6px) 16px 8px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--glass);
+    box-shadow: var(--glass-edge), var(--glass-shadow);
+  }
+}
+
+/* ---- one thing at a time -------------------------------------------------- */
+@media screen {
+  /* The demo's notice waits while something is open: it would lie over its rows. */
+  :root[data-os='ios'] [data-demo-banner] {
+    transition: opacity 0.2s, visibility 0.2s;
+  }
+  :root[data-os='ios']:has([aria-modal='true']) [data-demo-banner] {
+    visibility: hidden;
+    opacity: 0;
+  }
+  /* A section opened in a sheet is the sheet's, not a card on it. */
+  :root[data-os='ios'] #main [data-sheet] .panel {
+    --paper: transparent;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+  :root[data-os='ios'] .anim-drawer > [data-topbar] {
+    background: transparent;
   }
 }

@@ -25,6 +25,7 @@ import { installGemma } from './bridges/gemma';
 import { installRipple } from './bridges/ripple';
 import { startPhoneServer } from './bridges/server';
 import { installSheetDrag } from './bridges/sheet-drag';
+import { installTabs } from './bridges/tabs';
 import { startTelemetry } from './bridges/telemetry';
 import { installUpdates, playUpdate } from './bridges/updates';
 import { Buffer } from 'buffer';
@@ -139,6 +140,8 @@ window.girovoMobile = {
     update: (amount, stamp, title) => GirovoWidget.update({ amount, stamp, title }).then((r) => r.stored, () => false),
     clear: () => GirovoWidget.clear().catch(() => {}),
   },
+  // The iPhone's tab bar is iOS's own (TabBar.swift).
+  tabs: IS_IOS ? installTabs() : undefined,
   // "Screenshots sperren": the iPhone app's (ScreenGuard.swift). Android leaves screenshots to the user.
   screenshots: IS_IOS ? {
     state: () => GirovoDevice.secure().catch(() => ({ supported: false, secure: false })),

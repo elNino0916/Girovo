@@ -158,3 +158,26 @@ final class BackgroundTests: XCTestCase {
         print("background: \(said ?? "")")
     }
 }
+
+final class TabBarTests: XCTestCase {
+    /// The page's accent arrives as its colour roles are written.
+    func testColours() {
+        XCTAssertEqual(UIColor(hex: "#006b59"), UIColor(red: 0, green: 107 / 255, blue: 89 / 255, alpha: 1))
+        for wrong in ["", "006b59", "#06b", "#gg6b59", "rgb(0 0 0)"] { XCTAssertNil(UIColor(hex: wrong), wrong) }
+    }
+
+    @MainActor
+    func testSaysWhatWasPickedAndLeavesTheChoiceToThePage() {
+        let tabs = TabBar()
+        var picked: [Int] = []
+        tabs.picked = { picked.append($0) }
+        tabs.show(["A", "B", "C"], current: 0, tint: nil)
+        tabs.tabBar(tabs.view, didSelect: tabs.view.items![2])
+        XCTAssertEqual(picked, [2])
+        tabs.show(["A", "B", "C"], current: 2, tint: nil)
+        XCTAssertTrue(tabs.view.selectedItem === tabs.view.items![2])
+        tabs.hide()
+        tabs.tabBar(tabs.view, didSelect: tabs.view.items![1])
+        XCTAssertEqual(picked, [2])
+    }
+}
