@@ -514,7 +514,8 @@ export function ResumeIcon(p: IconProps) {
 }
 
 export function BackIcon(p: IconProps) {
-  return <Icon ms="arrow_back" {...p}><path d="M19.5 12h-15M10.5 6l-6 6 6 6" /></Icon>;
+  // iOS points back with a chevron, Material with an arrow.
+  return <Icon ms={IS_IOS ? 'chevron_left' : 'arrow_back'} {...p}><path d="M19.5 12h-15M10.5 6l-6 6 6 6" /></Icon>;
 }
 
 /** Zurücküberweisen — sending something back the way it came. */

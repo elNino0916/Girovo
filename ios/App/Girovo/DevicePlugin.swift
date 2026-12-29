@@ -11,7 +11,7 @@ final class DevicePlugin: CAPPlugin, CAPBridgedPlugin {
     let jsName = "GirovoDevice"
     let pluginMethods = promises(
         "palette", "print", "saveFile", "shareFile", "setSecure", "secure", "info", "deviceName", "integrity", "openExternal", "openSettings",
-        "holdForApproval", "releaseApproval", "approvalApp", "openApprovalApp", "haptic", "setBackLayer")
+        "holdForApproval", "releaseApproval", "approvalApp", "openApprovalApp", "haptic", "setBackLayer", "setTabs")
 
     private var exporting: Exporting?
     private var hold = UIBackgroundTaskIdentifier.invalid
@@ -43,6 +43,19 @@ final class DevicePlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// The swipe is the app's own and always on (EdgeSwipe).
     @objc func setBackLayer(_ call: CAPPluginCall) { call.resolve() }
+
+    /// The page's places in the iPhone's own tab bar (TabBar); without labels it goes.
+    @objc func setTabs(_ call: CAPPluginCall) {
+        let labels = (call.getArray("labels") ?? []).compactMap { $0 as? String }
+        let current = call.getInt("current") ?? 0
+        let tint = call.getString("tint").flatMap(UIColor.init(hex:))
+        DispatchQueue.main.async { [weak self] in
+            guard let tabs = (self?.bridge?.viewController?.parent as? RootViewController)?.tabs else { return call.reject("no window", "UNAVAILABLE") }
+            tabs.picked = { self?.notifyListeners("tabPicked", data: ["index": $0]) }
+            if labels.isEmpty { tabs.hide() } else { tabs.show(labels, current: current, tint: tint) }
+            call.resolve()
+        }
+    }
 
     // MARK: - Documents and files
 

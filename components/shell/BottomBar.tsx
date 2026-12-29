@@ -26,15 +26,19 @@
 // the stylesheet it exists (--bottombar-h), which keeps toasts above it. The
 // rail stands beside the shell, which makes room for it ([data-shell]).
 //
+// On the iPhone the bar is iOS's own tab bar, in Liquid Glass, floating over
+// the page (NativeTabs); [data-bottombar] is then only its shade on the page.
+//
 // In the desktop shell the rail's head is part of the window's title bar:
 // the app's mark, at the top app bar's height, and a drag handle like it.
 
 import { M3eFab } from '@m3e/react/fab';
 import { M3eNavBar, M3eNavItem } from '@m3e/react/nav-bar';
+import { useEffect, useRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { DashboardTab } from '@/lib/app-types';
 import { useT } from '@/lib/i18n/react';
-import { IS_ANDROID } from '@/lib/platform';
+import { IS_ANDROID, IS_IOS } from '@/lib/platform';
 import { useFints } from '../FintsProvider';
 import { ChartIcon, GearIcon, HomeIcon, TransferIcon } from '../icons';
 import { cx } from '../ui';
@@ -69,7 +73,14 @@ export function BottomBar({ actions }: { actions: ShellActions }) {
 
   return (
     <>
-      {!subPage && (
+      {!subPage && IS_IOS && (
+        <NativeTabs
+          labels={[tr.common.nav.overview, tr.shell.bottomBar.contracts, tr.common.nav.analysis]}
+          current={PLACES.indexOf(tab)}
+          onPick={(i) => go(PLACES[i])()}
+        />
+      )}
+      {!subPage && !IS_IOS && (
         <div data-bottombar className="relative z-30 shrink-0 bg-[var(--nav-bg)] pb-[env(safe-area-inset-bottom)] sm:hidden">
           <M3eNavBar mode="compact" aria-label={tr.shell.bottomBar.label} className="block h-16">
             {items}
@@ -115,6 +126,25 @@ export function BottomBar({ actions }: { actions: ShellActions }) {
       </nav>
     </>
   );
+}
+
+/** The bar's places, in its order. */
+const PLACES: DashboardTab[] = ['overview', 'contracts', 'analysis'];
+
+/** The iPhone: the places in iOS's own tab bar (mobile/bridges/tabs.ts), and the page's fade beneath it. */
+function NativeTabs({ labels, current, onPick }: { labels: string[]; current: number; onPick: (index: number) => void }) {
+  const pick = useRef(onPick);
+  pick.current = onPick;
+  const names = labels.join('\n');
+  useEffect(() => window.girovoMobile?.tabs?.show(names.split('\n'), current), [names, current]);
+  useEffect(() => {
+    const off = window.girovoMobile?.tabs?.onPick((i) => pick.current(i));
+    return () => {
+      off?.();
+      window.girovoMobile?.tabs?.hide();
+    };
+  }, []);
+  return <div data-bottombar aria-hidden="true" />;
 }
 
 /** Which place is current is the app's to say: M3E would select an item on its own click. */

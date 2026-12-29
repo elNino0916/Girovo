@@ -137,8 +137,9 @@ const TEXT_ZOOM_SCRIPT = `(function(){var d=document.documentElement,p=document.
 // iOS has no such zoom for a web view: the app hands over the scale of the
 // text size chosen in Einstellungen (ios/App/Girovo/TextSize.swift), before
 // the page loads and again whenever it changes. WebKit multiplies every font
-// size by text-size-adjust; --text-zoom is the same for the icons, as above.
-const IOS_TEXT_ZOOM_SCRIPT = `(function(){var d=document.documentElement,set=function(z){z=Number(z);if(!(z>=0.5&&z<=3))z=1;d.style.setProperty('-webkit-text-size-adjust',Math.round(z*100)+'%');if(z!==1)d.style.setProperty('--text-zoom',String(z));else d.style.removeProperty('--text-zoom');};window.__girovoSetTextZoom=set;set(window.__girovoTextZoom||1);})();`;
+// size by text-size-adjust; --text-zoom is the same for the icons, as above. It
+// goes on <body> (app/ios.css): on the root it would grow every rem length too.
+const IOS_TEXT_ZOOM_SCRIPT = `(function(){var d=document.documentElement,set=function(z){z=Number(z);if(!(z>=0.5&&z<=3))z=1;d.style.setProperty('--text-adjust',Math.round(z*100)+'%');if(z!==1)d.style.setProperty('--text-zoom',String(z));else d.style.removeProperty('--text-zoom');};window.__girovoSetTextZoom=set;set(window.__girovoTextZoom||1);})();`;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await requestLocale();

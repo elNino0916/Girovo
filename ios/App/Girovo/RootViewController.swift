@@ -1,12 +1,13 @@
 import UIKit
 
 /// The window's controller: the page (BridgeViewController), the keyboard
-/// it gives way to, and the cover over it in the app switcher.
+/// it gives way to, the tab bar over it, and the cover over it in the app switcher.
 final class RootViewController: UIViewController {
     private let page = BridgeViewController()
     private var bottom: NSLayoutConstraint?
     private var coverView: UIView?
     private let screenGuard = ScreenGuard()
+    let tabs = TabBar()
     private var pagePins: [NSLayoutConstraint] = []
 
     /// Whether this iOS lets the page be kept off screenshots at all.
@@ -17,6 +18,7 @@ final class RootViewController: UIViewController {
         view.backgroundColor = .systemBackground
         addChild(page)
         page.view.translatesAutoresizingMaskIntoConstraints = false
+        tabs.view.translatesAutoresizingMaskIntoConstraints = false
         if let canvas = screenGuard.canvas {
             canvas.frame = view.bounds
             canvas.translatesAutoresizingMaskIntoConstraints = true
@@ -35,6 +37,7 @@ final class RootViewController: UIViewController {
         let covered = bottom?.constant ?? 0
         NSLayoutConstraint.deactivate(pagePins)
         host.insertSubview(page.view, at: 0)
+        host.insertSubview(tabs.view, aboveSubview: page.view)
         screenGuard.canvas?.isHidden = host === view
         let bottom = page.view.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: covered)
         self.bottom = bottom
@@ -43,6 +46,10 @@ final class RootViewController: UIViewController {
             page.view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
             page.view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
             bottom,
+            // Not the page's: the keyboard comes up over the bar.
+            tabs.view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            tabs.view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            tabs.view.bottomAnchor.constraint(equalTo: host.bottomAnchor),
         ]
         NSLayoutConstraint.activate(pagePins)
     }

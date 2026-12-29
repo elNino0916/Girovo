@@ -27,7 +27,7 @@ import { GirovoDevice } from '../native';
 /** Something the back gesture should close: a modal layer, a menu, a listbox. */
 const LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
-function openLayers(): HTMLElement[] {
+export function openLayers(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>(LAYER)).filter((el) => el.getClientRects().length > 0);
 }
 
