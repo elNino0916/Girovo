@@ -14,8 +14,14 @@ and how it works. The plan behind it is the second investigation of
   server's script no longer holds it. The installer brings it as a package,
   Core takes it into the store at the first start, and the server reads it
   from there before it evaluates a route (`desktop/server/modules.ts`).
+- **The kernel** (`lib/kernel`): runs a module's script in a worker of its
+  own and carries calls to it. See "Code modules" below.
+- **The second module**, `girovo-documents`: reads invoices, a PDF's pages
+  and text and a picture's text. It is the first module that runs script. The
+  installer does not bring it: Girovo installs it on request, and it can be
+  removed again.
 - **The app's side** (`src-tauri/src/modules.rs`): which keys a build takes
-  packages from, the start, and seven commands for the page.
+  packages from, the start, and eight commands for the page.
 - **Updates** (`src-tauri/core/src/list.rs`, the repository
   [GirovoModules](https://github.com/elNino0916/GirovoModules)): a module
   gets a newer version without a new Girovo, through its channel's signed
@@ -24,9 +30,11 @@ and how it works. The plan behind it is the second investigation of
 - **The console** (`src-tauri/src/console.rs`, `src-tauri/shell/console.html`):
   the window that comes when a needed module cannot be used.
 
-Not built yet: installing a module Girovo does not have yet, every module
-but the bank directory, Android. Android and `next dev` still read
-`banks-data.json` as before.
+Not built yet: every module but these two, modules written by others,
+Android. Android and `next dev` still read `banks-data.json` as before.
+On Android an invoice is read as before: ML Kit, and Tesseract in the page
+in the F-Droid build (`components/transfer/page-ocr.ts`). `next dev`
+without the desktop shell has no modules, so it reads no PDF.
 
 ## A package
 
@@ -152,7 +160,151 @@ it, or the version in use no longer passes its check. A version marked as
 refused is left out as long as the one in use works. A fresh install
 therefore starts without any download.
 
+## Code modules
+
+A module of the kind `service` brings script that Girovo runs. Its manifest
+says three things more than a data module's:
+
+```json
+"kind": "service",
+"realm": "worker",
+"entry": { "script": "module.js" },
+"provides": { "documents.read": "1.0.0" }
+```
+
+`realm` is where the script runs, and `worker` is the only one.
+`entry.script` is one of the package's files. `provides` names the
+contracts the module offers, each with its version. Core refuses a service
+module that lacks one of the three (`core/src/manifest.rs`). Core runs
+nothing itself: it hands the script out like any other file, held to the
+manifest at every read.
+
+### The kernel
+
+It has two halves. `lib/kernel/host.ts` runs in the page. It starts one
+worker per module the first time one of its contracts is asked for, sends it
+the script, and ends it after three minutes without a call, so a module that
+loaded a large library gives the memory back. `lib/kernel/worker.ts` is
+that worker's script (`module-worker.js`, which
+`scripts/build-kernel.mjs` builds into the desktop export). It closes the
+network off, runs the module's script and calls its `activate(ctx)`.
+
+A module's script is a classic script that leaves `girovoModule` on the
+worker's global, with a function `activate`. A module that does not come
+up within 15 seconds, throws, or offers something other than its manifest
+names is ended, and whoever asked gets `kernel.module-ended`. A call that
+takes longer than its time (two minutes unless the caller gives another) ends
+the module too.
+
+### What a module gets
+
+`ctx`, as `lib/kernel/context.ts` types it (a module copies that file
+into its sources):
+
+| | |
+| --- | --- |
+| `self` | its id, version and realm |
+| `core.api` | Core's version |
+| `provide(contract, methods)` | offers a contract, and only one its manifest names |
+| `files.read(path)` | one file of its own package, as bytes |
+| `log(level, message)` | a line in the page's console |
+
+A call carries plain data. Buffers are handed over instead of copied, so the
+caller's buffer is empty afterwards. A failure is `{ code, message, retry }`
+with `retry` one of `now`, `later` and `never`.
+
+### What a module does not get
+
+The worker has no window, no page, no vault and none of the shell's
+commands. Before the module's script runs, the kernel takes away
+`XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `EventSource`,
+`WebTransport`, `RTCPeerConnection`, `BroadcastChannel`,
+`SharedWorker`, `indexedDB` and `caches`, and lets `fetch`,
+`importScripts`, `Worker` and a `FontFace`'s source take `blob:`
+and `data:` addresses only. A worker the module starts runs the same
+lockdown first.
+
+This lockdown is script. It keeps a first-party module and its libraries from
+reaching the network by accident, and it is no sandbox. Script written to get
+around it can: a dynamic `import()` of an address cannot be closed from
+script, and `fetch` stays writable because a module's own worker has to
+wrap it to hand a library the module's files. A module's signature says who released it and says
+nothing about what its script does. Modules by others need a real boundary
+first, a content security policy for the worker or WebAssembly with
+capabilities.
+
+### Contracts
+
+A feature asks for a contract and never for a module:
+`openContract(status, 'documents.read', 1)` in `lib/kernel/modules.ts`
+finds the module in use that offers the contract at that major version,
+passes its check and has a script. A contract's types are in
+`lib/contracts/`, and a module copies the file into its sources.
+
+A contract's version is `major.minor.patch`. A caller built for major 1
+takes any 1.x. A module that changes what a method takes or gives raises the
+major.
+
+### Installed on request
+
+The installer brings only what Girovo needs to start. Any other module is
+named in the channel's list with its name, its summary and its contracts, so
+Girovo can offer one that is not installed.
+
+A feature that needs a contract nothing offers says so and has
+"Installieren" (`components/transfer/ModuleNeeded.tsx` for an invoice).
+Einstellungen → Updates lists the same modules under "Weitere Module".
+Nothing of a module is fetched before that button is pressed. The install is
+the one an update gets (see "What an install does"), with `store.add` in
+place of `store.update`: the module must not be in use, unless its copy
+no longer passes its check, and a version a way back once refused is taken
+again, since the user asked for it by name. A
+module with script is used at once, without a restart: its worker starts at
+the next call.
+
+"Reparieren" takes a module from the installer's package, and the installer
+brings none of these. A module installed on request whose copy no longer
+passes its check is therefore listed like one that is not installed, and
+its "Reparieren" installs it anew from the list.
+
+### Removing
+
+A module Girovo runs without has "Entfernen" in its information on
+Einstellungen → Updates (`modules_remove`, `store.remove`). A new
+generation leaves it out, its worker is ended, and `current.json` notes it
+as removed, so no installer's package brings it back by itself. Its files
+stay while the way back names them. Installing it again takes the note away.
+
+Girovo starts without such a module as well as with it. A removal from a
+state that ran well therefore still counts as one that ran well, and Core
+never goes back from it by itself. When Core gives up another change that
+came with a removal, it goes back and leaves the removed module out. Only
+the way back the user asks for (the console's "Zurück zum …") brings it
+back.
+Which modules Girovo does not run without is the shell's list (`REQUIRED`
+in `src-tauri/src/modules.rs`).
+
+### The Documents module
+
+`girovo-documents` offers `documents.read` 1.0
+(`lib/contracts/documents-read.ts`): `pdfPages` gives the first pages of
+a PDF, each as a PNG with the text the PDF carries, and `imageText` gives a
+picture's text with a box per line. The module brings pdf.js with its parser,
+the fonts and image decoders pdf.js needs, and Tesseract with German and
+English: 7 MB as a package, 11 MB unpacked. Its sources and its build are in
+GirovoModules (`modules/girovo-documents`). Nothing of it is in this
+repository or in the installer.
+
+pdf.js runs inside the module's worker and draws on an `OffscreenCanvas`.
+Tesseract runs in a worker the module starts from its own files. A file's
+bytes go in, pictures and text come back. The transfer's drop is the only
+caller (`components/transfer/documents.ts`); a GiroCode on a picture is
+still read in the page and needs no module.
+
 ## Making a module
+
+A module the installer brings is made here. One that is installed on request
+is made in GirovoModules alone, sources included.
 
 ```
 modules/<id>/module.json     the manifest without its files
@@ -209,13 +361,14 @@ with it is not built yet.
 
 | Command | What it does |
 | --- | --- |
-| `modules_status` | the modules in use, each `ok`, `missing` or `broken`, with its version, size, file count, publisher, signing key and folder, and whether Girovo can run; Einstellungen → Updates shows it |
+| `modules_status` | the modules in use, each `ok`, `missing` or `broken`, with its version, size, file count, publisher, signing key and folder, the contracts it offers and its script, and whether Girovo can run; Einstellungen → Updates shows it |
 | `module_read {id, path}` | one file of a module in use, as bytes; a refusal is the reason's name |
 | `modules_confirm` | the app's word that it runs on this generation |
 | `modules_repair` | takes the installer's packages again; the "Reparieren" of Einstellungen → Updates |
 | `modules_rollback` | back to the generation before |
-| `modules_check` | reads the channel's module list and answers with the version it names for each module and with the newer ones this copy can take; fetches no package |
-| `modules_install {id}` | fetches the version the last check offered for this module and takes it into use; answers with the state |
+| `modules_check` | reads the channel's module list and answers with the version it names for each module, the newer ones this copy can take, and the modules it has that are not in use here; fetches no package |
+| `modules_install {id, version}` | fetches the version the list offers for this module, a newer one or the module itself when it is not in use, and takes it into use; answers with the state |
+| `modules_remove {id}` | takes a module out of use that Girovo runs without; answers with the state |
 
 ## The console
 
@@ -243,7 +396,8 @@ with the version installed and the newest its channel has, one "Nach Updates
 suchen" for all of them, "Installieren" at a newer version, "Reparieren" at
 a module that does not pass, and an info button that shows what Core knows
 of a module (state, versions, publisher, signature, size, identifier,
-folder). Until 2026-12-29 they had a page "Module" of their own. The desktop
+folder), with "Entfernen" for one Girovo runs without. Under "Weitere
+Module" are the modules the channel has that are not installed. Until 2026-12-29 they had a page "Module" of their own. The desktop
 app has the rows; a phone has no modules yet.
 
 ## Updates
@@ -263,6 +417,8 @@ its package lies:
     {
       "id": "girovo-bankdata-de",
       "version": "1.0.1",
+      "name": { "de": "Bankenverzeichnis Deutschland", "en": "German bank directory" },
+      "summary": { "de": "…", "en": "…" },
       "manifestSha256": "…",
       "core": "^1.0",
       "package": { "url": "https://github.com/elNino0916/GirovoModules/releases/download/…", "size": 59862, "sha256": "…" }
@@ -275,6 +431,12 @@ It is signed like a package, by the channel's key over its exact bytes, behind
 a prefix of its own (`girovo-module-list/1`). A package's signature never
 passes as a list's. The list names its channel, so one signed for Next is not
 taken on another channel. Fields a Core does not know are skipped.
+
+`name`, `summary` and, for a module with script, `provides` repeat
+what the module's manifest says. They are there for a module that is not
+installed, which has no manifest here yet. The modules' repository signs a
+list only when they are the manifest's own. Once a package is fetched, its
+manifest is what counts.
 
 ### Which list
 
@@ -307,8 +469,11 @@ takes packages from. The list's serial is held against the highest seen for
 that channel (`lists.json`): an older list is refused, so nobody can hand
 out a list from before a fix. What is offered is only a newer version of a
 module in use, whose Core range holds, and that the way back has not
-refused. Nothing is offered while the generation in use has never run and
-has none behind it: an update on top of it could not be taken back.
+refused. Beside those the answer names the modules the list has that are not
+in use here, or whose copy in use no longer passes its check, and whose Core
+range holds. Nothing is offered while the
+generation in use has never run and has none behind it: a change on top of
+it could not be taken back.
 
 The request follows no redirect, and it has a minute for all of it.
 
@@ -327,8 +492,9 @@ store and a new generation uses it. The version before stays as the way
 back: a new version Girovo does not start on three times is given up and
 refused, as with any change.
 
-The running app keeps the data it started with. The new version is used
-from the next start, and the page says so.
+The running app keeps the data it started with. A data module's new version
+is used from the next start, and the page says so. A module with script is
+started anew at its next call, so its new version is used at once.
 
 ### Where lists and packages are made
 
@@ -342,8 +508,8 @@ names.
 ### Not built
 
 Lists for Nightly and Stabil (the stable key is not on GitHub),
-a lowest version per module in the list, a date after which a list is too
-old, and installing a module that is not in use yet.
+a lowest version per module in the list, and a date after which a list is
+too old.
 
 ## Where the modules lie
 
@@ -373,8 +539,9 @@ out, or when the store's folder cannot be opened.
   released, pinned by its hash, once that repository has made its first
   release.
 - A list never gets too old by itself. Someone who can hold back the network
-  can keep a copy on an old list; the copy then misses updates and takes
-  nothing wrong.
+  can keep a copy on an old list; the copy then misses updates. A copy that
+  has seen no list yet can be handed an older signed one, and with it an
+  older version of a module's script.
 - A release's packages need the stable key, which is not on GitHub: not built.
 - Core keeps one generation to go back to.
 - Someone who can write into the data folder can point the store at an older
@@ -384,3 +551,14 @@ out, or when the store's folder cannot be opened.
   over the store's own files. Not built.
 - Where unsigned packages are taken (a build from source), nothing bounds how
   large a small package may unpack, beyond the 4 GB a package may hold.
+- The Documents module has run under the kernel in a headless Chrome only: a
+  PDF's pages and text, text recognition, the refusals, the lockdown. Not
+  seen yet: the app's own window, WebKitGTK on Linux (a canvas in a worker),
+  and a PDF with JBIG2 or JPEG 2000 pictures.
+- The worker's lockdown is script. The page sets no content security policy
+  (`tauri.conf.json`, `"csp": null`), so nothing below the script
+  holds a module off the network.
+- A removed module's files stay in the store until the way back no longer
+  names them.
+- A module that fails while it reads shows the drop's usual "nothing found"
+  line. The reason is in the console only.

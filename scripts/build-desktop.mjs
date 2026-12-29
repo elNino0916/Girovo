@@ -19,6 +19,11 @@
 //                                 into its store at the first start
 //                                 (src-tauri/src/modules.rs)
 //
+// Beside the runtime goes module-worker.js (scripts/build-kernel.mjs): the
+// kernel's half that runs a code module in a worker of its own. Reading
+// invoices is such a module now, installed on request, so pdf.js and
+// Tesseract's files are no longer in the page's export.
+//
 // Usage:
 //   node scripts/build-desktop.mjs [--dev] [--runtime-only]
 //   --runtime-only: step 2 to 4 on the last export (quick turns on desktop/),
@@ -29,6 +34,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import { MODULE_WORKER, buildModuleWorker } from './build-kernel.mjs';
 import { ALIASES, noStrayBuiltins, serverOnly, virtualWith } from './build-mobile.mjs';
 import { SEEDS_DIR, buildModules, keyEnvFor, rolesFor } from './build-modules.mjs';
 import { fetchModel } from './fetch-model.mjs';
@@ -117,8 +123,13 @@ for (const [entry, file, guard] of [
   console.log(`  ${file}  ${(bytes / 1024).toFixed(0)} KB`);
 }
 
+await buildModuleWorker(path.join(out, MODULE_WORKER), { dev: DEV });
+console.log(`  ${MODULE_WORKER}  ${(fs.statSync(path.join(out, MODULE_WORKER)).size / 1024).toFixed(0)} KB`);
+
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.cpSync(out, DIST, { recursive: true });
+// Tesseract's files are the F-Droid build's (scripts/ocr-assets.mjs). The desktop reads with the Documents module.
+fs.rmSync(path.join(DIST, 'ocr'), { recursive: true, force: true });
 console.log(`✓ ${path.relative(ROOT, DIST)}`);
 
 // The modules the installer brings, packed now. GIROVO_MODULE_SIGNATURES:

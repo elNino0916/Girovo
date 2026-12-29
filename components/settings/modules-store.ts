@@ -10,9 +10,14 @@
 // The shell looks at it whenever the app's own update check has run, so a
 // user who turned those checks off is asked nothing here either. Nothing but
 // the list is fetched until the user presses "Installieren".
+//
+// The list also names modules that are not in use here: the ones Girovo
+// installs on request, the first time a feature needs what they do, and that
+// "Entfernen" takes out again (docs/modules.md, "Code modules").
 
 import { useSyncExternalStore } from 'react';
-import type { ModuleOffer, ModulesStatus } from '@/types/electron-window';
+import { availableFor, providerOf, stopModule } from '@/lib/kernel/modules';
+import type { ModuleAvailable, ModuleInUse, ModuleOffer, ModulesStatus } from '@/types/electron-window';
 
 /** A look by itself is left out this soon after another: "Nach Updates suchen" looks, and so does the app's check it starts. */
 const LOOKED_JUST_NOW_MS = 5000;
@@ -30,6 +35,8 @@ export type ModulesState = {
   repairFailed: boolean;
   /** Newer versions of modules in use, as the channel's list offers them. */
   offers: ModuleOffer[];
+  /** Modules the channel's list has that are not in use here. One removed in this session stays listed, with no size (0) until a look tells it. */
+  available: ModuleAvailable[];
   /** The version the channel's list names for each module, newer or not; empty until a look has told. */
   newest: Record<string, string>;
   /** The list is being asked for. */
@@ -44,6 +51,10 @@ export type ModulesState = {
   installFailed: { id: string; reason: string } | null;
   /** The modules that got a newer version since the page loaded: it is used from the next start. */
   installed: string[];
+  /** The module being taken out of use. */
+  removing: string | null;
+  /** The module whose removal did not work. */
+  removeFailed: string | null;
   /** The offers that have been looked at in Mitteilungen (offersKey): the bell stops marking them. */
   seen: string | null;
 };
@@ -52,8 +63,8 @@ export type ModulesState = {
 const CHECK_SHOWN_MS = 600;
 
 const SERVER: ModulesState = {
-  status: null, unreadable: false, busy: null, repairFailed: false, offers: [], newest: {}, looking: false, looked: null, lookFailed: false,
-  installing: null, installFailed: null, installed: [], seen: null,
+  status: null, unreadable: false, busy: null, repairFailed: false, offers: [], available: [], newest: {}, looking: false, looked: null, lookFailed: false,
+  installing: null, installFailed: null, installed: [], removing: null, removeFailed: null, seen: null,
 };
 
 let state: ModulesState = SERVER;
@@ -86,6 +97,16 @@ async function read(busy: 'check' | null) {
     await shown;
     set({ status: null, unreadable: true, busy: null });
   }
+}
+
+/** What Core has in use, asked for when this page has not asked yet. Null outside the desktop app and when the modules' folder cannot be opened. */
+export async function currentModules(): Promise<ModulesStatus | null> {
+  if (!hasModulesBridge()) return null;
+  if (!state.status && !state.unreadable) {
+    asked = true;
+    await read(null);
+  }
+  return state.status;
 }
 
 /** Every module in use passes its check. */
@@ -121,7 +142,7 @@ export function lookForModuleUpdates(): Promise<void> {
   const run = ++lookRun;
   look = (async () => {
     try {
-      const { listed, offers } = await bridge.check();
+      const { listed, offers, available } = await bridge.check();
       // Another bridge took this one's place meanwhile (the design preview): its answer is stale.
       if (run !== lookRun) return;
       look = null;
@@ -131,8 +152,9 @@ export function lookForModuleUpdates(): Promise<void> {
         looked: Date.now(),
         lookFailed: false,
         offers,
+        available: available ?? [],
         newest: Object.fromEntries(listed.map((l) => [l.id, l.version])),
-        installFailed: state.installFailed && offers.some((o) => o.id === state.installFailed?.id) ? state.installFailed : null,
+        installFailed: state.installFailed && (offers.some((o) => o.id === state.installFailed?.id) || (available ?? []).some((a) => a.id === state.installFailed?.id)) ? state.installFailed : null,
       });
     } catch {
       if (run !== lookRun) return;
@@ -143,20 +165,101 @@ export function lookForModuleUpdates(): Promise<void> {
   return look;
 }
 
-/** Fetches the version offered for a module and takes it into use. */
+/** Whether the module runs script of its own: the kernel starts it afresh, so a change to it needs no restart of Girovo. */
+const hasCode = (module: ModuleInUse | undefined): boolean => !!module?.script;
+
+/** Fetches the version offered for a module and takes it into use: a newer one of a module in use, or a module that was not in use yet. */
 export async function installModule(id: string, version: string): Promise<void> {
   const bridge = typeof window !== 'undefined' ? window.electronModules : undefined;
-  if (!bridge || state.installing || state.busy) return;
-  set({ installing: id, installFailed: null });
+  if (!bridge || state.installing || state.removing || state.busy) return;
+  set({ installing: id, installFailed: null, removeFailed: null });
   try {
     const status = await bridge.install(id, version);
-    set({ status, unreadable: false, installing: null, offers: state.offers.filter((o) => o.id !== id), installed: [...state.installed.filter((i) => i !== id), id] });
+    // A worker still running the version before ends: the next call starts this one.
+    stopModule(id);
+    const atOnce = hasCode(status.modules.find((m) => m.id === id));
+    set({
+      status,
+      unreadable: false,
+      installing: null,
+      offers: state.offers.filter((o) => o.id !== id),
+      available: state.available.filter((a) => a.id !== id),
+      installed: atOnce ? state.installed.filter((i) => i !== id) : [...state.installed.filter((i) => i !== id), id],
+    });
   } catch (err) {
     const reason = typeof err === 'string' ? err : 'io';
     // The channel offers something else by now: show that instead of a failure.
     const moved = reason === 'changed' || reason === 'missing';
     set({ installing: null, installFailed: moved ? null : { id, reason } });
     if (moved) void lookForModuleUpdates();
+  }
+}
+
+/**
+ * Installs the module that offers `contract`, on the user's word at the
+ * feature that needs it. Looks at the channel's list first when no look has
+ * told of one. Says how it went: 'offline' when the list or the package
+ * could not be had, 'unavailable' when the channel has no such module.
+ */
+export async function installProvider(contract: string, major: number): Promise<'installed' | 'offline' | 'unavailable' | 'failed'> {
+  if (!hasModulesBridge()) return 'unavailable';
+  if (providerOf(state.status, contract, major)) return 'installed';
+  // Twice at most: the channel may offer another version by now than the one the last look told.
+  for (let round = 0; round < 2; round += 1) {
+    let offer = availableFor(state.available, contract, major);
+    if (!offer || round > 0) {
+      await lookForModuleUpdates();
+      offer = availableFor(state.available, contract, major);
+    }
+    if (!offer) return state.lookFailed ? 'offline' : 'unavailable';
+    await installModule(offer.id, offer.version);
+    if (providerOf(state.status, contract, major)) return 'installed';
+    if (state.installFailed) return state.installFailed.reason === 'network' ? 'offline' : 'failed';
+    // Neither installed nor failed: the channel offers something else by now, and a look is under way.
+    await look;
+  }
+  return 'failed';
+}
+
+/**
+ * A module the installer does not bring, whose copy no longer passes its
+ * check: installed anew from the channel's list, which is its repair.
+ */
+export async function reinstallModule(id: string): Promise<void> {
+  if (!hasModulesBridge() || state.installing || state.removing || state.busy) return;
+  const listed = () => state.available.find((a) => a.id === id);
+  if (!listed()) await lookForModuleUpdates();
+  const entry = listed();
+  if (!entry) {
+    set({ installFailed: { id, reason: state.lookFailed ? 'network' : 'unsupported' } });
+    return;
+  }
+  await installModule(id, entry.version);
+}
+
+/** Takes a module out of use that Girovo runs without. It stays listed, to install again. */
+export async function removeModule(id: string): Promise<void> {
+  const bridge = typeof window !== 'undefined' ? window.electronModules : undefined;
+  const module = state.status?.modules.find((m) => m.id === id);
+  if (!bridge || !module || module.required || state.installing || state.removing || state.busy) return;
+  set({ removing: id, removeFailed: null });
+  try {
+    const status = await bridge.remove(id);
+    stopModule(id);
+    // What Core said of it while it was in use is what the list would say: no look is needed to offer it again.
+    const again: ModuleAvailable | null = module.version
+      ? { id, version: state.newest[id] ?? module.version, name: module.name, summary: module.summary, provides: module.provides, bytes: 0 }
+      : null;
+    set({
+      status,
+      unreadable: false,
+      removing: null,
+      offers: state.offers.filter((o) => o.id !== id),
+      available: again ? [...state.available.filter((a) => a.id !== id), again] : state.available,
+      installed: state.installed.filter((i) => i !== id),
+    });
+  } catch {
+    set({ removing: null, removeFailed: id });
   }
 }
 

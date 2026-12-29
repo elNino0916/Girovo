@@ -329,6 +329,8 @@ mod tests {
       files: 0,
       publisher: None,
       dir: None,
+      provides: Default::default(),
+      script: None,
     }
   }
 

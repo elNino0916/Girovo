@@ -116,7 +116,15 @@ export const de = {
       network: 'Download fehlgeschlagen. Versuch es später noch einmal.',
       io: 'Speichern fehlgeschlagen. Nichts wurde geändert.',
       refused: 'Das Update besteht die Prüfung nicht. Nichts wurde geändert.',
+      /** The same for a module that was not installed before. */
+      refusedModule: 'Das Modul besteht die Prüfung nicht. Nichts wurde geändert.',
     },
+    /** Modules the channel has that are not installed: Girovo installs one when a feature needs it, or here. */
+    more: 'Weitere Module',
+    withSize: (summary: string, size: string) => `${summary} (${size})`,
+    /** A module Girovo runs without, in its information. */
+    remove: 'Entfernen',
+    removeFailed: 'Entfernen hat nicht geklappt.',
     /** Mitteilungen: a module's newer version, and the way to Einstellungen → Updates. */
     inboxTitle: (name: string, version: string) => `${name} ${version} ist verfügbar`,
     inboxHint: 'Girovo lädt es erst, wenn du es installierst.',
@@ -127,6 +135,8 @@ export const de = {
     repair: 'Reparieren',
     again: 'Erneut versuchen',
     repairHint: 'Girovo holt es neu aus der Installation.',
+    /** The same for a module the installer does not bring. */
+    reinstallHint: 'Girovo lädt es neu.',
     repairing: 'Girovo repariert es.',
     repairFailed: 'Reparieren hat nicht geholfen. Installiere Girovo neu.',
     problems: {
@@ -139,6 +149,7 @@ export const de = {
     /** A needed module's name when its package cannot say it. */
     names: {
       'girovo-bankdata-de': 'Bankenverzeichnis Deutschland',
+      'girovo-documents': 'Dokumente',
     },
   },
   contact: 'Kontakt',
@@ -590,7 +601,12 @@ export const en: typeof de = {
       network: 'Download failed. Try again later.',
       io: 'Saving failed. Nothing was changed.',
       refused: 'The update does not pass the check. Nothing was changed.',
+      refusedModule: 'The module does not pass the check. Nothing was changed.',
     },
+    more: 'More modules',
+    withSize: (summary, size) => `${summary} (${size})`,
+    remove: 'Remove',
+    removeFailed: 'Removing did not work.',
     inboxTitle: (name: string, version: string) => `${name} ${version} is available`,
     inboxHint: 'Girovo only downloads it when you install it.',
     inboxOpen: 'Go to updates',
@@ -600,6 +616,7 @@ export const en: typeof de = {
     repair: 'Repair',
     again: 'Try again',
     repairHint: 'Girovo takes it from the installation again.',
+    reinstallHint: 'Girovo downloads it again.',
     repairing: 'Girovo is repairing it.',
     repairFailed: 'Repairing did not help. Install Girovo again.',
     problems: {
@@ -611,6 +628,7 @@ export const en: typeof de = {
     },
     names: {
       'girovo-bankdata-de': 'German bank directory',
+      'girovo-documents': 'Documents',
     },
   },
   contact: 'Contact',

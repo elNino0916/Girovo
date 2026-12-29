@@ -22,6 +22,13 @@
 // modules_install fetches one such package and takes it into use. Nothing is
 // fetched but the list before the user asks for a package. A build from
 // source has no channel and asks nobody.
+//
+// A module with code of its own (kind "service", docs/modules.md "Code
+// modules") is not in the installer. The list names it, modules_check says
+// it can be installed, and modules_install fetches it the first time the
+// user asks for what it does. modules_remove takes such a module out again.
+// Its script runs in a worker the page starts (lib/kernel); the shell only
+// hands out its files through module_read, checked like any other.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -29,7 +36,7 @@ use std::time::Duration;
 
 use girovo_core::package::Policy;
 use girovo_core::sign::TrustedKey;
-use girovo_core::store::{Offer, Status, Store};
+use girovo_core::store::{Available, Offer, Status, Store};
 use tauri::Manager;
 
 use crate::edition::{self, Edition};
@@ -276,6 +283,8 @@ pub struct Look {
   pub listed: Vec<Listed>,
   /// Those of them this copy can take: newer than the module in use, and fitting this Core.
   pub offers: Vec<Offer>,
+  /// Those that are not in use here and fit this Core: modules to install on request.
+  pub available: Vec<Available>,
 }
 
 /// Asks girovo.de for this channel's module list and keeps what it offers:
@@ -297,6 +306,7 @@ async fn look(app: &tauri::AppHandle) -> Result<Look, String> {
         channel: Some(channel),
         listed: list.modules.iter().map(|entry| Listed { id: entry.id.clone(), version: entry.version.clone() }).collect(),
         offers: store.offers(&list),
+        available: store.available(&list),
       })
     });
     let look = found.map_err(|problem| {
@@ -322,7 +332,8 @@ pub async fn modules_check(app: tauri::AppHandle, window: tauri::WebviewWindow) 
   look(&app).await
 }
 
-/// Fetches `version` of the module `id` and takes it into use: only on the
+/// Fetches `version` of the module `id` and takes it into use, as an update
+/// of a module in use or as a module that was not in use before: only on the
 /// user's word, only from the modules' repository, and only the very file
 /// the signed list names. The list is asked again first, so what is
 /// installed is what the channel offers now and not what it offered at the
@@ -335,13 +346,18 @@ pub async fn modules_install(app: tauri::AppHandle, window: tauri::WebviewWindow
   }
   let modules = app.state::<Modules>();
   let _one = modules.network.lock().await;
-  let offer = look(&app).await?.offers.into_iter().find(|offer| offer.id == id).ok_or_else(|| "missing".to_owned())?;
-  if offer.version != version {
+  let found = look(&app).await?;
+  // An update of a module in use, or a module that is not in use yet.
+  let (entry, fresh) = match found.offers.into_iter().find(|offer| offer.id == id) {
+    Some(offer) => (offer.entry, false),
+    None => (found.available.into_iter().find(|available| available.id == id).ok_or_else(|| "missing".to_owned())?.entry, true),
+  };
+  if entry.version != version {
     return Err("changed".into());
   }
-  let package = &offer.entry.package;
+  let package = &entry.package;
   if !from_the_repository(&package.url) {
-    eprintln!("[modules] {} {} lies outside the modules' repository", offer.id, offer.version);
+    eprintln!("[modules] {} {} lies outside the modules' repository", entry.id, entry.version);
     return Err("content".into());
   }
   let within = STALL + Duration::from_secs(package.size / SLOWEST_BYTES_PER_SECOND);
@@ -349,12 +365,40 @@ pub async fn modules_install(app: tauri::AppHandle, window: tauri::WebviewWindow
   let app = app.clone();
   tauri::async_runtime::spawn_blocking(move || {
     let modules = app.state::<Modules>();
-    let generation = modules.store()?.update(&offer.entry, &bytes).map_err(|problem| {
-      eprintln!("[modules] {} {} was not taken: {problem}", offer.id, offer.version);
+    let store = modules.store()?;
+    let taken = if fresh { store.add(&entry, &bytes) } else { store.update(&entry, &bytes) };
+    let generation = taken.map_err(|problem| {
+      eprintln!("[modules] {} {} was not taken: {problem}", entry.id, entry.version);
       problem.code.name().to_owned()
     })?;
-    eprintln!("[modules] {} {} is in use, generation {}", offer.id, offer.version, generation.n);
-    modules.offers.lock().unwrap_or_else(|e| e.into_inner()).retain(|left| left.id != offer.id);
+    eprintln!("[modules] {} {} is in use, generation {}", entry.id, entry.version, generation.n);
+    modules.offers.lock().unwrap_or_else(|e| e.into_inner()).retain(|left| left.id != entry.id);
+    modules.status()
+  })
+  .await
+  .map_err(|_| "io".to_owned())?
+}
+
+/// Takes the module `id` out of use, on the user's word: never one Girovo
+/// does not run without ("unsupported"). The state before stays as the way
+/// back. Answers with the state afterwards.
+#[tauri::command]
+pub async fn modules_remove(app: tauri::AppHandle, window: tauri::WebviewWindow, id: String) -> Result<Status, String> {
+  if window.label() != "main" {
+    return Err("denied".into());
+  }
+  let modules = app.state::<Modules>();
+  // Not around a look or an install: both work out what is in use.
+  let _one = modules.network.lock().await;
+  let app = app.clone();
+  tauri::async_runtime::spawn_blocking(move || {
+    let modules = app.state::<Modules>();
+    let generation = modules.store()?.remove(&id, &REQUIRED).map_err(|problem| {
+      eprintln!("[modules] {id} was not removed: {problem}");
+      problem.code.name().to_owned()
+    })?;
+    eprintln!("[modules] {id} is out of use, generation {}", generation.n);
+    modules.offers.lock().unwrap_or_else(|e| e.into_inner()).retain(|left| left.id != id);
     modules.status()
   })
   .await

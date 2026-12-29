@@ -293,6 +293,7 @@ pub fn run() {
       modules::modules_rollback,
       modules::modules_check,
       modules::modules_install,
+      modules::modules_remove,
       model::model_read,
       model::model_open,
       model::model_run,

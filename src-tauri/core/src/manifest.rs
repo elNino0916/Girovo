@@ -144,6 +144,16 @@ pub struct Manifest {
 
 pub const PLATFORMS: [&str; 4] = ["any", "windows-x64", "linux-x64", "android"];
 
+/// The realm a service module's script runs in: a worker of its own, with no bridge to the shell.
+pub const REALM_WORKER: &str = "worker";
+
+/// What a service module runs: one script among its own files.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ServiceEntry {
+  script: String,
+}
+
 /// The platform this build runs on, by a manifest's names.
 pub fn this_platform() -> &'static str {
   if cfg!(target_os = "windows") {
@@ -250,6 +260,20 @@ impl Manifest {
       }
     }
 
+    if self.kind == Kind::Service {
+      // A code module says what it runs, where, and what that offers: Core starts nothing it would have to guess at.
+      if self.realm.as_deref() != Some(REALM_WORKER) {
+        return Err(bad("a service module names its realm, \"worker\""));
+      }
+      let script = self.script().ok_or_else(|| bad("a service module names the script it runs"))?;
+      if self.file(&script).is_none() {
+        return Err(bad(format!("the script \"{script}\" is not among the module's files")));
+      }
+      if self.provides.is_empty() {
+        return Err(bad("a service module offers at least one contract"));
+      }
+    }
+
     if self.files.len() + self.external.len() > zip::MAX_ENTRIES - 2 {
       return Err(bad("too many files"));
     }
@@ -300,6 +324,14 @@ impl Manifest {
 
   pub fn file(&self, path: &str) -> Option<&FileEntry> {
     self.files.iter().find(|f| f.path == path)
+  }
+
+  /// The script a service module runs, a path among its files; None for every other kind.
+  pub fn script(&self) -> Option<String> {
+    if self.kind != Kind::Service {
+      return None;
+    }
+    serde_json::from_value::<ServiceEntry>(self.entry.clone()?).ok().map(|entry| entry.script)
   }
 
   /// The name in `lang`, else in English, else in whatever language there is.
@@ -376,6 +408,37 @@ pub(crate) mod tests {
     for id in ["", "Girovo", "girovo_fints", "girovo--fints", "-girovo", "girovo-", "1girovo", "girovo/fints", "../girovo"] {
       assert!(with(|v| v["id"] = json!(id)).is_err(), "{id}");
     }
+  }
+
+  #[test]
+  fn a_service_module_says_what_it_runs_and_offers() {
+    let service = |change: &dyn Fn(&mut Value)| {
+      with(|v| {
+        v["id"] = json!("girovo-documents");
+        v["kind"] = json!("service");
+        v["realm"] = json!("worker");
+        v["entry"] = json!({ "script": "module.js" });
+        v["provides"] = json!({ "documents.read": "1.0.0" });
+        v["files"][0]["path"] = json!("module.js");
+        change(v);
+      })
+    };
+    let manifest = service(&|_| {}).unwrap();
+    assert_eq!((manifest.kind, manifest.script().as_deref()), (Kind::Service, Some("module.js")));
+    assert!(service(&|v| v["realm"] = json!("page")).is_err());
+    assert!(service(&|v| {
+      v.as_object_mut().unwrap().remove("realm");
+    })
+    .is_err());
+    assert!(service(&|v| v["entry"] = json!({ "script": "other.js" })).is_err(), "a script that is not among the files");
+    assert!(service(&|v| v["entry"] = json!({ "script": "module.js", "args": [] })).is_err());
+    assert!(service(&|v| v["entry"] = json!("module.js")).is_err());
+    assert!(service(&|v| {
+      v.as_object_mut().unwrap().remove("provides");
+    })
+    .is_err());
+    // A data package runs nothing, whatever it says there.
+    assert_eq!(parse(&sample()).unwrap().script(), None);
   }
 
   #[test]

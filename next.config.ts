@@ -42,13 +42,12 @@ const nextConfig: NextConfig = {
       // loads the preview from here (GIROVO_DEV_SERVER, capacitor.config.js).
       ? { pageExtensions: ['tsx'], distDir: '.next-android-dev', allowedDevOrigins: ['10.0.2.2'] }
       : {}),
-  // The desktop's invoice reading (components/transfer/desktop-read.ts) is
-  // loaded on demand, but a dynamic import still makes a chunk: on the phone,
-  // which draws a PDF with Android's PdfRenderer, pdf.js is an empty module.
-  // Tesseract's loader stays: the F-Droid build, without ML Kit, reads an
-  // invoice's text with it (its files are in that APK alone).
-  ...(isAndroidBuild
-    ? { turbopack: { resolveAlias: { 'pdfjs-dist': './mobile/desktop-only.ts' } } }
+  // Tesseract in the page (components/transfer/page-ocr.ts) is how the
+  // F-Droid build, without ML Kit, reads an invoice's text. It is loaded on
+  // demand, but a dynamic import still makes a chunk: on the desktop, which
+  // reads with the Documents module, Tesseract's loader is an empty module.
+  ...(isDesktopBuild
+    ? { turbopack: { resolveAlias: { 'tesseract.js': './desktop/phone-only.ts' } } }
     : {}),
   // Printed documents name the generator and its version, so the client needs
   // the one number that is otherwise only in package.json.

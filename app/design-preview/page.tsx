@@ -21,7 +21,7 @@
 //                  &second=linked|loggedOut|remembered   a second bank in the view (Weitere Bank anmelden)
 //                  &update=available|ready|…  a fake desktop updater (./updater.ts)
 //                  &publisher=notInstalled|trusted|invalid|expired|mismatch  MT-Media als Herausgeber (./publisher.ts)
-//                  &modules=ok|broken|missing|stuck|unreadable  Core's modules for Einstellungen → Updates (./modules.ts)
+//                  &modules=ok|broken|missing|stuck|unreadable|update|more|documents  Core's modules for Einstellungen → Updates (./modules.ts)
 //                  &gemma=absent|partial|downloading|ready|error|nano  Girovo AI's model (./gemma.ts)
 //                  &api=consent|consent-unknown|consent-mcp|apps  the Girovo API's dialog or its apps (./api.ts);
 //                       with view=settings&page=api, Einstellungen → Girovo API

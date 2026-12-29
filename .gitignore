@@ -24,7 +24,7 @@ dist/
 /public/mobile-runtime.js
 /public/mobile-server.js
 
-# The desktop's invoice reading, copied from node_modules (scripts/ocr-assets.mjs)
+# Tesseract's files for the F-Droid build, copied from node_modules (scripts/ocr-assets.mjs)
 /public/ocr/
 # Tesseract's files for the F-Droid APK, copied from public/ocr by scripts/build-android.mjs
 /android/app/src/fdroid/assets/

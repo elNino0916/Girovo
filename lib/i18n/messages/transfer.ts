@@ -130,6 +130,17 @@ export const de = {
       nothingRead: 'Kein GiroCode und keine IBAN gefunden. Nimm ein scharfes Bild der ganzen Rechnung.',
       notEpc: 'Das ist kein GiroCode für eine Überweisung in Euro.',
     },
+    /** The desktop reads PDFs and photos with a module it installs on request (components/transfer/ModuleNeeded.tsx). `size` is empty until a look has told it. */
+    module: {
+      needs: (name: string, size: string) => (size ? `Zum Lesen fehlt das Modul ${name} (${size}).` : `Zum Lesen fehlt das Modul ${name}.`),
+      needsOne: 'Zum Lesen fehlt ein Modul.',
+      install: 'Installieren',
+      installing: 'Girovo lädt und prüft es.',
+      offline: 'Download fehlgeschlagen. Versuch es später noch einmal.',
+      unavailable: 'Für diese Version gibt es das Modul nicht.',
+      failed: 'Installieren hat nicht geklappt. Nichts wurde geändert.',
+      again: 'Erneut versuchen',
+    },
   },
   /** One wording for the hint under Betrag and the warning on Prüfen. */
   funds: {
@@ -581,6 +592,16 @@ export const en: typeof de = {
       noCode: 'No GiroCode found. Use a sharp image of the whole code.',
       nothingRead: 'No GiroCode or IBAN found. Use a sharp image of the whole invoice.',
       notEpc: 'This is not a GiroCode for a transfer in euros.',
+    },
+    module: {
+      needs: (name, size) => (size ? `Reading this needs the ${name} module (${size}).` : `Reading this needs the ${name} module.`),
+      needsOne: 'Reading this needs another module.',
+      install: 'Install',
+      installing: 'Girovo is downloading and checking it.',
+      offline: 'Download failed. Try again later.',
+      unavailable: 'This version has no such module.',
+      failed: 'Installing did not work. Nothing was changed.',
+      again: 'Try again',
     },
   },
   funds: {

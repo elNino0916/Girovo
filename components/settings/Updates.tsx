@@ -14,20 +14,25 @@
 // here ("Reparieren"). Each module's info button opens what Core knows of it
 // (docs/modules.md).
 //
+// "Weitere Module" lists what the channel has that is not installed: the
+// modules Girovo installs on request, the first time a feature needs one.
+// They can be installed here as well. A module Girovo runs without has
+// "Entfernen" in its information; it then stands under "Weitere Module" again.
+//
 // The Play build has neither the updater nor modules: only Google Play's row,
 // while Play has a newer version.
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { fmtBytes } from '@/lib/format';
 import { rich, useLocale, useT } from '@/lib/i18n/react';
-import type { ModuleInUse } from '@/types/electron-window';
+import type { ModuleAvailable, ModuleInUse } from '@/types/electron-window';
 import { PlayUpdateRow } from '../android/AndroidSettings';
 import { AlertCircleIcon, ArchiveIcon, CheckCircleIcon, DownloadIcon, InfoIcon, RefreshIcon } from '../icons';
 import { BrandName, BrandPlate } from '../shell/BrandMark';
 import { fmtSince } from '../shell/session';
 import { Button, Dialog, IconButton, Spinner, cx } from '../ui';
 import { hasNewer, isReady, updates, useUpdates } from '../updates/store';
-import { checkModules, hasModulesBridge, installModule, openOffers, passes, repairModules, useModules } from './modules-store';
+import { checkModules, hasModulesBridge, installModule, openOffers, passes, reinstallModule, removeModule, repairModules, useModules } from './modules-store';
 import { SettingItem, SettingsGroup, SwitchItem } from './rows';
 import { EarlyUpdatesRow, FromFileRow, UpdateChannelRow } from './UpdateChannel';
 
@@ -42,6 +47,11 @@ export function UpdatesPage() {
   // The module whose information is open; it stays named while its dialog closes.
   const [info, setInfo] = useState<{ id: string; open: boolean } | null>(null);
   const withModules = hasModulesBridge();
+  // A module that was removed has no information left: its dialog does not come back when it is installed again.
+  const inUse = modules.status?.modules;
+  useEffect(() => {
+    if (info && inUse && !inUse.some((mod) => mod.id === info.id)) setInfo(null);
+  }, [info, inUse]);
   if (!state && !withModules) {
     return (
       <SettingsGroup>
@@ -50,7 +60,7 @@ export function UpdatesPage() {
     );
   }
 
-  const { status, unreadable, busy, repairFailed, installing, installFailed, installed, newest, looking, looked, lookFailed } = modules;
+  const { status, unreadable, busy, repairFailed, installing, installFailed, installed, newest, looking, looked, lookFailed, available, removing, removeFailed } = modules;
   const offers = openOffers(modules);
   // What the channel has for Girovo: a newer version, or the way back to an
   // older one (after leaving a preview channel), which is no update.
@@ -63,7 +73,8 @@ export function UpdatesPage() {
   const checkedAt = state?.checkedAt ?? looked;
   const pct = state && state.total > 0 ? Math.min(100, Math.floor((state.received / state.total) * 100)) : 0;
 
-  const nameOf = (mod: ModuleInUse) => mod.name[locale] || mod.name.de || (m.names as Record<string, string>)[mod.id] || mod.id;
+  const nameOf = (mod: ModuleInUse | ModuleAvailable) => mod.name[locale] || mod.name.de || (m.names as Record<string, string>)[mod.id] || mod.id;
+  const whyNot = (reason: string, fresh: boolean) => (reason === 'network' ? m.installFailed.network : reason === 'io' ? m.installFailed.io : fresh ? m.installFailed.refusedModule : m.installFailed.refused);
   const problemOf = (mod: ModuleInUse) => (m.problems as Record<string, string>)[mod.problem ?? 'missing'] ?? m.problems.content;
 
   // What the page says first, by what needs the user most.
@@ -96,6 +107,8 @@ export function UpdatesPage() {
     head = { icon: <InfoIcon />, title: words.status.never, summary: withModules && lookFailed ? words.status.modulesUnknown : undefined };
   }
 
+  // A module in use whose copy no longer passes is listed to install anew: it has its row above.
+  const more = available.filter((mod) => !status?.modules.some((used) => used.id === mod.id));
   const check = () => {
     if (state) void updates.check();
     if (withModules) checkModules();
@@ -112,7 +125,7 @@ export function UpdatesPage() {
           summary={head.summary}
           alert={head.alert}
           trailing={(
-            <Button variant="secondary" size="sm" iconLeft={<RefreshIcon size={16} />} disabled={searching || !!busy || !!installing} onClick={check}>
+            <Button variant="secondary" size="sm" iconLeft={<RefreshIcon size={16} />} disabled={searching || !!busy || !!installing || !!removing} onClick={check}>
               {t.shell.checkForUpdates}
             </Button>
           )}
@@ -144,12 +157,15 @@ export function UpdatesPage() {
           // A newer version is offered only for a module that passes: a broken one is repaired first.
           const offer = good ? offers.find((o) => o.id === mod.id) : undefined;
           const failed = offer && installFailed?.id === mod.id ? installFailed.reason : null;
+          // The installer brings the modules Girovo needs. Any other is repaired by installing it anew.
+          const anew = !good && !mod.required;
+          const anewFailed = anew && installFailed?.id === mod.id ? installFailed.reason : null;
           const name = nameOf(mod);
           // The list's version is "Neueste" when this copy can take it or already has it.
           // One it cannot take (an older one, or one for a newer Girovo) is not shown as a goal nobody can reach.
           const listed = newest[mod.id] ?? null;
           const newestShown = offer ? offer.version : listed === mod.version ? listed : null;
-          const repairWord = repairFailed ? m.again : m.repair;
+          const repairWord = (anew ? anewFailed : repairFailed) ? m.again : m.repair;
           const installWord = failed ? m.again : m.install;
           return (
             <SettingItem
@@ -157,23 +173,31 @@ export function UpdatesPage() {
               icon={<ArchiveIcon />}
               title={name}
               alert={!good}
-              summary={!good
+              summary={anew
+                ? `${problemOf(mod)}. ${installing === mod.id ? m.installing : anewFailed ? whyNot(anewFailed, true) : m.reinstallHint}`
+                : !good
                 ? `${problemOf(mod)}. ${busy === 'repair' ? m.repairing : repairFailed ? m.repairFailed : m.repairHint}`
                 : installing === mod.id
                   ? <span role="status">{m.installing}</span>
                   : failed
-                    ? <span role="status">{failed === 'network' ? m.installFailed.network : failed === 'io' ? m.installFailed.io : m.installFailed.refused}</span>
-                    : <Versions installed={mod.version} newest={newestShown} newer={!!offer} />}
+                    ? <span role="status">{whyNot(failed, false)}</span>
+                    : removeFailed === mod.id
+                      ? <span role="status">{m.removeFailed}</span>
+                      : <Versions installed={mod.version} newest={newestShown} newer={!!offer} />}
               // A version installed just now is used from the next start.
               below={good && !offer && installed.includes(mod.id) ? <span className="block text-[14px] leading-5 text-ink-2">{m.afterRestart}</span> : undefined}
               trailing={(
                 <span className="flex items-center gap-1">
-                  {!good ? (
-                    <Button variant="secondary" size="sm" aria-label={words.actionFor(repairWord, name)} busy={busy === 'repair'} disabled={!!busy || !!installing} onClick={() => void repairModules()}>
+                  {anew ? (
+                    <Button variant="secondary" size="sm" aria-label={words.actionFor(repairWord, name)} busy={installing === mod.id} disabled={!!busy || !!installing || !!removing} onClick={() => void reinstallModule(mod.id)}>
+                      {repairWord}
+                    </Button>
+                  ) : !good ? (
+                    <Button variant="secondary" size="sm" aria-label={words.actionFor(repairWord, name)} busy={busy === 'repair'} disabled={!!busy || !!installing || !!removing} onClick={() => void repairModules()}>
                       {repairWord}
                     </Button>
                   ) : offer ? (
-                    <Button variant="secondary" size="sm" aria-label={words.actionFor(installWord, name)} busy={installing === mod.id} disabled={!!installing || !!busy} onClick={() => void installModule(mod.id, offer.version)}>
+                    <Button variant="secondary" size="sm" aria-label={words.actionFor(installWord, name)} busy={installing === mod.id} disabled={!!installing || !!busy || !!removing} onClick={() => void installModule(mod.id, offer.version)}>
                       {installWord}
                     </Button>
                   ) : null}
@@ -186,6 +210,36 @@ export function UpdatesPage() {
           );
         })}
       </SettingsGroup>
+
+      {withModules && !unreadable && more.length > 0 && (
+        <SettingsGroup title={m.more}>
+          {more.map((mod) => {
+            const name = nameOf(mod);
+            const failed = installFailed?.id === mod.id ? installFailed.reason : null;
+            const what = mod.summary[locale] || mod.summary.de || '';
+            // The size is not known of a module removed just now, until the next look.
+            const size = mod.bytes > 0 ? fmtBytes(mod.bytes) : '';
+            const installWord = failed ? m.again : m.install;
+            return (
+              <SettingItem
+                key={mod.id}
+                icon={<ArchiveIcon />}
+                title={name}
+                summary={installing === mod.id
+                  ? <span role="status">{m.installing}</span>
+                  : failed
+                    ? <span role="status">{whyNot(failed, true)}</span>
+                    : what && size ? m.withSize(what, size) : what || size || undefined}
+                trailing={(
+                  <Button variant="secondary" size="sm" aria-label={words.actionFor(installWord, name)} busy={installing === mod.id} disabled={!!installing || !!busy || !!removing} onClick={() => void installModule(mod.id, mod.version)}>
+                    {installWord}
+                  </Button>
+                )}
+              />
+            );
+          })}
+        </SettingsGroup>
+      )}
 
       {state && (
         <SettingsGroup title={words.how}>
@@ -207,6 +261,9 @@ export function UpdatesPage() {
           problem={shown.state !== 'ok' ? problemOf(shown) : null}
           newest={openOffers(modules).find((o) => o.id === shown.id)?.version ?? (newest[shown.id] === shown.version ? shown.version : null)}
           onClose={() => setInfo((now) => now && { ...now, open: false })}
+          // Only a module Girovo runs without, and not while another change is under way.
+          onRemove={shown.required || installing || busy ? undefined : () => void removeModule(shown.id)}
+          removing={removing === shown.id}
         />
       )}
     </>
@@ -261,8 +318,10 @@ function AutoCheckRow() {
 }
 
 /** What Core knows of one module: its versions, who made and signed it, how large it is and where it lies. */
-function ModuleInfo({ open, module: mod, name, problem, newest, onClose }: {
+function ModuleInfo({ open, module: mod, name, problem, newest, onClose, onRemove, removing }: {
   open: boolean; module: ModuleInUse; name: string; problem: string | null; newest: string | null; onClose: () => void;
+  /** Takes the module out of use; missing for one Girovo needs. */
+  onRemove?: () => void; removing: boolean;
 }) {
   const t = useT();
   const { locale } = useLocale();
@@ -277,7 +336,12 @@ function ModuleInfo({ open, module: mod, name, problem, newest, onClose }: {
       icon={<ArchiveIcon size={20} />}
       title={name}
       description={mod.summary[locale] || mod.summary.de || undefined}
-      actions={<Button variant="primary" data-autofocus onClick={onClose}>{t.common.close}</Button>}
+      actions={(
+        <>
+          {onRemove && <Button variant="secondary" busy={removing} onClick={onRemove}>{t.settings.modulesPage.remove}</Button>}
+          <Button variant="primary" data-autofocus disabled={removing} onClick={onClose}>{t.common.close}</Button>
+        </>
+      )}
     >
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-[14px] leading-5">
           <dt className={label}>{rows.state}</dt>

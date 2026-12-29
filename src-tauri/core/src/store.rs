@@ -41,8 +41,9 @@ use crate::{CORE_API, Code, Problem, Result, hex};
 
 /// How often a generation may start without the app calling it good before the one before it comes back.
 pub const UNCONFIRMED_STARTS: u32 = 3;
-/// The kinds this Core can put to use. The others install once Core can run them.
-const USABLE_KINDS: [Kind; 1] = [Kind::Data];
+/// The kinds this Core can put to use: files a module reads, and script the
+/// app's kernel runs in a worker. The others install once Core can run them.
+const USABLE_KINDS: [Kind; 2] = [Kind::Data, Kind::Service];
 const GENERATIONS_KEPT: usize = 10;
 /// No generation Core writes comes near it; a file numbered higher is not counted.
 const MAX_GENERATION: u64 = 1 << 53;
@@ -83,6 +84,9 @@ struct State {
   refused: BTreeMap<String, Vec<String>>,
   #[serde(default)]
   rolled_back: Option<RolledBack>,
+  /// Modules the user took out: a seed does not bring one back by itself.
+  #[serde(default)]
+  removed: Vec<String>,
 }
 
 /// The highest serial of each channel's module list seen so far (lists.json).
@@ -104,6 +108,23 @@ pub struct Offer {
   /// The package's size.
   pub bytes: u64,
   /// The list's entry: what the package fetched has to be.
+  #[serde(skip)]
+  pub entry: Entry,
+}
+
+/// A module the channel's list has that is not in use here: one to install on request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Available {
+  pub id: String,
+  pub version: String,
+  /// Its name and what it is, as the list says them.
+  pub name: Texts,
+  pub summary: Texts,
+  /// Contract → version it offers, as the list says.
+  pub provides: BTreeMap<String, String>,
+  /// The package's size.
+  pub bytes: u64,
   #[serde(skip)]
   pub entry: Entry,
 }
@@ -149,6 +170,10 @@ pub struct ModuleStatus {
   pub publisher: Option<String>,
   /// The folder its files lie in; None when no version of it is in use.
   pub dir: Option<String>,
+  /// Contract → the version of it this module offers.
+  pub provides: BTreeMap<String, String>,
+  /// The script a service module runs, a path among its files.
+  pub script: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -507,6 +532,11 @@ impl Store {
   }
 
   fn activate_locked(&self, changes: &[(String, Option<String>)], reason: &str) -> Result<Generation> {
+    self.change_locked(changes, reason, &|_| {})
+  }
+
+  /// `activate`, with `mark` having its say on what is written down beside the new generation.
+  fn change_locked(&self, changes: &[(String, Option<String>)], reason: &str, mark: &dyn Fn(&mut State)) -> Result<Generation> {
     let state = self.state();
     let before = state.as_ref().and_then(|s| self.generation(s.generation));
     let mut modules = before.as_ref().map(|g| g.modules.clone()).unwrap_or_default();
@@ -546,25 +576,25 @@ impl Store {
     };
     let generation = Generation { format: "girovo-generation".to_owned(), v: 1, n, created: now(), reason: reason.to_owned(), modules };
     replace(&self.generation_path(generation.n), serde_json::to_string_pretty(&generation).unwrap_or_default().as_bytes())?;
-    self.write_state(&State {
-      format: "girovo-store".to_owned(),
-      v: 1,
-      generation: generation.n,
-      confirmed: false,
-      starts: 0,
-      previous,
-      refused: state.map(|s| s.refused).unwrap_or_default(),
-      rolled_back: None,
-    })?;
+    let (refused, mut removed) = state.map(|s| (s.refused, s.removed)).unwrap_or_default();
+    // A module put to use is no longer one the user took out.
+    removed.retain(|id| !generation.modules.contains_key(id));
+    let mut next = State { format: "girovo-store".to_owned(), v: 1, generation: generation.n, confirmed: false, starts: 0, previous, refused, rolled_back: None, removed };
+    mark(&mut next);
+    self.write_state(&next)?;
     Ok(generation)
   }
 
-  /// Back to the generation before, with what the left one brought marked as refused.
-  fn roll_back(&self, state: &State) -> Option<RolledBack> {
+  /// Back to the generation before, with what the left one brought marked as
+  /// refused. A way back the user `asked` for undoes a removal too. One Core
+  /// takes by itself leaves out what the user took out: a module removed on
+  /// purpose does not come back because another change did not start.
+  fn roll_back(&self, state: &State, asked: bool) -> Option<RolledBack> {
     let to = state.previous?;
     let (left, back) = (self.generation(state.generation), self.generation(to)?);
-    // The way back has to work itself.
-    if back.modules.iter().any(|(id, version)| self.verify(id, version).is_err()) {
+    // The way back has to work itself. A module the user took out is left out again below, so its copy is not asked.
+    let stays_out = |id: &String| !asked && state.removed.contains(id);
+    if back.modules.iter().any(|(id, version)| !stays_out(id) && self.verify(id, version).is_err()) {
       return None;
     }
     let mut refused = state.refused.clone();
@@ -579,8 +609,19 @@ impl Store {
       }
     }
     let rolled_back = RolledBack { from: state.generation, to, at: now() };
-    let next = State { generation: to, confirmed: true, starts: 0, previous: None, refused, rolled_back: Some(rolled_back.clone()), ..state.clone() };
+    let again: Vec<String> = if asked { Vec::new() } else { state.removed.iter().filter(|id| back.modules.contains_key(*id)).cloned().collect() };
+    let removed = state.removed.iter().filter(|id| !back.modules.contains_key(*id) || again.contains(id)).cloned().collect();
+    let next = State { generation: to, confirmed: true, starts: 0, previous: None, refused, rolled_back: Some(rolled_back.clone()), removed, ..state.clone() };
     self.write_state(&next).ok()?;
+    if !again.is_empty() {
+      let changes: Vec<(String, Option<String>)> = again.into_iter().map(|id| (id, None)).collect();
+      let told = rolled_back.clone();
+      // When this cannot be written the module is in use again, and Einstellungen → Updates shows it.
+      let _ = self.change_locked(&changes, "remove", &|state| {
+        state.confirmed = true;
+        state.rolled_back = Some(told.clone());
+      });
+    }
     Some(rolled_back)
   }
 
@@ -595,7 +636,7 @@ impl Store {
     }
     state.starts = state.starts.saturating_add(1);
     if state.starts > UNCONFIRMED_STARTS
-      && let Some(rolled_back) = self.roll_back(&state)
+      && let Some(rolled_back) = self.roll_back(&state, false)
     {
       return Some(rolled_back);
     }
@@ -618,7 +659,7 @@ impl Store {
   pub fn rollback(&self) -> Result<RolledBack> {
     let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
     let state = self.state().ok_or_else(|| missing("no modules are in use yet"))?;
-    self.roll_back(&state).ok_or_else(|| missing("there is no earlier state to go back to"))
+    self.roll_back(&state, true).ok_or_else(|| missing("there is no earlier state to go back to"))
   }
 
   /// Takes the packages in `dir` (the ones the installer brought) into use
@@ -657,7 +698,9 @@ impl Store {
       let planned = changes.iter().find(|(planned, _)| *planned == id).and_then(|(_, v)| v.as_deref()).and_then(Version::parse);
       // A refused version stays out while the module works without it, and
       // while the module is not in use at all: the way back took it out.
-      if planned.is_some_and(|p| p >= version) || (works && !newer) || (refused && (works || used.is_none())) {
+      // A module the user took out stays out until they install it again.
+      let taken_out = used.is_none() && state.as_ref().is_some_and(|s| s.removed.contains(&id));
+      if planned.is_some_and(|p| p >= version) || (works && !newer) || (refused && (works || used.is_none())) || taken_out {
         continue;
       }
       match self.install_locked(&mut package) {
@@ -752,20 +795,111 @@ impl Store {
       .collect()
   }
 
+  /// What `list` has that is not in use here and fits this Core: the
+  /// modules to install on request. One that is in use and no longer passes
+  /// its check is among them, since installing it anew is its repair where
+  /// no installer brings it. Nothing while a change could not be taken back.
+  pub fn available(&self, list: &List) -> Vec<Available> {
+    let state = self.state();
+    if !Self::has_way_back(state.as_ref()) {
+      return Vec::new();
+    }
+    let in_use = state.as_ref().and_then(|s| self.generation(s.generation)).map(|g| g.modules).unwrap_or_default();
+    let core = Version::parse(CORE_API).unwrap_or_else(|| Version::new(0, 0, 0));
+    list
+      .modules
+      .iter()
+      .filter(|entry| in_use.get(&entry.id).is_none_or(|version| self.verify(&entry.id, version).is_err()))
+      .filter(|entry| entry.core.as_deref().is_none_or(|range| Range::parse(range).is_some_and(|r| r.holds(&core))))
+      .map(|entry| Available {
+        id: entry.id.clone(),
+        version: entry.version.clone(),
+        name: entry.name.clone(),
+        summary: entry.summary.clone(),
+        provides: entry.provides.clone(),
+        bytes: entry.package.size,
+        entry: entry.clone(),
+      })
+      .collect()
+  }
+
+  /// The package fetched for `entry`, opened: it has to be the file the list
+  /// names and a package this build accepts in its own right.
+  fn fetched<'a>(&self, entry: &Entry, bytes: &'a [u8]) -> Result<Package<Cursor<&'a [u8]>>> {
+    let other = |detail: &str| Problem::new(Code::Content, format!("{} {}: {detail}", entry.id, entry.version));
+    if bytes.len() as u64 != entry.package.size || hex(&Sha256::digest(bytes)) != entry.package.sha256 {
+      return Err(other("the file fetched is not the package the list names"));
+    }
+    let package = Package::open(Cursor::new(bytes), &self.policy)?;
+    if package.manifest.id != entry.id || package.manifest.version != entry.version || hex(&Sha256::digest(&package.manifest_bytes)) != entry.manifest_sha256 {
+      return Err(other("the package is another than the list names"));
+    }
+    // What the list said the module offers is what the user was shown: the package has to offer just that.
+    if !entry.provides.is_empty() && entry.provides != package.manifest.provides {
+      return Err(other("the package offers something else than the list names"));
+    }
+    Ok(package)
+  }
+
+  /// Takes the package fetched for `entry` into use as a module that was
+  /// not in use before, or whose copy in use no longer passes its check: what
+  /// "Installieren" at a feature does. The user asked for it by name, so a
+  /// version a way back left behind is taken again. The new generation
+  /// starts unconfirmed, with the one before as the way back.
+  pub fn add(&self, entry: &Entry, bytes: &[u8]) -> Result<Generation> {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    let mut package = self.fetched(entry, bytes)?;
+    let state = self.state();
+    if !Self::has_way_back(state.as_ref()) {
+      return Err(Problem::new(Code::Unsupported, "the modules in use have not run yet: a module added now could not be taken out again"));
+    }
+    // Without the generation in use, the new one would name this module alone.
+    let Some(current) = state.as_ref().and_then(|s| self.generation(s.generation)) else {
+      return Err(missing("the modules in use cannot be read"));
+    };
+    if current.modules.get(&entry.id).is_some_and(|version| self.verify(&entry.id, version).is_ok()) {
+      return Err(Problem::new(Code::Unsupported, format!("{} is in use already", entry.id)));
+    }
+    let (id, version) = self.install_locked(&mut package)?;
+    self.change_locked(&[(id.clone(), Some(version.clone()))], "add", &|state| {
+      if let Some(versions) = state.refused.get_mut(&id) {
+        versions.retain(|refused| *refused != version);
+      }
+      state.refused.retain(|_, versions| !versions.is_empty());
+    })
+  }
+
+  /// Takes a module out of use: what "Entfernen" does. Never one of
+  /// `required`, which Girovo does not run without. The generation before
+  /// stays as the way back, and its files stay as long as that names them.
+  /// A seed does not bring the module back; installing it again does.
+  /// Girovo starts without the module as well as with it, so a state that
+  /// ran well still counts as one: Core never goes back from a removal by
+  /// itself.
+  pub fn remove(&self, id: &str, required: &[&str]) -> Result<Generation> {
+    let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+    if required.contains(&id) {
+      return Err(Problem::new(Code::Unsupported, format!("Girovo does not run without {id}")));
+    }
+    if !self.current().is_some_and(|g| g.modules.contains_key(id)) {
+      return Err(missing(format!("{id} is not in use")));
+    }
+    let ran_well = self.state().is_some_and(|state| state.confirmed);
+    self.change_locked(&[(id.to_owned(), None)], "remove", &|state| {
+      if !state.removed.iter().any(|removed| removed == id) {
+        state.removed.push(id.to_owned());
+      }
+      state.confirmed = ran_well;
+    })
+  }
+
   /// Takes the package fetched for `entry` into use: it has to be the file
   /// the list names, a package this build accepts in its own right, and newer
   /// than what is in use. The new generation starts unconfirmed, with the
   /// one before as the way back.
   pub fn update(&self, entry: &Entry, bytes: &[u8]) -> Result<Generation> {
     let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
-    let other = |detail: &str| Problem::new(Code::Content, format!("{} {}: {detail}", entry.id, entry.version));
-    if bytes.len() as u64 != entry.package.size || hex(&Sha256::digest(bytes)) != entry.package.sha256 {
-      return Err(other("the file fetched is not the package the list names"));
-    }
-    let mut package = Package::open(Cursor::new(bytes), &self.policy)?;
-    if package.manifest.id != entry.id || package.manifest.version != entry.version || hex(&Sha256::digest(&package.manifest_bytes)) != entry.manifest_sha256 {
-      return Err(other("the package is another than the list names"));
-    }
+    let mut package = self.fetched(entry, bytes)?;
     let state = self.state();
     if !Self::has_way_back(state.as_ref()) {
       return Err(Problem::new(Code::Unsupported, "the modules in use have not run yet: an update now could not be taken back"));
@@ -814,7 +948,24 @@ impl Store {
       .map(|id| {
         let required = required.contains(&id.as_str());
         let Some(version) = in_use.get(&id) else {
-          return ModuleStatus { id, version: None, name: Texts::new(), summary: Texts::new(), kind: None, state: "missing", problem: Some(Code::Missing.name()), detail: None, signed_by: None, required, bytes: 0, files: 0, publisher: None, dir: None };
+          return ModuleStatus {
+            id,
+            version: None,
+            name: Texts::new(),
+            summary: Texts::new(),
+            kind: None,
+            state: "missing",
+            problem: Some(Code::Missing.name()),
+            detail: None,
+            signed_by: None,
+            required,
+            bytes: 0,
+            files: 0,
+            publisher: None,
+            dir: None,
+            provides: BTreeMap::new(),
+            script: None,
+          };
         };
         match self.verify(&id, version) {
           Ok(installed) => ModuleStatus {
@@ -835,6 +986,8 @@ impl Store {
             files: installed.manifest.files.len() as u64,
             publisher: Some(installed.manifest.publisher.name.clone()),
             dir: Some(installed.dir.display().to_string()),
+            provides: installed.manifest.provides.clone(),
+            script: installed.manifest.script(),
           },
           Err(problem) => ModuleStatus {
             // Where it should lie: the place to look when it does not pass.
@@ -852,6 +1005,8 @@ impl Store {
             bytes: 0,
             files: 0,
             publisher: None,
+            provides: BTreeMap::new(),
+            script: None,
           },
         }
       })
@@ -1103,15 +1258,16 @@ mod tests {
     fs::write(dir.join("c-garbage.gvm"), b"not an archive").unwrap();
     fs::write(dir.join("d-good.gvm"), bank_package("1.0.0", b"[1]", Some(&f.next))).unwrap();
     fs::write(dir.join("readme.txt"), b"not a package").unwrap();
-    let service = crate::package::tests::MODULE.replace("\"data\"", "\"service\"").replace(BANKS, "girovo-fints");
-    fs::write(dir.join("e-service.gvm"), build(&service, &[("dist/fints.js", b"x")], Some(&f.next))).unwrap();
+    // A kind this Core does not run yet.
+    let interface = crate::package::tests::MODULE.replace("\"data\"", "\"interface\"").replace(BANKS, "girovo-interface");
+    fs::write(dir.join("e-interface.gvm"), build(&interface, &[("index.html", b"x")], Some(&f.next))).unwrap();
     let future = crate::package::tests::MODULE.replace("^1.0", "^2.0").replace(BANKS, "girovo-later");
     fs::write(dir.join("f-future.gvm"), build(&future, &[("a.json", b"x")], Some(&f.next))).unwrap();
 
     let seeded = store.seed(&dir);
     assert_eq!(changed(&seeded), [(BANKS, "1.0.0")]);
     let codes: Vec<(&str, Code)> = seeded.problems.iter().map(|(name, problem)| (name.as_str(), problem.code)).collect();
-    assert_eq!(codes, [("a-unsigned.gvm", Code::Signature), ("b-foreign.gvm", Code::Signature), ("c-garbage.gvm", Code::Archive), ("e-service.gvm", Code::Unsupported), ("f-future.gvm", Code::Unsupported)]);
+    assert_eq!(codes, [("a-unsigned.gvm", Code::Signature), ("b-foreign.gvm", Code::Signature), ("c-garbage.gvm", Code::Archive), ("e-interface.gvm", Code::Unsupported), ("f-future.gvm", Code::Unsupported)]);
     assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
     assert!(store.current().unwrap().modules.keys().eq([BANKS]));
   }
@@ -1506,6 +1662,226 @@ mod tests {
 
   fn listed(channel: &str, serial: u64, version: &str, package: &[u8], core: Option<&str>) -> List {
     crate::list::parse(&crate::list::tests::list_for(channel, serial, BANKS, version, package, core)).unwrap()
+  }
+
+  const DOCS: &str = "girovo-documents";
+
+  /// A code module: a script and a file it reads.
+  fn docs_package(version: &str, signer: &SecretKey) -> Vec<u8> {
+    let module = format!(
+      r#"{{
+        "format": "girovo-package", "formatVersion": 1, "id": "girovo-documents", "version": "{version}",
+        "kind": "service", "platform": "any", "realm": "worker", "entry": {{ "script": "module.js" }},
+        "name": {{ "de": "Dokumente", "en": "Documents" }},
+        "publisher": {{ "id": "mt-media", "name": "MT-Media" }},
+        "requires": {{ "core": "^1.0" }},
+        "provides": {{ "documents.read": "1.0.0" }}
+      }}"#
+    );
+    build(&module, &[("module.js", b"girovoModule = {}"), ("ocr/deu.traineddata", b"words")], Some(signer))
+  }
+
+  /// A list offering the code module, saying of it what a list says of a module not installed.
+  fn docs_listed(serial: u64, version: &str, package: &[u8]) -> List {
+    let mut list: serde_json::Value = serde_json::from_slice(&crate::list::tests::list_for("next", serial, DOCS, version, package, Some("^1.0"))).unwrap();
+    list["modules"][0]["name"] = serde_json::json!({ "de": "Dokumente", "en": "Documents" });
+    list["modules"][0]["provides"] = serde_json::json!({ "documents.read": "1.0.0" });
+    crate::list::parse(&serde_json::to_vec(&list).unwrap()).unwrap()
+  }
+
+  #[test]
+  fn a_module_not_in_use_is_available_and_added_on_request() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = docs_package("1.0.0", &f.next);
+    let list = docs_listed(1, "1.0.0", &package);
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    // Nothing is put on a first generation that never ran.
+    assert_eq!(store.available(&list), []);
+    assert_eq!(store.add(&list.modules[0], &package).unwrap_err().code, Code::Unsupported);
+    store.confirm().unwrap();
+
+    let available = store.available(&list);
+    assert_eq!(available.iter().map(|a| (a.id.as_str(), a.version.as_str(), a.name.get("de").map(String::as_str), a.provides.get("documents.read").map(String::as_str), a.bytes)).collect::<Vec<_>>(), [(DOCS, "1.0.0", Some("Dokumente"), Some("1.0.0"), package.len() as u64)]);
+    // It is no update of anything, and one for another Core is not available.
+    assert_eq!(store.offers(&list), []);
+    let mut other_core = list.clone();
+    other_core.modules[0].core = Some("^2.0".to_owned());
+    assert_eq!(store.available(&other_core), []);
+    // A file that is not the one the list names is not taken.
+    assert_eq!(store.add(&list.modules[0], &docs_package("1.0.1", &f.next)).unwrap_err().code, Code::Content);
+
+    let generation = store.add(&list.modules[0], &package).unwrap();
+    assert_eq!((generation.reason.as_str(), generation.modules.len()), ("add", 2));
+    assert_eq!(store.read(DOCS, "module.js").unwrap(), b"girovoModule = {}");
+    assert_eq!(store.read(DOCS, "ocr/deu.traineddata").unwrap(), b"words");
+    let status = store.status(&[BANKS]);
+    let docs = status.modules.iter().find(|m| m.id == DOCS).unwrap();
+    assert_eq!((docs.state, docs.kind.as_deref(), docs.script.as_deref(), docs.provides.get("documents.read").map(String::as_str), docs.required), ("ok", Some("service"), Some("module.js"), Some("1.0.0"), false));
+    assert!(status.usable && status.previous == Some(1));
+    // In use now: neither available nor added a second time.
+    assert_eq!(store.available(&list), []);
+    assert_eq!(store.add(&list.modules[0], &package).unwrap_err().code, Code::Unsupported);
+    // A newer version of it is an update like any other.
+    let newer = docs_package("1.0.1", &f.next);
+    let list = docs_listed(2, "1.0.1", &newer);
+    assert_eq!(store.offers(&list).iter().map(|o| (o.id.as_str(), o.version.as_str())).collect::<Vec<_>>(), [(DOCS, "1.0.1")]);
+    store.update(&list.modules[0], &newer).unwrap();
+    assert_eq!(store.status(&[BANKS]).modules.iter().find(|m| m.id == DOCS).unwrap().version.as_deref(), Some("1.0.1"));
+  }
+
+  #[test]
+  fn a_removed_module_stays_out_until_it_is_installed_again() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = docs_package("1.0.0", &f.next);
+    let list = docs_listed(1, "1.0.0", &package);
+    let seeds = f.seeds("a", "1.0.0", b"[1]");
+    store.seed(&seeds);
+    store.confirm().unwrap();
+    store.add(&list.modules[0], &package).unwrap();
+    store.confirm().unwrap();
+
+    // Girovo does not run without the bank directory, and nothing is removed that is not there.
+    assert_eq!(store.remove(BANKS, &[BANKS]).unwrap_err().code, Code::Unsupported);
+    assert_eq!(store.remove("girovo-nothing", &[BANKS]).unwrap_err().code, Code::Missing);
+    let generation = store.remove(DOCS, &[BANKS]).unwrap();
+    assert_eq!((generation.reason.as_str(), generation.modules.contains_key(DOCS)), ("remove", false));
+    assert_eq!(store.read(DOCS, "module.js").unwrap_err().code, Code::Missing);
+    assert!(store.status(&[BANKS]).usable && store.status(&[BANKS]).modules.iter().all(|m| m.id != DOCS));
+    assert_eq!(store.remove(DOCS, &[BANKS]).unwrap_err().code, Code::Missing);
+    // The list has it to install again.
+    assert_eq!(store.available(&list).len(), 1);
+    // An installer that brings it does not put it back, nor does a repair.
+    fs::write(seeds.join(format!("{DOCS}-1.0.0.gvm")), &package).unwrap();
+    assert_eq!(store.seed(&seeds), Seeded::default());
+    assert_eq!(store.repair(&seeds), Seeded::default());
+    assert_eq!(store.read(DOCS, "module.js").unwrap_err().code, Code::Missing);
+    // Its files stay while the way back names them, and go once nothing does.
+    store.tidy();
+    assert!(store.package_dir(DOCS, "1.0.0").exists());
+
+    // Installed again, it is back, and a seed may keep it current from then on.
+    store.add(&list.modules[0], &package).unwrap();
+    assert_eq!(store.read(DOCS, "module.js").unwrap(), b"girovoModule = {}");
+    store.confirm().unwrap();
+    fs::write(seeds.join(format!("{DOCS}-1.0.1.gvm")), docs_package("1.0.1", &f.next)).unwrap();
+    assert_eq!(changed(&store.seed(&seeds)), [(DOCS, "1.0.1")]);
+  }
+
+  #[test]
+  fn a_removal_holds_when_core_goes_back_by_itself() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = docs_package("1.0.0", &f.next);
+    let list = docs_listed(1, "1.0.0", &package);
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm().unwrap();
+    store.add(&list.modules[0], &package).unwrap();
+    store.confirm().unwrap();
+
+    // Removed from a state that ran well: the starts after it count nothing.
+    store.remove(DOCS, &[BANKS]).unwrap();
+    for _ in 0..UNCONFIRMED_STARTS + 2 {
+      assert_eq!(store.begin_start(), None);
+    }
+    assert_eq!(store.read(DOCS, "module.js").unwrap_err().code, Code::Missing);
+    store.add(&list.modules[0], &package).unwrap();
+    store.confirm().unwrap();
+
+    // An update that never starts, with the module removed on top of it: Core
+    // goes back to the bank directory before, and the module stays out.
+    let newer = bank_package("1.0.1", b"[1,2]", Some(&f.next));
+    store.update(&listed("next", 2, "1.0.1", &newer, None).modules[0], &newer).unwrap();
+    store.remove(DOCS, &[BANKS]).unwrap();
+    for _ in 0..UNCONFIRMED_STARTS {
+      assert_eq!(store.begin_start(), None);
+    }
+    assert!(store.begin_start().is_some());
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    assert_eq!(store.read(DOCS, "module.js").unwrap_err().code, Code::Missing);
+    let state = store.state().unwrap();
+    assert!(state.confirmed && state.removed == [DOCS.to_owned()] && state.rolled_back.is_some());
+    assert!(store.status(&[BANKS]).usable);
+    // The way back the user asks for still brings it back.
+    store.rollback().unwrap();
+    assert_eq!(store.read(DOCS, "module.js").unwrap(), b"girovoModule = {}");
+    store.confirm().unwrap();
+
+    // The same with the module's copy spoilt before it was removed: Core still gets back.
+    let newest = bank_package("1.0.2", b"[1,2,3]", Some(&f.next));
+    store.update(&listed("next", 3, "1.0.2", &newest, None).modules[0], &newest).unwrap();
+    fs::write(store.package_dir(DOCS, "1.0.0").join("files").join("module.js"), b"something else").unwrap();
+    store.remove(DOCS, &[BANKS]).unwrap();
+    for _ in 0..UNCONFIRMED_STARTS {
+      assert_eq!(store.begin_start(), None);
+    }
+    assert!(store.begin_start().is_some());
+    assert_eq!(store.read(BANKS, "banks.json").unwrap(), b"[1]");
+    assert!(store.status(&[BANKS]).usable && store.status(&[BANKS]).modules.iter().all(|m| m.id != DOCS));
+  }
+
+  #[test]
+  fn a_module_in_use_that_no_longer_passes_is_installed_anew() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = docs_package("1.0.0", &f.next);
+    let list = docs_listed(1, "1.0.0", &package);
+    let seeds = f.seeds("a", "1.0.0", b"[1]");
+    store.seed(&seeds);
+    store.confirm().unwrap();
+    store.add(&list.modules[0], &package).unwrap();
+    store.confirm().unwrap();
+    assert_eq!(store.available(&list), []);
+
+    fs::write(store.package_dir(DOCS, "1.0.0").join("files").join("module.js"), b"something else").unwrap();
+    assert!(store.read(DOCS, "module.js").is_err());
+    // No installer brings it, so a repair does not help. The list does.
+    store.repair(&seeds);
+    assert!(store.read(DOCS, "module.js").is_err());
+    assert_eq!(store.available(&list).len(), 1);
+    store.add(&list.modules[0], &package).unwrap();
+    assert_eq!(store.read(DOCS, "module.js").unwrap(), b"girovoModule = {}");
+    assert_eq!(store.available(&list), []);
+  }
+
+  #[test]
+  fn a_package_that_offers_something_else_than_its_list_says_is_not_taken() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = docs_package("1.0.0", &f.next);
+    let mut list = docs_listed(1, "1.0.0", &package);
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm().unwrap();
+    list.modules[0].provides.insert("accounts.read".to_owned(), "1.0.0".to_owned());
+    assert_eq!(store.add(&list.modules[0], &package).unwrap_err().code, Code::Content);
+    assert!(store.read(DOCS, "module.js").is_err());
+  }
+
+  #[test]
+  fn the_way_back_undoes_a_removal_and_an_addition() {
+    let f = Fixture::new();
+    let store = f.store();
+    let package = docs_package("1.0.0", &f.next);
+    let list = docs_listed(1, "1.0.0", &package);
+    store.seed(&f.seeds("a", "1.0.0", b"[1]"));
+    store.confirm().unwrap();
+    // Added and never called good: the starts lead back to the state without it.
+    store.add(&list.modules[0], &package).unwrap();
+    for _ in 0..UNCONFIRMED_STARTS {
+      assert_eq!(store.begin_start(), None);
+    }
+    assert!(store.begin_start().is_some());
+    assert_eq!(store.read(DOCS, "module.js").unwrap_err().code, Code::Missing);
+    // Asked for by name, it is taken again all the same.
+    assert_eq!(store.available(&list).len(), 1);
+    store.add(&list.modules[0], &package).unwrap();
+    store.confirm().unwrap();
+    // Removed, then the way back: it is in use again, and no longer counts as taken out.
+    store.remove(DOCS, &[BANKS]).unwrap();
+    store.rollback().unwrap();
+    assert_eq!(store.read(DOCS, "module.js").unwrap(), b"girovoModule = {}");
+    assert!(store.state().unwrap().removed.is_empty());
   }
 
   #[test]

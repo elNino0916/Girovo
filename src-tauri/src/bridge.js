@@ -131,13 +131,18 @@
   // Core's modules (src/modules.rs, docs/modules.md): what is in use and how
   // each fares, for Einstellungen → Updates, and taking the installer's
   // packages again. Each answers with the state. check looks at the
-  // channel's module list and answers with what is newer; install fetches
-  // one such package, only when the user asked for it.
+  // channel's module list and answers with what is newer and what can be
+  // installed; install fetches one such package, only when the user asked
+  // for it; remove takes a module out that Girovo runs without. read hands
+  // out one file of a module in use, checked against its signed manifest:
+  // how the page's kernel gets a code module's script (lib/kernel).
   define('electronModules', {
     status: function () { return invoke('modules_status'); },
     repair: function () { return invoke('modules_repair'); },
     check: function () { return invoke('modules_check'); },
     install: function (id, version) { return invoke('modules_install', { id: String(id), version: String(version) }); },
+    remove: function (id) { return invoke('modules_remove', { id: String(id) }); },
+    read: function (id, path) { return invoke('module_read', { id: String(id), path: String(path) }); },
   });
 
   // MT-Media as the publisher (src/publisher_cert.rs, Windows only): the

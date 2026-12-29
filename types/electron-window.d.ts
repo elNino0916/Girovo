@@ -91,6 +91,23 @@ export type ModuleInUse = {
   publisher: string | null;
   /** The folder its files lie in; null when no version of it is in use. */
   dir: string | null;
+  /** Contract → the version of it this module offers. */
+  provides: Record<string, string>;
+  /** The script a code module runs, a path among its files; null for a module without code. */
+  script: string | null;
+};
+
+/** A module the channel's list has that is not in use here (src-tauri/core/src/store.rs Available). */
+export type ModuleAvailable = {
+  id: string;
+  version: string;
+  /** Its name and what it is, by language, as the list says them. */
+  name: Record<string, string>;
+  summary: Record<string, string>;
+  /** Contract → the version of it the module offers. */
+  provides: Record<string, string>;
+  /** The package's size. */
+  bytes: number;
 };
 
 /** A newer version of a module in use, as its channel's list offers it (src-tauri/core/src/store.rs Offer). */
@@ -111,6 +128,8 @@ export type ModulesLook = {
   listed: { id: string; version: string }[];
   /** Those this copy can take: newer than the module in use. */
   offers: ModuleOffer[];
+  /** Those that are not in use here: modules to install on request. */
+  available: ModuleAvailable[];
 };
 
 /** The modules in use and how they fare (src-tauri/core/src/store.rs Status). */
@@ -510,6 +529,10 @@ declare global {
       check: () => Promise<ModulesLook>;
       /** Fetches this version of the module, when the channel still offers it, and takes it into use; answers with the state afterwards. Rejects with the reason's name ("changed" and "missing" when the channel offers something else by now). */
       install: (id: string, version: string) => Promise<ModulesStatus>;
+      /** Takes a module out of use that Girovo runs without; answers with the state afterwards. Rejects with the reason's name ("unsupported" for one Girovo needs). */
+      remove: (id: string) => Promise<ModulesStatus>;
+      /** One file of a module in use, checked against its signed manifest. Rejects with the reason's name ("missing", "content", …). */
+      read: (id: string, path: string) => Promise<ArrayBuffer>;
     };
     /** MT-Media as the publisher (src-tauri/src/publisher_cert.rs), Windows only. */
     electronPublisherCert?: {

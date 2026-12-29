@@ -24,7 +24,8 @@ pub mod zip;
 use std::fmt;
 
 /// The version of what Core offers modules. A manifest's `requires.core` is a range over it.
-pub const CORE_API: &str = "1.0.0";
+/// 1.1: modules with code of their own (kind "service", run in a worker), installed on request and removable.
+pub const CORE_API: &str = "1.1.0";
 
 /// Why a package, a manifest or a stored module was refused. `code` is what
 /// the console's texts hang on; `detail` is for the log and never shown alone.

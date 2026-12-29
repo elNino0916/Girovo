@@ -9,6 +9,11 @@
 // (android/…/ScannerPlugin.java), which hands back the code's text and no
 // picture. It also reads a PDF — the phone draws its first pages as images.
 //
+// On the desktop a PDF's pages and a picture's text come from the Documents
+// module (documents.ts). It is installed on request: where it is missing the
+// drop says so and offers it (ModuleNeeded.tsx), and reads the file once it
+// is there. A GiroCode on a picture needs no module.
+//
 // What a code may fill in is decided by parseEpcPayload: only a SEPA credit
 // transfer, only in euros, only to an IBAN whose checksum holds. Anything it
 // fills goes through the same review step as typed values.
@@ -22,6 +27,7 @@ import { IS_ANDROID } from '@/lib/platform';
 import { readQrFromBlob } from '@/lib/qr-read';
 import { AlertTriangleIcon, QrIcon, ScanIcon } from '../icons';
 import { Button, Spinner, cx } from '../ui';
+import { ModuleNeeded } from './ModuleNeeded';
 
 /**
  * Why a scan came to nothing: not an image (on Android: nor a PDF), no code
@@ -55,10 +61,10 @@ export type InvoicePage = {
 type PageLines = { text: string; lines: { text: string; box?: Box }[]; width: number; height: number };
 
 /**
- * A picture's text: the phone's text recognition, Tesseract on the desktop
- * (desktop-read.ts) — and on a phone without the former, which is how the
- * F-Droid build reads: it carries Tesseract's files instead of ML Kit. Where
- * neither is there, nothing.
+ * A picture's text: the phone's text recognition, the Documents module on
+ * the desktop (documents.ts), and Tesseract in the page on a phone without
+ * the former, which is how the F-Droid build reads: it carries Tesseract's
+ * files instead of ML Kit (page-ocr.ts). Where neither is there, nothing.
  */
 async function pictureText(image: Blob): Promise<PageLines | null> {
   if (IS_ANDROID) {
@@ -66,18 +72,21 @@ async function pictureText(image: Blob): Promise<PageLines | null> {
     if (!result) return null;
     if (!('unavailable' in result)) return result;
     try {
-      return await (await import('./desktop-read')).imageText(image);
+      return await (await import('./page-ocr')).imageText(image);
     } catch {
       return null; // a Play or GitHub build on a phone without Play services: no Tesseract files either
     }
   }
-  const { imageText } = await import('./desktop-read');
+  const { imageText } = await import('./documents');
   return imageText(image);
 }
 
+/** Whether a reading failed because no module in use reads documents (documents.ts DocumentsMissing). */
+const documentsMissing = (err: unknown): boolean => (err as { name?: string } | null)?.name === 'DocumentsMissing';
+
 /**
  * A page's text and what a transfer can take from it; null when nothing.
- * `known` is the text a PDF carries itself (the desktop's pdf.js): read as it
+ * `known` is the text a PDF carries itself (the desktop's Documents module): read as it
  * is, without character recognition — unless the page is a scan without any.
  */
 async function readInvoicePage(
@@ -102,7 +111,9 @@ async function readInvoicePage(
 export type ScanState =
   | { status: 'idle' }
   | { status: 'reading' }
-  | { status: 'error'; problem: ScanProblem };
+  | { status: 'error'; problem: ScanProblem }
+  /** The desktop: this file needs the Documents module, which is not in use. */
+  | { status: 'module'; file: File };
 
 /** The first image among pasted or dropped files/items, if any. */
 export function imageFromTransfer(data: DataTransfer | null): File | null {
@@ -143,7 +154,7 @@ export function useGiroCodeReader(
   const readFile = useCallback(async (file: File | null | undefined) => {
     const mine = ++gen.current;
     const pdf = file?.type === 'application/pdf';
-    // A PDF's pages: the phone's PdfRenderer, or pdf.js on the desktop.
+    // A PDF's pages: the phone's PdfRenderer, or the Documents module on the desktop.
     const phonePdf = IS_ANDROID && pdf ? window.girovoMobile?.pdfPages : undefined;
     if (!file || (!file.type.startsWith('image/') && !phonePdf && !(pdf && !IS_ANDROID))) {
       setScan({ status: 'error', problem: 'notAnImageOrPdf' });
@@ -156,7 +167,7 @@ export function useGiroCodeReader(
     let texts: (PageLines | null)[] = [];
     try {
       if (pdf && !IS_ANDROID) {
-        const read = await (await import('./desktop-read')).pdfPages(file);
+        const read = await (await import('./documents')).pdfPages(file);
         pages = read.map((p) => p.image);
         texts = read.map((p) => p.text);
       } else {
@@ -167,13 +178,25 @@ export function useGiroCodeReader(
         text = await readQrFromBlob(image);
         if (text || mine !== gen.current) break;
       }
-    } catch {
+    } catch (err) {
+      if (documentsMissing(err)) {
+        if (mine === gen.current) setScan({ status: 'module', file });
+        return;
+      }
       text = null;
     }
     if (mine !== gen.current) return;
     if (!text && deliverInvoice.current && pages[0]) {
       // No GiroCode: the first page's text, read on this device.
-      const invoice = await readInvoicePage(pages[0], ownRef.current, texts[0], file.name || undefined).catch(() => null);
+      let invoice: Awaited<ReturnType<typeof readInvoicePage>> = null;
+      try {
+        invoice = await readInvoicePage(pages[0], ownRef.current, texts[0], file.name || undefined);
+      } catch (err) {
+        if (documentsMissing(err)) {
+          if (mine === gen.current) setScan({ status: 'module', file });
+          return;
+        }
+      }
       if (mine !== gen.current) return;
       if (!invoice) { setScan({ status: 'error', problem: 'nothingRead' }); return; }
       setScan({ status: 'idle' });
@@ -380,6 +403,7 @@ export function GiroCodeDrop({
         }}
       />
       <span className="sr-only" role="status">{reading ? words.readingStatus : ''}</span>
+      {scan.status === 'module' && <ModuleNeeded onInstalled={() => onFile(scan.file)} />}
       {scan.status === 'error' && (
         <p id={errorId} role="alert" className="mt-2 flex items-start gap-1.5 text-[13.5px] leading-snug font-semibold text-red">
           <AlertTriangleIcon size={16} className="mt-px" />

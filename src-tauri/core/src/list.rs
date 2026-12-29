@@ -15,11 +15,14 @@
 //! Fields this Core does not know are skipped, so more can be said later
 //! without a new format.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::sign::{self, Signer, TrustedKey};
 use crate::version::Version;
+use crate::manifest::Texts;
 use crate::{Code, Problem, Result, json, manifest};
 
 pub const FORMAT: &str = "girovo-module-list";
@@ -48,6 +51,16 @@ pub struct Entry {
   #[serde(default)]
   pub core: Option<String>,
   pub package: PackageFile,
+  /// The module's name and what it is, by language, as its manifest says
+  /// them: what is shown of a module that is not installed yet.
+  #[serde(default)]
+  pub name: Texts,
+  #[serde(default)]
+  pub summary: Texts,
+  /// Contract → version, as its manifest offers them: how Girovo finds the
+  /// module to offer when a feature asks for a contract nothing in use has.
+  #[serde(default)]
+  pub provides: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -251,6 +264,13 @@ pub(crate) mod tests {
     assert!(change(&|_| {}).is_ok());
     // A field this Core does not know is skipped.
     assert!(change(&|v| v["modules"][0]["floor"] = "1.0.0".into()).is_ok());
+    // What a list says of a module beyond where it lies.
+    let said = change(&|v| {
+      v["modules"][0]["name"] = serde_json::json!({ "de": "Bankenverzeichnis" });
+      v["modules"][0]["provides"] = serde_json::json!({ "bankdata.directory": "1.0.0" });
+    })
+    .unwrap();
+    assert_eq!((said.modules[0].name.get("de").map(String::as_str), said.modules[0].provides.len(), said.modules[0].summary.len()), (Some("Bankenverzeichnis"), 1, 0));
     assert!(change(&|v| v["formatVersion"] = 2.into()).is_err());
     assert!(change(&|v| v["channel"] = "".into()).is_err());
     assert!(change(&|v| v["modules"][0]["id"] = "../x".into()).is_err());
