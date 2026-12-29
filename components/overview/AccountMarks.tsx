@@ -11,6 +11,13 @@ import { AccountTypeIcon } from '../icons';
 import { cx } from '../ui';
 
 /**
+ * The one cell is as big as the plate allows, never as the mark would like:
+ * without it a mark taller than wide (Sparkasse) grew past the plate's foot
+ * and was cut off there.
+ */
+const FIT = 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]';
+
+/**
  * The account's kind on the booking rows' disc (Container High, the variant
  * ink) — and, with accounts at more than one bank, the bank's mark on its
  * edge: a compact logo on its white plate, else the brand's chip.
@@ -58,6 +65,7 @@ export function BankDisc({ entry, logoFile, className }: { entry: BankEntry; log
       data-on-dark={logo?.onDark}
       className={cx(
         'grid size-10 shrink-0 place-items-center overflow-hidden rounded-full',
+        FIT,
         logo ? 'logo-img p-[7px] shadow-[0_0_0_1px_var(--line)]' : '',
         className,
       )}
@@ -87,7 +95,7 @@ export function BankMark({ entry, logoFile, className }: { entry: BankEntry; log
       title={entry.bank.name}
       data-invert={logo?.invert}
       data-on-dark={logo?.onDark}
-      className={cx('grid shrink-0 place-items-center overflow-hidden', logo && 'logo-img p-[3px]', className)}
+      className={cx('grid shrink-0 place-items-center overflow-hidden', FIT, logo && 'logo-img p-[3px]', className)}
     >
       {logo ? (
         // eslint-disable-next-line @next/next/no-img-element

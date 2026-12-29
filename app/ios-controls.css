@@ -661,6 +661,11 @@
     transition-duration: 0.05s;
   }
 
+  /* One ring round a bank's mark, by day as by night: its border, without the shadow's second one. */
+  :root[data-os='ios'] [data-account-row] > .logo-img {
+    box-shadow: none;
+  }
+
   /* ---- what opens and closes ---- */
   /* A page comes in from the right, as everything one goes into. No swing: past the edge there is nothing to show. */
   :root[data-os='ios'] .anim-drawer {
