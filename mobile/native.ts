@@ -129,8 +129,10 @@ export interface GirovoDevicePlugin {
   saveFile(opts: { name: string; mime: string; data: string }): Promise<{ result: 'saved' | 'canceled' }>;
   /** Hands a file to another app through the share sheet. */
   shareFile(opts: { name: string; mime: string; data: string; title?: string }): Promise<void>;
-  /** FLAG_SECURE: no screenshots, no screen recording. */
+  /** FLAG_SECURE: no screenshots, no screen recording. The iPhone keeps the choice (ScreenGuard.swift). */
   setSecure(opts: { secure: boolean }): Promise<void>;
+  /** The iPhone only: whether it is on, and whether this iOS can do it. */
+  secure(): Promise<{ supported: boolean; secure: boolean }>;
   info(): Promise<{ versionName: string; versionCode: number; flavor: 'play' | 'github' | 'fdroid' | 'ios'; debug: boolean; sdk: number; locale: string }>;
   /** The name the phone goes by in its settings, else its model. */
   deviceName(): Promise<{ name: string }>;

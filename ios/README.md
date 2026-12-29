@@ -85,7 +85,7 @@ banks and shops.
 | Gemini Nano | Apple Intelligence (iOS 26, iPhone 15 Pro or later): categories and *Frag deine Umsätze*. It cleans no payee names, it shortens and invents too many |
 | Girovo's own model (Gemma) | not there |
 | Updates, Girovo Plus, review prompt | not there; the App Store updates the app |
-| Screenshots | iOS has no way to forbid them. The app switcher shows a cover |
+| Screenshots | blocked until *Einstellungen → Sicherheit → Screenshots sperren* is turned off: they, recordings and a mirrored screen show Girovo empty. iOS has no official way for that, so `ScreenGuard.swift` draws the page inside a password field's view, and offers no switch where a future iOS has none. Check it on a real iPhone with every new iOS. The app switcher always shows a cover |
 | Device check | signs of a jailbreak only. An iPhone attests nothing an app could check without a server |
 | Kontoauszug, Belege | a PDF in the share sheet, which prints as well |
 | Material You | Girovo's green |

@@ -6,24 +6,45 @@ final class RootViewController: UIViewController {
     private let page = BridgeViewController()
     private var bottom: NSLayoutConstraint?
     private var coverView: UIView?
+    private let screenGuard = ScreenGuard()
+    private var pagePins: [NSLayoutConstraint] = []
+
+    /// Whether this iOS lets the page be kept off screenshots at all.
+    var canGuard: Bool { screenGuard.canvas != nil }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         addChild(page)
         page.view.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(page.view)
-        let bottom = page.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        self.bottom = bottom
-        NSLayoutConstraint.activate([
-            page.view.topAnchor.constraint(equalTo: view.topAnchor),
-            page.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            page.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            bottom,
-        ])
+        if let canvas = screenGuard.canvas {
+            canvas.frame = view.bounds
+            canvas.translatesAutoresizingMaskIntoConstraints = true
+            canvas.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(canvas)
+        }
+        guardScreen()
         page.didMove(toParent: self)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    /// Puts the page into the view iOS leaves out of screenshots, or back out of it (ScreenGuard).
+    func guardScreen() {
+        guard let host = ScreenGuard.isOn ? screenGuard.canvas ?? view : view, page.view.superview !== host else { return }
+        let covered = bottom?.constant ?? 0
+        NSLayoutConstraint.deactivate(pagePins)
+        host.insertSubview(page.view, at: 0)
+        screenGuard.canvas?.isHidden = host === view
+        let bottom = page.view.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: covered)
+        self.bottom = bottom
+        pagePins = [
+            page.view.topAnchor.constraint(equalTo: host.topAnchor),
+            page.view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            page.view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            bottom,
+        ]
+        NSLayoutConstraint.activate(pagePins)
     }
 
     override var childForStatusBarStyle: UIViewController? { page }
@@ -54,8 +75,7 @@ final class RootViewController: UIViewController {
     }
 
     /// Balances do not belong in the app switcher. Android's window is marked
-    /// secure for that (FLAG_SECURE); here the mark covers it. Screenshots the
-    /// user takes stay possible: iOS lets no app forbid them.
+    /// secure for that; here the mark covers it. Screenshots are ScreenGuard's.
     func cover(_ on: Bool) {
         if on {
             guard coverView == nil else { return }

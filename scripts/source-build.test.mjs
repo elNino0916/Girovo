@@ -88,6 +88,13 @@ test('the iPhone app: a bundle ID, a name, an icon and an app group of its own',
   }
 });
 
+test('the iPhone app and its widget are for the iPhone alone, or App Store Connect asks for every iPad orientation', () => {
+  const targets = read('ios/project.yml').replace(/\r\n/g, '\n').split(/^targets:\n/m)[1].split(/^  (?=\w+:\n)/m);
+  for (const name of ['Girovo', 'GirovoWidget']) {
+    assert.match(targets.find((s) => s.startsWith(`${name}:\n`)) ?? '', /^        TARGETED_DEVICE_FAMILY: "1"$/m, name);
+  }
+});
+
 test('the iPhone app counts its builds as the Android app does', () => {
   assert.equal(buildNumber('7.2.0'), 70200);
   assert.equal(buildNumber('7.10.3-nightly.4'), 71003);

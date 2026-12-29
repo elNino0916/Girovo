@@ -17,7 +17,7 @@ import { SaveAnywayWarning } from './SaveAnyway';
 import { useT } from '@/lib/i18n/react';
 import { IS_ANDROID } from '@/lib/platform';
 import { useFints } from '../FintsProvider';
-import { AlertCircleIcon, CheckCircleIcon, DownloadIcon, FingerprintIcon, AiMarkIcon, XCircleIcon } from '../icons';
+import { AlertCircleIcon, CheckCircleIcon, DownloadIcon, EyeOffIcon, FingerprintIcon, AiMarkIcon, XCircleIcon } from '../icons';
 import { ActionItem, SettingItem, SwitchItem } from '../settings/rows';
 import { Button, Dialog, Progress, Tag, cx } from '../ui';
 import { useDemo } from '../demo/demo-mode';
@@ -99,6 +99,24 @@ export function FingerprintSwitch() {
       summary={refused ? t.android.integrity.noFingerprint : available.available ? b.hint : b.unavailable[available.reason ?? 'unavailable']}
     />
   );
+}
+
+/** "Screenshots sperren", in the iPhone app, where its iOS can do it; on until it is turned off here. */
+export function ScreenshotSwitch() {
+  const s = useT().android.screenshots;
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.girovoMobile?.screenshots?.state().then((r) => live && r.supported && setOn(r.secure));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (on === null) return null;
+  const change = async (next: boolean) => {
+    if (await window.girovoMobile?.screenshots?.block(next)) setOn(next);
+  };
+  return <SwitchItem icon={<EyeOffIcon />} checked={on} onChange={(next) => void change(next)} title={s.label} summary={s.hint} />;
 }
 
 /**

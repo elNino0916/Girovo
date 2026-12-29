@@ -10,7 +10,7 @@ final class DevicePlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "GirovoDevicePlugin"
     let jsName = "GirovoDevice"
     let pluginMethods = promises(
-        "palette", "print", "saveFile", "shareFile", "setSecure", "info", "deviceName", "integrity", "openExternal", "openSettings",
+        "palette", "print", "saveFile", "shareFile", "setSecure", "secure", "info", "deviceName", "integrity", "openExternal", "openSettings",
         "holdForApproval", "releaseApproval", "approvalApp", "openApprovalApp", "haptic", "setBackLayer")
 
     private var exporting: Exporting?
@@ -24,9 +24,22 @@ final class DevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// iOS gives no app the wallpaper's colours: Girovo's own, or the one picked.
     @objc func palette(_ call: CAPPluginCall) { call.resolve(["available": false]) }
 
-    /// Kept for the page: iOS lets no app forbid a screenshot. What the app
-    /// switcher shows is covered always (RootViewController.cover).
-    @objc func setSecure(_ call: CAPPluginCall) { call.resolve() }
+    /// "Screenshots sperren" (ScreenGuard). What the app switcher shows is covered always (RootViewController.cover).
+    @objc func setSecure(_ call: CAPPluginCall) {
+        let on = call.getBool("secure") ?? true
+        DispatchQueue.main.async { [weak self] in
+            ScreenGuard.isOn = on
+            (self?.bridge?.viewController?.parent as? RootViewController)?.guardScreen()
+            call.resolve()
+        }
+    }
+
+    @objc func secure(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            let root = self?.bridge?.viewController?.parent as? RootViewController
+            call.resolve(["supported": root?.canGuard == true, "secure": ScreenGuard.isOn])
+        }
+    }
 
     /// The swipe is the app's own and always on (EdgeSwipe).
     @objc func setBackLayer(_ call: CAPPluginCall) { call.resolve() }

@@ -13,6 +13,12 @@ declare global {
     ready: Promise<void>;
     /** Hands a file to another app through Android's share sheet. */
     share(name: string, blob: Blob, title?: string): Promise<void>;
+    /** "Screenshots sperren", in the iPhone app only: on, screenshots and recordings show Girovo empty. */
+    screenshots?: {
+      state(): Promise<{ supported: boolean; secure: boolean }>;
+      /** False when it could not be changed. */
+      block(on: boolean): Promise<boolean>;
+    };
     /** Fingerprint login (mobile/bridges/biometric.ts). */
     biometric: {
       state(): Promise<GirovoBiometricState>;

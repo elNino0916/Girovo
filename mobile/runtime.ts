@@ -139,6 +139,11 @@ window.girovoMobile = {
     update: (amount, stamp, title) => GirovoWidget.update({ amount, stamp, title }).then((r) => r.stored, () => false),
     clear: () => GirovoWidget.clear().catch(() => {}),
   },
+  // "Screenshots sperren": the iPhone app's (ScreenGuard.swift). Android leaves screenshots to the user.
+  screenshots: IS_IOS ? {
+    state: () => GirovoDevice.secure().catch(() => ({ supported: false, secure: false })),
+    block: (on) => GirovoDevice.setSecure({ secure: on }).then(() => true, () => false),
+  } : undefined,
   launch: {
     on: (fn) => {
       const handle = GirovoLaunch.addListener('launch', fn);
