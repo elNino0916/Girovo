@@ -136,6 +136,8 @@ window.girovoMobile = {
     schedule: (on) => GirovoBackground.schedule({ on }).then((r) => r.scheduled, () => false),
     notifications: () => GirovoBackground.notifications().then((r) => r.allowed, () => false),
     requestNotifications: () => GirovoBackground.requestNotifications().then((r) => r.allowed, () => false),
+    // iOS may leave a check out for days: expected bookings are planned with it ahead.
+    plan: IS_IOS ? (channel, notices) => GirovoBackground.plan({ channel, notices }).then(() => {}, () => {}) : undefined,
   },
   // The home screen widget: the Gesamtsaldo, hidden until tapped (BalanceWidget.java).
   widget: {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
-  alertSettings, disable, enroll, enrolled, forget, isOn, limitsKey, mergeSeen, newBookings, parseSecret, refusalOf, runCheck,
+  alertSettings, disable, enroll, enrolled, forget, isOn, limitsKey, mergeSeen, newBookings, parseSecret, plannedNotices, refusalOf, runCheck,
   setAlerts, setWatch, touch, type BankSide, type CheckedLogin,
 } from './background-check.ts';
 import { MESSAGES } from './i18n/index.ts';
@@ -669,4 +669,73 @@ test('reminders: said once per date from their lead, only for kept logins, a new
     reminders: [{ owner, id: 'gym', by: '2026-11-08', lead: 7, name: 'FitX' }],
   }, NOW);
   assert.deepEqual((await runCheck(store, secret, bank(), NOW + 10_800_000)).notices.map((n) => n.text), ['Kündbar bis 08.11.2026, noch 5 Tage']);
+});
+
+test('transfers get a notice of their own, in and out, also without "every new booking"', async () => {
+  const store = memoryStore();
+  await enroll(store, secret, [spk], true);
+  await setAlerts(store, secret, { prefs: { every: false } });
+  await runCheck(store, secret, fakeBank({ '50050201:DE01': [] }).side, NOW);
+  const sent = tx('2026-11-03', -50, 'Lea Kurz', '', { bookingText: 'ONLINE-UEBERWEISUNG' });
+  const got = tx('2026-11-03', 20, 'Max Weber', '', { bookingText: 'GUTSCHR. UEBERWEISUNG' });
+  const card = tx('2026-11-03', -4.5, 'Bäcker', '', { bookingText: 'KARTENZAHLUNG' });
+  const r = await runCheck(store, secret, fakeBank({ '50050201:DE01': [sent, got, card] }).side, NOW + 1);
+  assert.deepEqual(r.notices.map((n) => [n.kind, n.title, n.lines.length]), [['transfer', '2 neue Überweisungen bei Sparkasse', 2]]);
+  // Off: they are bookings like any other again.
+  await setAlerts(store, secret, { prefs: { every: true, transfers: false } });
+  const later = tx('2026-11-04', -51, 'Lea Kurz', '', { bookingText: 'ONLINE-UEBERWEISUNG' });
+  const r2 = await runCheck(store, secret, fakeBank({ '50050201:DE01': [sent, got, card, later] }).side, NOW + 2);
+  assert.deepEqual(r2.notices.map((n) => [n.kind, n.title]), [['new', 'Ein neuer Umsatz bei Sparkasse']]);
+});
+
+test('expected bookings are announced the day before, once, without the bank, together by day', async () => {
+  const store = memoryStore();
+  await enroll(store, secret, [spk], true);
+  const next = [
+    { id: 'n', key: 'out|n', on: '2026-11-04', name: 'Netflix', cents: -1299, currency: 'EUR' },
+    { id: 'g', key: 'in|g', on: '2026-11-27', name: 'Acme GmbH', cents: 250000, currency: 'EUR', about: true as const },
+    { id: 'm', key: 'out|m', on: '2026-11-27', name: 'Miete', cents: -70000, currency: 'EUR' },
+  ];
+  const hand = () => setWatch(store, secret, { contracts: [], income: [], next }, NOW);
+  await hand();
+  const bank = () => fakeBank({ '50050201:DE01': 'failed' }).side;
+  const first = await runCheck(store, secret, bank(), NOW);
+  assert.deepEqual(first.notices.map((n) => [n.kind, n.title]), [['upcoming', 'Morgen erwartet: Netflix']]);
+  assert.match(first.notices[0].text, /^Abbuchung von 12,99\s€$/);
+  await hand();
+  assert.deepEqual((await runCheck(store, secret, bank(), NOW + 3_600_000)).notices, [], 'said once, also after the app handed them over again');
+  const both = await runCheck(store, secret, bank(), Date.parse('2026-11-26T12:00:00Z'));
+  assert.equal(both.notices[0].title, 'Morgen erwartet: 2 Buchungen');
+  assert.match(both.notices[0].lines[0], /^\+?2\.500,00\s€ · Acme GmbH$/);
+
+  // Off, or without amounts.
+  await setWatch(store, secret, { contracts: [], income: [], next: [{ ...next[0], on: '2026-12-04' }] }, Date.parse('2026-11-26T12:00:00Z'));
+  await setAlerts(store, secret, { prefs: { upcoming: false } });
+  const before = Date.parse('2026-12-03T12:00:00Z');
+  assert.deepEqual((await runCheck(store, secret, bank(), before)).notices, []);
+  await setAlerts(store, secret, { prefs: { upcoming: true }, amounts: false });
+  assert.equal((await runCheck(store, secret, bank(), before)).notices[0].text, 'Abbuchung');
+});
+
+test('planned: each day\'s expected bookings at nine the morning before, nothing past, nothing when off', async () => {
+  const store = memoryStore();
+  assert.deepEqual(await plannedNotices(store, secret, NOW), []);
+  await enroll(store, secret, [spk], true);
+  await setWatch(store, secret, {
+    contracts: [], income: [],
+    next: [
+      { id: 'n', key: 'out|n', on: '2026-11-04', name: 'Netflix', cents: -1299, currency: 'EUR' },
+      { id: 'g', key: 'in|g', on: '2026-11-27', name: 'Acme GmbH', cents: 250000, currency: 'EUR', about: true },
+      { id: 'm', key: 'out|m', on: '2026-12-01', name: 'Miete', cents: -70000, currency: 'EUR' },
+    ],
+  }, NOW);
+  const late = new Date(2026, 10, 3, 12).getTime();
+  const plan = await plannedNotices(store, secret, late);
+  assert.deepEqual(plan.map((p) => [p.key, p.at]), [
+    ['upcoming|2026-11-27', new Date(2026, 10, 26, 9).getTime()],
+    ['upcoming|2026-12-01', new Date(2026, 10, 30, 9).getTime()],
+  ]);
+  assert.match(plan[0].text, /^Eingang von etwa 2\.500,00\s€$/);
+  await setAlerts(store, secret, { prefs: { upcoming: false } });
+  assert.deepEqual(await plannedNotices(store, secret, late), []);
 });

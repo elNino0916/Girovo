@@ -161,6 +161,8 @@ declare global {
       schedule(on: boolean): Promise<boolean>;
       notifications(): Promise<boolean>;
       requestNotifications(): Promise<boolean>;
+      /** The iPhone's: notifications planned for their moment (`at`, ms), instead of those planned before. */
+      plan?(channel: string, notices: { key: string; title: string; text: string; lines: string[]; at: number }[]): Promise<void>;
     };
     /**
      * The home screen widget (BalanceWidget.java): the Gesamtsaldo, formatted

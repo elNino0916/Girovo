@@ -19,6 +19,11 @@
 // reminder is said once, as a notification, from its lead until its day.
 // Each login's vault hands over its own, so they are kept by owner.
 //
+// And it carries the next expected booking of every live series, so that it
+// can be announced the day before: by the check itself, or on the iPhone,
+// where a check may not come for days, planned with iOS for nine in the
+// morning (lib/background-check.ts plannedNotices).
+//
 // Pure and node-test-safe: no path aliases, `.ts` on sibling imports.
 
 import type { SerializedTransaction } from './fints-types';
@@ -34,9 +39,16 @@ export type AlertPrefs = {
   dearer: boolean;
   /** Salary, a pension or another regular income came in. */
   income: boolean;
+  /** A transfer, in or out: named as one, whether or not every booking is told. */
+  transfers: boolean;
+  /** An expected booking of Verträge & Abos, the day before. */
+  upcoming: boolean;
 };
 
-export const DEFAULT_PREFS: AlertPrefs = { every: true, dearer: true, income: true };
+/** The choices by name, as the page may change them. */
+export const PREF_KEYS = ['every', 'dearer', 'income', 'transfers', 'upcoming'] as const satisfies readonly (keyof AlertPrefs)[];
+
+export const DEFAULT_PREFS: AlertPrefs = { every: true, dearer: true, income: true, transfers: true, upcoming: true };
 
 export type WatchedContract = {
   /** The series' identity (seriesBase), e.g. "out|cred:DE98ZZZ09999999999|mref:M-1". */
@@ -68,7 +80,26 @@ export type WatchedReminder = {
   told?: string;
 };
 
-export type Watch = { contracts: WatchedContract[]; income: WatchedIncome[]; reminders?: WatchedReminder[] };
+/** A series' next expected booking, announced the day before. */
+export type WatchedNext = {
+  /** The series' id: its next date replaces this one. */
+  id: string;
+  /** The series' identity (seriesBase), as the app names a hidden or ended one. */
+  key: string;
+  /** yyyy-mm-dd: the day it is expected. */
+  on: string;
+  /** As Verträge & Abos shows it. */
+  name: string;
+  /** Signed: money out is negative. */
+  cents: number;
+  currency: string;
+  /** The amount varies: said as "etwa". */
+  about?: true;
+  /** The `on` it was announced for. */
+  told?: string;
+};
+
+export type Watch = { contracts: WatchedContract[]; income: WatchedIncome[]; reminders?: WatchedReminder[]; next?: WatchedNext[] };
 
 /** One account's limit: below `cents` (signed) it says so, once, until the balance is back above. */
 export type Limit = { cents: number; label: string };
@@ -91,6 +122,7 @@ export type AlertsChange = Partial<AlertPrefs> & {
 const WATCH_DAYS = 120;
 export const CONTRACTS_MAX = 200;
 const INCOME_MAX = 60;
+export const NEXT_MAX = 200;
 const KEY_MAX = 300;
 const NAME_MAX = 80;
 const LABEL_MAX = 60;
@@ -112,7 +144,13 @@ export const readCents = (v: unknown): number | null =>
 
 export function readPrefs(v: unknown): AlertPrefs {
   const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  return { every: r.every !== false, dearer: r.dearer !== false, income: r.income !== false };
+  const every = r.every !== false;
+  return {
+    every, dearer: r.dearer !== false, income: r.income !== false,
+    // A box from before had no choice for them: transfers were told with every booking, or not at all.
+    transfers: typeof r.transfers === 'boolean' ? r.transfers : every,
+    upcoming: r.upcoming !== false,
+  };
 }
 
 function readContract(v: unknown): WatchedContract | null {
@@ -144,14 +182,29 @@ export function readReminder(v: unknown, owner?: string): WatchedReminder | null
   return { owner: who, id, by: r.by, lead: r.lead as number, name: cleanText(r.name, NAME_MAX), ...(told ? { told } : {}) };
 }
 
+export function readNext(v: unknown): WatchedNext | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  const id = cleanKey(r.id);
+  const key = cleanKey(r.key);
+  const name = cleanText(r.name, NAME_MAX);
+  const cents = readCents(r.cents);
+  if (!id || !key || !name || !cents || typeof r.on !== 'string' || dayNum(r.on) === null) return null;
+  const currency = typeof r.currency === 'string' && /^[A-Z]{3}$/.test(r.currency) ? r.currency : 'EUR';
+  const told = typeof r.told === 'string' && dayNum(r.told) !== null ? r.told : undefined;
+  return { id, key, on: r.on, name, cents, currency, ...(r.about === true ? { about: true as const } : {}), ...(told ? { told } : {}) };
+}
+
 export function readWatch(v: unknown): Watch {
   const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const contracts = (Array.isArray(r.contracts) ? r.contracts : []).map(readContract).filter((c): c is WatchedContract => !!c);
   const income = (Array.isArray(r.income) ? r.income : []).map(readIncome).filter((i): i is WatchedIncome => !!i);
   const reminders = (Array.isArray(r.reminders) ? r.reminders : []).map((x) => readReminder(x)).filter((x): x is WatchedReminder => !!x);
+  const next = (Array.isArray(r.next) ? r.next : []).map(readNext).filter((x): x is WatchedNext => !!x);
   return {
     contracts: contracts.slice(0, CONTRACTS_MAX),
     income: income.slice(0, INCOME_MAX),
+    ...(next.length ? { next: next.slice(0, NEXT_MAX) } : {}),
     ...(reminders.length ? { reminders: reminders.slice(0, REMINDERS_MAX) } : {}),
   };
 }
@@ -193,6 +246,22 @@ export function watchOf(
 }
 
 /**
+ * The next expected booking of every live series, the soonest first. A date
+ * already past is no news, and one overdue is not expected on any day.
+ */
+export function nextOf(live: readonly RecurringSeries[], today: string): WatchedNext[] {
+  return live
+    .filter((s) => !s.ended && !s.overdue && !!s.nextDate && s.nextDate >= today)
+    .map((s) => readNext({
+      id: s.id, key: seriesBase(s.key), on: s.nextDate, name: seriesTitle(s),
+      cents: Math.round(s.amount * 100), currency: s.currency, about: s.variable,
+    }))
+    .filter((n): n is WatchedNext => !!n)
+    .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
+    .slice(0, NEXT_MAX);
+}
+
+/**
  * The app's new list over the kept one. An identity it names now takes what
  * it names (its amount clusters may have changed), one it calls ended or
  * hidden goes, and the rest stays until WATCH_DAYS after the app last named
@@ -205,11 +274,42 @@ export function mergeWatch(prior: Watch, next: Watch & { drop?: readonly string[
   const namedContracts = new Set([...next.contracts.map((c) => c.key), ...drop]);
   const namedIncome = new Set([...next.income.map((i) => i.key), ...drop]);
   const reminders = mergeReminders(prior.reminders ?? [], next.reminders, next.owner, now);
+  const expected = mergeNext(prior.next ?? [], next.next, drop, now);
   return {
     contracts: [...next.contracts, ...prior.contracts.filter((c) => !namedContracts.has(c.key) && c.at >= cutoff)].slice(0, CONTRACTS_MAX),
     income: [...next.income, ...prior.income.filter((i) => !namedIncome.has(i.key) && i.at >= cutoff)].slice(0, INCOME_MAX),
     ...(reminders.length ? { reminders } : {}),
+    ...(expected.length ? { next: expected } : {}),
   };
+}
+
+/**
+ * The expected bookings over the kept ones: a series named now takes its new
+ * date (one announced for the same date stays announced), a hidden or ended
+ * one goes, and one the app does not name (its account not loaded this time)
+ * stays until its day is past.
+ */
+export function mergeNext(
+  prior: readonly WatchedNext[], next: readonly WatchedNext[] | undefined, drop: readonly string[] = [], now = Date.now(),
+): WatchedNext[] {
+  // A day back: the phone's own day may still be yesterday's by UTC.
+  const from = Math.floor(now / DAY_MS) - 1;
+  const fresh = (next ?? []).map(({ told: _told, ...n }): WatchedNext => {
+    const was = prior.find((p) => p.id === n.id);
+    return { ...n, ...(was?.told === n.on ? { told: n.on } : {}) };
+  });
+  const named = new Set([...fresh.map((n) => n.key), ...drop]);
+  return [...fresh, ...prior.filter((p) => !named.has(p.key))].filter((n) => (dayNum(n.on) ?? -Infinity) >= from).slice(0, NEXT_MAX);
+}
+
+/** The expected bookings to announce now: tomorrow's and today's, not yet announced for that day. */
+export function dueNext(next: readonly WatchedNext[] | undefined, today: string): WatchedNext[] {
+  const now = dayNum(today);
+  if (now === null) return [];
+  return (next ?? []).filter((n) => {
+    const left = (dayNum(n.on) ?? -Infinity) - now;
+    return n.told !== n.on && (left === 0 || left === 1);
+  });
 }
 
 /**
@@ -261,6 +361,17 @@ export function isIncome(income: readonly WatchedIncome[], tx: SerializedTransac
   if (bookingKind(tx) === 'gehalt') return true;
   const { key } = seriesIdentity(tx);
   return !!key && income.some((i) => i.key === key);
+}
+
+/**
+ * Whether a new booking is a transfer: sent, received, a standing order. The
+ * bank has to say so by its text or code; from the sign alone (bookingKind's
+ * last resort) it could be anything.
+ */
+export function isTransfer(tx: SerializedTransaction): boolean {
+  if (!tx.bookingText && !tx.transactionCode) return false;
+  const kind = bookingKind(tx);
+  return kind === 'ueberweisung' || kind === 'echtzeit' || kind === 'dauerauftrag' || kind === 'gutschrift';
 }
 
 /** Whether a balance is under its limit; null with no limit or no balance to tell. */

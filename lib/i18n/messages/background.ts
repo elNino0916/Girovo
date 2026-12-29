@@ -22,6 +22,14 @@ export const de = {
   remindText: (day: string, days: number) =>
     days > 1 ? `Kündbar bis ${day}, noch ${days} Tage` : days === 1 ? `Kündbar bis ${day}, noch 1 Tag` : `Kündbar bis heute, ${day}`,
   incomeTitle: (n: number, bank: string) => (n === 1 ? `Geld eingegangen bei ${bank}` : `${n} Eingänge bei ${bank}`),
+  /** Transfers in and out (the lines carry the sign). */
+  transferTitle: (n: number, bank: string) => `${n === 1 ? 'Neue Überweisung' : `${n} neue Überweisungen`} bei ${bank}`,
+  /** An expected booking, the day before (or on the day, when a check came late). */
+  upcomingTitle: (when: 'tomorrow' | 'today', name: string) => `${when === 'today' ? 'Heute' : 'Morgen'} erwartet: ${name}`,
+  upcomingMany: (when: 'tomorrow' | 'today', n: number) => `${when === 'today' ? 'Heute' : 'Morgen'} erwartet: ${n} Buchungen`,
+  /** `amount` null: amounts are not shown; `about`: it varies. */
+  upcomingText: (incoming: boolean, amount: string | null, about: boolean) =>
+    `${incoming ? 'Eingang' : 'Abbuchung'}${amount ? ` von ${about ? 'etwa ' : ''}${amount}` : ''}`,
   lowTitle: (limit: string) => `Kontostand unter ${limit}`,
   lowTitleHidden: 'Kontostand unter deiner Grenze',
   lowText: (account: string, bank: string, balance: string) => `${account} bei ${bank}: ${balance}`,
@@ -65,7 +73,7 @@ export const de = {
   alerts: {
     title: 'Was Girovo meldet',
     /** The row's summary: what is on, in a list. */
-    parts: { every: 'neue Umsätze', dearer: 'teurere Verträge', income: 'Eingänge', low: 'Kontostand' },
+    parts: { every: 'neue Umsätze', dearer: 'teurere Verträge', income: 'Eingänge', transfers: 'Überweisungen', upcoming: 'erwartete Buchungen', low: 'Kontostand' },
     nothing: 'Nur Kündigungsfristen und wenn eine Bank auf dich wartet',
     intro: 'Jeder Umsatz wird nur einmal gemeldet.',
     every: 'Jeden neuen Umsatz',
@@ -73,6 +81,10 @@ export const de = {
     dearerHint: 'Wenn ein Vertrag mehr abbucht als sonst.',
     income: 'Gehalt und regelmäßige Eingänge',
     incomeHint: 'Lohn, Rente und was sonst regelmäßig eingeht.',
+    transfers: 'Neue Überweisungen',
+    transfersHint: 'Geld, das du überweist oder überwiesen bekommst.',
+    upcoming: 'Erwartete Buchungen',
+    upcomingHint: 'Am Tag vorher, zum Beispiel Miete, Abos oder Gehalt.',
     low: 'Kontostand unter …',
     lowHint: 'Girovo meldet sich, sobald der Kontostand darunter fällt. Leer: aus.',
     lowFor: (account: string) => `Grenze für ${account}`,
@@ -106,6 +118,11 @@ export const en: typeof de = {
   remindText: (day, days) =>
     days > 1 ? `Cancel by ${day}, ${days} days left` : days === 1 ? `Cancel by ${day}, 1 day left` : `Cancel by today, ${day}`,
   incomeTitle: (n, bank) => (n === 1 ? `Money came in at ${bank}` : `${n} payments came in at ${bank}`),
+  transferTitle: (n, bank) => `${n === 1 ? 'New transfer' : `${n} new transfers`} at ${bank}`,
+  upcomingTitle: (when, name) => `Expected ${when}: ${name}`,
+  upcomingMany: (when, n) => `Expected ${when}: ${n} transactions`,
+  upcomingText: (incoming, amount, about) =>
+    `${incoming ? 'Payment in' : 'Payment out'}${amount ? ` of ${about ? 'about ' : ''}${amount}` : ''}`,
   lowTitle: (limit) => `Balance below ${limit}`,
   lowTitleHidden: 'Balance below your limit',
   lowText: (account, bank, balance) => `${account} at ${bank}: ${balance}`,
@@ -137,7 +154,7 @@ export const en: typeof de = {
 
   alerts: {
     title: 'What Girovo reports',
-    parts: { every: 'new transactions', dearer: 'pricier contracts', income: 'incoming money', low: 'balance' },
+    parts: { every: 'new transactions', dearer: 'pricier contracts', income: 'incoming money', transfers: 'transfers', upcoming: 'expected transactions', low: 'balance' },
     nothing: 'Only notice periods and when a bank is waiting for you',
     intro: 'Each transaction is reported only once.',
     every: 'Every new transaction',
@@ -145,6 +162,10 @@ export const en: typeof de = {
     dearerHint: 'When a contract collects more than usual.',
     income: 'Salary and regular income',
     incomeHint: 'Wages, pension and whatever else comes in regularly.',
+    transfers: 'New transfers',
+    transfersHint: 'Money you send or receive by transfer.',
+    upcoming: 'Expected transactions',
+    upcomingHint: 'The day before, for example rent, subscriptions or salary.',
     low: 'Balance below …',
     lowHint: 'Girovo tells you as soon as the balance falls below it. Empty: off.',
     lowFor: (account) => `Limit for ${account}`,

@@ -61,8 +61,8 @@ import type { SealedLogin } from './linked-unlock.ts';
 import { sameLogin } from './linked-banks.ts';
 import type { BackgroundStore } from './background-store.ts';
 import {
-  DEFAULT_PREFS, belowLimit, dearerCharge, isIncome, mergeWatch, readLimit, readPrefs, readWatch,
-  type AlertPrefs, type Limit, type Watch, type WatchedContract, type WatchedReminder,
+  DEFAULT_PREFS, belowLimit, dearerCharge, dueNext, isIncome, isTransfer, mergeWatch, readLimit, readPrefs, readWatch,
+  type AlertPrefs, type Limit, type Watch, type WatchedContract, type WatchedNext, type WatchedReminder,
 } from './payment-alerts.ts';
 
 /** A login kept for the checks: its PIN, its bank's name, and whether it waits for the user. */
@@ -110,10 +110,10 @@ const EMPTY_WATCH: Watch = { contracts: [], income: [] };
 export type Notice = {
   /** Stable per bank and kind, so a later notice replaces an earlier one. */
   key: string;
-  kind: 'new' | 'approval' | 'login' | 'refused' | 'dearer' | 'income' | 'low' | 'remind';
+  kind: 'new' | 'approval' | 'login' | 'refused' | 'dearer' | 'income' | 'transfer' | 'low' | 'remind' | 'upcoming';
   title: string;
   text: string;
-  /** The bookings, one line each (kinds 'new' and 'income'). */
+  /** The bookings, one line each (kinds 'new', 'income', 'transfer' and 'upcoming'). */
   lines: string[];
 };
 
@@ -569,7 +569,62 @@ export function dueReminders(box: Pick<Box, 'logins' | 'watch'>, today: string):
   return (box.watch.reminders ?? []).filter((r) => kept.has(r.owner) && r.told !== r.by && reminderDue(r, today));
 }
 
-function noticeFor(kind: 'new' | 'income' | 'approval' | 'login' | 'refused', login: CheckedLogin, lines: string[] = [], count = 0): Notice {
+/** The bookings expected on one day, tomorrow or today: one by its name, several counted and listed. */
+function upcomingNotice(on: string, items: readonly WatchedNext[], when: 'tomorrow' | 'today', amounts: boolean): Notice {
+  const said = msgs().background;
+  const key = `upcoming|${on}`;
+  if (items.length === 1) {
+    const [n] = items;
+    const amount = amounts ? fmtMoney(Math.abs(n.cents) / 100, n.currency) : null;
+    return {
+      key, kind: 'upcoming', title: said.upcomingTitle(when, n.name),
+      text: said.upcomingText(n.cents > 0, amount, n.about === true), lines: [],
+    };
+  }
+  const lines = items.slice(0, LINES_MAX).map((n) => (amounts ? `${fmtSignedMoney(n.cents / 100, n.currency)} · ${n.name}` : n.name));
+  if (items.length > LINES_MAX) lines.push(said.more(items.length - LINES_MAX));
+  return { key, kind: 'upcoming', title: said.upcomingMany(when, items.length), text: lines.slice(0, 2).join('\n'), lines };
+}
+
+/** Expected bookings by their day, the soonest first; on a day the largest amount first. */
+function byDay(items: readonly WatchedNext[]): Array<[string, WatchedNext[]]> {
+  const days = new Map<string, WatchedNext[]>();
+  for (const n of [...items].sort((a, b) => a.on.localeCompare(b.on) || Math.abs(b.cents) - Math.abs(a.cents))) {
+    days.set(n.on, [...(days.get(n.on) ?? []), n]);
+  }
+  return [...days];
+}
+
+/** A notice for later: `at` is the moment to show it, in ms. */
+export type PlannedNotice = Notice & { at: number };
+
+/** When an expected booking is announced on the day before it: nine in the morning, the phone's time. */
+const ANNOUNCE_HOUR = 9;
+/** iOS keeps 64 waiting notifications of an app at most. */
+const PLANNED_MAX = 40;
+
+/**
+ * The announcements of expected bookings, each with its moment, for a shell
+ * that can plan notifications itself (the iPhone's: iOS may leave a check out
+ * for days, but shows a planned notification to the minute). Empty when they
+ * or the checks are off. A moment already past is left out: the user has the
+ * app open then.
+ */
+export async function plannedNotices(store: BackgroundStore, secret: Buffer, now = Date.now()): Promise<PlannedNotice[]> {
+  const box = openText(await store.read(), secret);
+  if (!box || box === 'stale' || !box.logins.length || !box.prefs.upcoming) return [];
+  const out: PlannedNotice[] = [];
+  for (const [on, items] of byDay(box.watch.next ?? [])) {
+    const day = toLocalDate(on);
+    if (!day) continue;
+    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1, ANNOUNCE_HOUR).getTime();
+    if (at > now) out.push({ ...upcomingNotice(on, items, 'tomorrow', box.amounts), at });
+    if (out.length >= PLANNED_MAX) break;
+  }
+  return out;
+}
+
+function noticeFor(kind: 'new' | 'income' | 'transfer' | 'approval' | 'login' | 'refused', login: CheckedLogin, lines: string[] = [], count = 0): Notice {
   const said = msgs().background;
   const key = `${login.blz}|${login.userId}|${kind}`;
   switch (kind) {
@@ -577,6 +632,8 @@ function noticeFor(kind: 'new' | 'income' | 'approval' | 'login' | 'refused', lo
       return { key, kind, title: said.newTitle(count, login.bank), text: lines.slice(0, 2).join('\n'), lines };
     case 'income':
       return { key, kind, title: said.incomeTitle(count, login.bank), text: lines.slice(0, 2).join('\n'), lines };
+    case 'transfer':
+      return { key, kind, title: said.transferTitle(count, login.bank), text: lines.slice(0, 2).join('\n'), lines };
     case 'approval':
       return { key, kind, title: said.approvalTitle(login.bank), text: said.approvalText, lines };
     case 'login':
@@ -682,6 +739,17 @@ export function runCheck(store: BackgroundStore, secret: Buffer, bank: BankSide,
       if (!after) return { checked: 0, notices: [], on: false };
       notices.push(...due.map((r) => remindNotice(r, today)));
     }
+    // Nor do expected bookings, announced the day before.
+    const next = prefs.upcoming && start.logins.length ? dueNext(start.watch.next, today) : [];
+    if (next.length) {
+      const said = new Set(next.map((n) => `${n.id}|${n.on}`));
+      const after = await change(store, secret, (box) => (box ? {
+        ...box,
+        watch: { ...box.watch, next: (box.watch.next ?? []).map((n) => (said.has(`${n.id}|${n.on}`) ? { ...n, told: n.on } : n)) },
+      } : 'keep'));
+      if (!after) return { checked: 0, notices: [], on: false };
+      notices.push(...byDay(next).map(([on, items]) => upcomingNotice(on, items, on === today ? 'today' : 'tomorrow', amounts)));
+    }
     // A contract found dearer at one login is taken at its new price for the next.
     let contracts = start.watch.contracts;
     for (const login of start.logins) {
@@ -744,6 +812,7 @@ export function runCheck(store: BackgroundStore, secret: Buffer, bank: BankSide,
         }
         // Each booking told once, by the most specific notice that fits.
         const income: SerializedTransaction[] = [];
+        const transfers: SerializedTransaction[] = [];
         const plain: SerializedTransaction[] = [];
         for (const t of fresh) {
           const dearer = prefs.dearer ? dearerCharge(contracts, t) : null;
@@ -753,11 +822,14 @@ export function runCheck(store: BackgroundStore, secret: Buffer, bank: BankSide,
             contracts = contracts.map((c) => (c === dearer.contract ? { ...c, cents: dearer.cents } : c));
           } else if (prefs.income && isIncome(start.watch.income, t)) {
             income.push(t);
+          } else if (prefs.transfers && isTransfer(t)) {
+            transfers.push(t);
           } else {
             plain.push(t);
           }
         }
         if (income.length) notices.push(noticeFor('income', login, linesOf(income, amounts), income.length));
+        if (transfers.length) notices.push(noticeFor('transfer', login, linesOf(transfers, amounts), transfers.length));
         if (plain.length && prefs.every) notices.push(noticeFor('new', login, linesOf(plain, amounts), plain.length));
       }
       // A new PIN typed meanwhile (touch) is what is kept now: the refused one is nobody's any more.

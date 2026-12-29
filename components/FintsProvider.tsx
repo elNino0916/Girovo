@@ -126,6 +126,7 @@ import { saveFile, textBlob } from '@/lib/download';
 import type { TaxYear } from '@/lib/tax-year';
 import { TimeLimitError, withinTime } from '@/lib/time-limit';
 import type { BackupSummary, RestoreReport } from '@/lib/backup';
+import type { PlannedNotice } from '@/lib/background-check';
 import type { AlertsChange, AlertsView, Watch } from '@/lib/payment-alerts';
 import type { PopularBank } from '@/lib/banks';
 import { clearAsk } from './insights/ask-thread-store';
@@ -3265,6 +3266,7 @@ function useFintsState() {
         '/api/background', { op: 'alerts', secret, accounts, ...(change ? { set: change } : {}) },
       );
       if (!r.on || !r.prefs || !r.accounts) return null;
+      if (change) void planUpcoming(secret);
       return { prefs: r.prefs, amounts: r.amounts !== false, accounts: r.accounts };
     } catch {
       return null;
@@ -3281,6 +3283,7 @@ function useFintsState() {
     try {
       // The session tells the route whose vault the reminders are from.
       const r = await post<{ on: boolean }>('/api/background', { op: 'watch', secret, sessionId: sessionRef.current, ...watch });
+      if (r.on === true) void planUpcoming(secret);
       return r.on === true;
     } catch {
       return false;
@@ -6887,6 +6890,22 @@ async function backgroundSecret(): Promise<string | null> {
   if (shell === 'android') return window.girovoMobile!.background.secret().catch(() => null);
   if (shell === 'desktop') return window.electronLinkedUnlock!.secret().catch(() => null);
   return null;
+}
+
+/**
+ * The iPhone plans the announcements of expected bookings with iOS itself
+ * (BackgroundState.swift plan): iOS may leave a check out for days. After
+ * every change of the watch list or the choices; nowhere else is there a plan.
+ */
+async function planUpcoming(secret: string): Promise<void> {
+  const plan = IS_ANDROID ? window.girovoMobile?.background.plan : undefined;
+  if (!plan) return;
+  try {
+    const r = await post<{ notices: PlannedNotice[] }>('/api/background', { op: 'planned', secret });
+    await plan(msgs().background.channel, r.notices.map(({ key, title, text, lines, at }) => ({ key, title, text, lines, at })));
+  } catch {
+    // What was planned before stays; the next opening of the app plans afresh.
+  }
 }
 
 /** Plans the shell's checks, or stops them (src-tauri/src/background.rs; BackgroundState.java). */

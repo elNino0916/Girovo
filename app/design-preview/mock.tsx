@@ -866,7 +866,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
   );
   const [backgroundAsk, setBackgroundAsk] = useState(opts.backgroundChecks === 'ask');
   // What the checks' notices are about, and the limits: in memory.
-  const [alerts, setAlerts] = useState<AlertsView>({ prefs: { every: true, dearer: true, income: true }, amounts: true, accounts: {} });
+  const [alerts, setAlerts] = useState<AlertsView>({ prefs: { every: true, dearer: true, income: true, transfers: true, upcoming: true }, amounts: true, accounts: {} });
   // Sync between devices: a state to show, nothing synced.
   const [sync, setSync] = useState<SyncInfo>(() => (opts.sync
     ? {

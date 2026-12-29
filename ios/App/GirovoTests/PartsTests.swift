@@ -159,6 +159,24 @@ final class BackgroundTests: XCTestCase {
     }
 }
 
+final class PlannedNoticeTests: XCTestCase {
+    private func notice(_ key: String, at: Date?) -> BackgroundState.Payload.Notice {
+        .init(key: key, title: "Morgen erwartet: Netflix", text: "Abbuchung", lines: [], kind: "upcoming", at: at.map { $0.timeIntervalSince1970 * 1000 })
+    }
+
+    /// At its moment by the calendar; what is past or has no moment is left out.
+    func testPlansOnlyWhatIsAhead() throws {
+        let now = Date()
+        let ahead = try XCTUnwrap(Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: now.addingTimeInterval(3 * 86400)))
+        let requests = BackgroundState.planned([notice("a", at: ahead), notice("b", at: now.addingTimeInterval(-60)), notice("c", at: nil)], after: now)
+        XCTAssertEqual(requests.map(\.identifier), ["girovo.upcoming.a"])
+        let trigger = try XCTUnwrap(requests[0].trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(trigger.nextTriggerDate(), ahead)
+        XCTAssertFalse(trigger.repeats)
+        XCTAssertEqual(requests[0].content.body, "Abbuchung")
+    }
+}
+
 final class TabBarTests: XCTestCase {
     /// The page's accent arrives as its colour roles are written.
     func testColours() {

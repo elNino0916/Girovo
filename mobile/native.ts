@@ -211,6 +211,8 @@ export interface GirovoBackgroundPlugin {
   schedule(opts: { on: boolean }): Promise<{ scheduled: boolean }>;
   notifications(): Promise<{ allowed: boolean }>;
   requestNotifications(): Promise<{ allowed: boolean }>;
+  /** The iPhone's only (BackgroundPlugin.swift): the notifications to show at their moment (`at`, ms), instead of those planned before. */
+  plan(opts: { channel: string; notices: { key: string; title: string; text: string; lines: string[]; at: number }[] }): Promise<{ planned: number }>;
 }
 
 export const GirovoBackground = registerPlugin<GirovoBackgroundPlugin>('GirovoBackground');
