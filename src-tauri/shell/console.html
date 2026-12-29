@@ -1,0 +1,269 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Core's console (src-tauri/src/console.rs, docs/modules.md): the window
+     that comes in the start window's place when a module Girovo needs cannot
+     be used, and that Einstellungen opens to look at the modules. It is the
+     start window's card with the start's path kept: the modules in the order
+     they start, and the way on at the place where the start stopped.
+     Served from the binary (girovo-shell:, src/shell.rs), so it draws without
+     the app's page or any module. Everything it says arrives as data
+     (console.rs model). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'; connect-src ipc: http://ipc.localhost">
+<title>Girovo</title>
+<style>
+  /* Girovo 8's Material roles (app/colors.css, violet): the card is the
+     surface container high; the stop's box is one step off it, lighter in
+     either theme. */
+  :root {
+    --surface: #ece6ee; --lowest: #ffffff; --ink: #1d1b21; --ink-2: #48454e;
+    --ring: #c9c4d0; --accent: #6351a5; --on-accent: #ffffff;
+    --red: #c8102e; --on-red: #ffffff;
+    --shadow: 0 6px 24px rgba(29, 27, 33, 0.25);
+  }
+  :root.dark {
+    --surface: #2b292f; --lowest: #38353d; --ink: #e5e0e8; --ink-2: #c9c4d0;
+    --ring: #48454e; --accent: #cdbeff; --on-accent: #33295a;
+    --red: #ffb3b6; --on-red: #5c0013;
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  }
+  @font-face {
+    font-family: "Google Sans Flex";
+    src: url("fonts/google-sans-flex-latin.woff2") format("woff2");
+    font-weight: 1 1000;
+    font-display: block;
+  }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body {
+    font-family: "Google Sans Flex", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums lining-nums;
+    -webkit-font-smoothing: antialiased; user-select: none; cursor: default; color: var(--ink);
+  }
+  /* The shadow's room inside the transparent window, as the start window has it. */
+  .frame { padding: 20px 28px 36px; }
+  .card {
+    width: 440px; box-sizing: border-box; padding: 24px;
+    background: var(--surface); border-radius: 28px; box-shadow: var(--shadow);
+    /* Frameless: the card is what moves the window. */
+    -webkit-app-region: drag;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+  .plate { width: 28px; height: 28px; border-radius: 8px; background: #0a2c5e; display: grid; place-items: center; flex: none; }
+  .plate svg { width: 28px; height: 28px; }
+  .nightly .plate { background: #f5a623; }
+  .nightly .plate path { stroke: #0a2c5e; }
+  .next .plate { background: #7b4fe0; }
+  .plate .brackets, .source .plate path { display: none; }
+  .source .plate .brackets { display: block; }
+  .source .plate { background: #5f6368; }
+  h1 { margin: 0; font-weight: 500; font-size: 15px; line-height: 20px; }
+
+  /* The path: one station per module, a rail between them that is drawn as far as the start came. */
+  ol, ul { list-style: none; margin: 0; padding: 0; }
+  .path li { position: relative; padding: 0 0 14px 32px; font-size: 14px; line-height: 20px; color: var(--ink-2); }
+  .path li:last-child { padding-bottom: 0; }
+  .path li > .icon { position: absolute; left: 0; top: 1px; }
+  .path li:not(:last-child)::before { content: ""; position: absolute; left: 8px; top: 22px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--ring); }
+  .path li.ok:not(:last-child)::before { background: var(--accent); }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .row .name { min-width: 0; overflow-wrap: anywhere; }
+  .value { flex: none; color: var(--ink-2); letter-spacing: -0.01em; }
+  .path li.ok, .path li.busy { color: var(--ink); }
+  /* Where the start stopped leads: row type, as the start window's current step. */
+  .path li.bad .row { font-size: 16px; line-height: 22px; font-weight: 500; color: var(--ink); }
+  .path li.bad .row .value { font-size: 14px; font-weight: 400; }
+  .icon { width: 18px; height: 18px; flex: none; display: block; }
+  .icon svg { display: block; width: 18px; height: 18px; }
+  .icon .disc { fill: var(--accent); } .icon .glyph { stroke: var(--on-accent); }
+  .bad > .icon .disc { fill: var(--red); } .bad > .icon .glyph { stroke: var(--on-red); }
+  .icon .ring { stroke: var(--ring); }
+  .icon .tick { stroke: var(--accent); }
+  .extra .bad .icon .tick { stroke: var(--red); }
+
+  /* The stop: what is wrong and the way on, at the station it belongs to. */
+  .stop { margin-top: 10px; padding: 14px 16px 12px; border-radius: 16px; background: var(--lowest); }
+  .stop p { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
+  .stop p b { font-weight: 500; color: var(--red); }
+  .stop .actions { margin-top: 10px; flex-wrap: wrap; }
+  .stop button { height: 36px; border-radius: 18px; padding: 0 20px; }
+  .stop button:not(.primary) { padding: 0 12px; }
+
+  .extra { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--ring); }
+  .extra h2 { margin: 0 0 8px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-2); }
+  .extra ul { display: grid; gap: 8px; }
+  .extra li { display: flex; align-items: center; gap: 14px; font-size: 14px; line-height: 20px; }
+  .extra li .value { margin-left: auto; }
+
+  .actions { display: flex; align-items: center; gap: 8px; margin-top: 20px; }
+  .actions[hidden] { display: none; }
+  .actions .push { margin-left: auto; }
+  button {
+    -webkit-app-region: no-drag; font: inherit; font-size: 14px; line-height: 20px; font-weight: 500;
+    height: 40px; padding: 0 24px; border-radius: 20px; border: 0; cursor: pointer;
+    background: transparent; color: var(--accent); white-space: nowrap;
+  }
+  button.primary { background: var(--accent); color: var(--on-accent); }
+  /* A text button at the card's edge stands on the text's line. */
+  .foot button:not(.primary):not(.push) { margin-left: -12px; padding: 0 12px; }
+  .foot button:not(.primary).push { margin-right: -12px; padding: 0 12px; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  button.primary:hover { background: color-mix(in srgb, var(--accent) 92%, var(--ink)); }
+  button:active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  button.primary:active { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+
+  /* A station at work: the start window's loading indicator, one shape turning. */
+  .busy > .icon svg { animation: turn 1400ms cubic-bezier(0.34, 0.88, 0.34, 1) infinite; transform-origin: 9px 9px; }
+  .busy > .icon path { fill: var(--accent); }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .busy > .icon svg { animation: none; } }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="card">
+    <div class="brand">
+      <!-- The G€ mark: lib/brand-mark.ts (MARK_ARC, MARK_BARS and their widths). -->
+      <div class="plate" aria-hidden="true">
+        <svg viewBox="0 0 512 512" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M361.4 151.8A136 136 0 1 0 405.1 292H280" stroke-width="46" stroke="#ffffff"/>
+          <path d="M100 222H244M100 292H208" stroke-width="40" stroke="#ffffff"/>
+          <path class="brackets" d="M204 152L100 256L204 360M308 152L412 256L308 360" stroke-width="46" stroke="#ffffff"/>
+        </svg>
+      </div>
+      <h1 id="title"></h1>
+    </div>
+    <ol class="path" id="path" aria-live="polite"></ol>
+    <div class="extra" id="extra" hidden><h2 id="extra-label"></h2><ul id="extra-list"></ul></div>
+    <div class="actions foot" id="actions" hidden></div>
+  </div>
+</div>
+<script>
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = (parts) => {
+    const el = document.createElementNS(NS, 'svg');
+    el.setAttribute('viewBox', '0 0 18 18');
+    el.setAttribute('fill', 'none');
+    el.setAttribute('aria-hidden', 'true');
+    for (const [tag, attrs] of parts) {
+      const p = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) p.setAttribute(k, v);
+      el.appendChild(p);
+    }
+    return el;
+  };
+  const line = { 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+  // The start window's soft-burst shape (shell/splash.html LD_SHAPE), for a station at work.
+  const BURST = 'M15.15 8.96L15.53 9.73L16.1 10.41L16.47 11.18L15.99 11.87L15.13 12.09L14.28 12.32L13.82 13.02L13.88 13.91L13.9 14.79L13.3 15.37L12.45 15.19L11.62 14.85L10.77 14.82L10.22 15.49L9.75 16.24L9.04 16.71L8.3 16.31L7.82 15.56L7.29 14.86L6.45 14.83L5.63 15.16L4.78 15.38L4.12 14.86L4.11 13.98L4.18 13.1L3.79 12.35L2.94 12.11L2.08 11.9L1.54 11.26L1.85 10.46L2.42 9.79L2.85 9.04L2.47 8.27L1.9 7.59L1.53 6.82L2.01 6.13L2.87 5.91L3.72 5.68L4.18 4.98L4.12 4.09L4.1 3.21L4.7 2.63L5.55 2.81L6.38 3.15L7.23 3.18L7.78 2.51L8.25 1.76L8.96 1.29L9.7 1.69L10.18 2.44L10.71 3.14L11.55 3.17L12.37 2.84L13.22 2.62L13.88 3.14L13.89 4.02L13.82 4.9L14.21 5.65L15.06 5.89L15.92 6.1L16.46 6.74L16.15 7.54L15.58 8.21Z';
+  const ICONS = {
+    // A station the start passed, the one it stopped at, one it has not reached, one at work.
+    ok: () => svg([['circle', { class: 'disc', cx: 9, cy: 9, r: 9 }], ['path', { class: 'glyph', d: 'M5.2 9.4l2.5 2.5 5.1-5.2', ...line }]]),
+    bad: () => svg([['circle', { class: 'disc', cx: 9, cy: 9, r: 9 }], ['path', { class: 'glyph', d: 'M6.2 6.2l5.6 5.6M11.8 6.2l-5.6 5.6', ...line }]]),
+    waiting: () => svg([['circle', { class: 'ring', cx: 9, cy: 9, r: 6, 'stroke-width': 2 }]]),
+    busy: () => svg([['path', { d: BURST }]]),
+    // What is not needed to start: a plain tick, or a plain cross.
+    extraOk: () => svg([['path', { class: 'tick', d: 'M4 9.5l3.2 3.2L14 5.8', ...line }]]),
+    extraBad: () => svg([['path', { class: 'tick', d: 'M5 5l8 8M13 5l-8 8', ...line }]]),
+  };
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+  const icon = (name) => {
+    const span = el('span', 'icon');
+    span.appendChild(ICONS[name]());
+    return span;
+  };
+  let lang = 'de';
+  // A label may name a day ("Zurück zum {date}"): written out here, short, in the window's language.
+  const labelOf = (action) => {
+    if (!action.label.includes('{date}')) return action.label;
+    const at = new Date(action.date * 1000);
+    const day = lang === 'de' ? at.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) : at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    return action.label.replace('{date}', day);
+  };
+  const buttons = (list) => list.map((a) => {
+    const b = el('button', [a.primary ? 'primary' : '', a.push ? 'push' : ''].join(' ').trim(), labelOf(a));
+    b.type = 'button';
+    b.addEventListener('click', () => window.__TAURI_INTERNALS__?.invoke('console_action', { id: a.id }).catch(() => {}));
+    return b;
+  });
+
+  // Text only, never markup: everything arrives from the shell (src-tauri/src/texts.rs).
+  function render(model) {
+    lang = model.lang;
+    const root = document.documentElement;
+    root.lang = model.lang;
+    root.classList.toggle('dark', !!model.dark);
+    for (const edition of ['nightly', 'next', 'source']) root.classList.toggle(edition, model.edition === edition);
+    document.title = model.title;
+    document.getElementById('title').textContent = model.title;
+    // Where the keyboard was, kept across a redraw.
+    const focused = document.activeElement?.dataset?.action;
+    document.getElementById('path').replaceChildren(...model.stations.map((station) => {
+      const li = el('li', station.state);
+      const row = el('div', 'row');
+      row.append(el('span', 'name', station.name), el('span', 'value', station.value));
+      li.append(icon(station.state), row);
+      if (station.stop) {
+        const stop = el('div', 'stop');
+        const p = el('p');
+        if (station.stop.lead) p.append(el('b', '', station.stop.lead), ' ');
+        p.append(station.stop.text);
+        stop.append(p);
+        if (station.stop.actions.length) {
+          const actions = el('div', 'actions');
+          actions.append(...buttons(station.stop.actions));
+          stop.append(actions);
+        }
+        li.append(stop);
+      }
+      return li;
+    }));
+    const extra = document.getElementById('extra');
+    extra.hidden = !model.extras;
+    if (model.extras) {
+      document.getElementById('extra-label').textContent = model.extras.label;
+      document.getElementById('extra-list').replaceChildren(...model.extras.rows.map((row) => {
+        const li = el('li', row.state);
+        li.append(icon(row.state === 'ok' ? 'extraOk' : 'extraBad'), el('span', 'name', row.name), el('span', 'value', row.value));
+        return li;
+      }));
+    }
+    const actions = document.getElementById('actions');
+    actions.hidden = model.actions.length === 0;
+    actions.replaceChildren(...buttons(model.actions));
+    document.querySelectorAll('button').forEach((b, i) => {
+      b.dataset.action = `${i}:${b.textContent}`;
+      if (b.dataset.action === focused) b.focus();
+    });
+    fit();
+  }
+
+  // The window takes the card's height (console.rs console_fit), measured in the font it is shown in.
+  function fit() {
+    const tauri = window.__TAURI_INTERNALS__;
+    if (!tauri) return;
+    document.fonts.ready.then(() => requestAnimationFrame(() => {
+      const height = Math.ceil(document.querySelector('.frame').getBoundingClientRect().height);
+      tauri.invoke('console_fit', { height }).catch(() => {});
+    }));
+  }
+
+  // Esc is the quiet way out: the last action of the foot (Beenden, Schließen).
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const foot = document.querySelectorAll('#actions button');
+    foot[foot.length - 1]?.click();
+  });
+
+  window.girovoConsole = { render };
+  try {
+    render(JSON.parse(decodeURIComponent(location.hash.slice(1))));
+  } catch { /* drawn by the next render() */ }
+</script>
+</body>
+</html>

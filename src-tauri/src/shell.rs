@@ -76,10 +76,11 @@ pub fn boot_script(prefs: &BTreeMap<String, String>, version: &str) -> String {
 }
 
 /// The shell's own pages (girovo-shell:), served from the binary: the start
-/// window's card and its font. Nothing else is there.
+/// window's card, Core's console and their font. Nothing else is there.
 pub fn serve_shell(path: &str) -> tauri::http::Response<Vec<u8>> {
   let (body, kind): (&[u8], &str) = match path {
     "/splash.html" => (include_bytes!("../shell/splash.html"), "text/html; charset=utf-8"),
+    "/console.html" => (include_bytes!("../shell/console.html"), "text/html; charset=utf-8"),
     "/fonts/google-sans-flex-latin.woff2" => (include_bytes!("../shell/fonts/google-sans-flex-latin.woff2"), "font/woff2"),
     _ => {
       return tauri::http::Response::builder().status(404).body(Vec::new()).unwrap();

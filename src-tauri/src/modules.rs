@@ -100,8 +100,29 @@ impl Modules {
     self.store.as_ref().ok_or_else(|| "io".to_owned())
   }
 
-  fn status(&self) -> Result<Status, String> {
+  /// What is in use and how it fares. An error when the store itself did not open.
+  pub fn status(&self) -> Result<Status, String> {
     Ok(self.store()?.status(&REQUIRED))
+  }
+
+  /// Whether every module Girovo cannot run without is there and passes its check.
+  pub fn usable(&self) -> bool {
+    self.status().is_ok_and(|status| status.usable)
+  }
+
+  /// Takes the installer's packages again, also versions a way back had left behind.
+  pub fn repair(&self) -> Result<Status, String> {
+    let store = self.store()?;
+    if let Some(dir) = &self.seeds {
+      report(&store.repair(dir));
+    }
+    self.status()
+  }
+
+  /// Back to the modules that were in use before the last change.
+  pub fn rollback(&self) -> Result<Status, String> {
+    self.store()?.rollback().map_err(|problem| problem.code.name().to_owned())?;
+    self.status()
   }
 }
 
@@ -136,18 +157,13 @@ pub fn modules_confirm(state: tauri::State<'_, Modules>) -> Result<(), String> {
 /// Takes the installer's packages again, also versions a way back had left behind.
 #[tauri::command(async)]
 pub fn modules_repair(state: tauri::State<'_, Modules>) -> Result<Status, String> {
-  let store = state.store()?;
-  if let Some(dir) = &state.seeds {
-    report(&store.repair(dir));
-  }
-  state.status()
+  state.repair()
 }
 
 /// Back to the modules that were in use before the last change.
 #[tauri::command(async)]
 pub fn modules_rollback(state: tauri::State<'_, Modules>) -> Result<Status, String> {
-  state.store()?.rollback().map_err(|problem| problem.code.name().to_owned())?;
-  state.status()
+  state.rollback()
 }
 
 #[cfg(test)]

@@ -69,6 +69,9 @@ export const de = {
   licence: 'Quellcode verfügbar unter der PolyForm Perimeter License 1.0.1',
   /** Über Girovo: the app's website (girovo.de) and where to ask or report (GitHub's issue forms). */
   website: 'Website',
+  /** Über Girovo, the desktop app: opens Core's console (src-tauri/src/console.rs). */
+  modules: 'Module',
+  modulesHint: 'Versionen und Zustand',
   contact: 'Kontakt',
   help: 'Hilfe und Fehler melden',
   helpOn: 'Auf GitHub',
@@ -476,6 +479,8 @@ export const en: typeof de = {
   idleHint: 'Girovo asks a minute before, but never during an approval.',
   licence: 'Source available under the PolyForm Perimeter License 1.0.1',
   website: 'Website',
+  modules: 'Modules',
+  modulesHint: 'Versions and state',
   contact: 'Contact',
   help: 'Help and bug reports',
   helpOn: 'On GitHub',

@@ -61,7 +61,7 @@ import { hasNewer, isReady, updates, useUpdates } from '../updates/store';
 import { usageComesWithChannel } from '../telemetry/NightlyUsage';
 import { setUsageConsent, useUsageConsent } from '../telemetry/usage';
 import {
-  BellIcon, BuildingIcon, ChartIcon, CheckCircleIcon, ClockIcon, CodeIcon, DownloadIcon, FileIcon, AiMarkIcon, ApiMarkIcon, GlobeIcon, HeartIcon, HelpIcon, ImageIcon, InfoIcon, KeyboardIcon,
+  ArchiveIcon, BellIcon, BuildingIcon, ChartIcon, CheckCircleIcon, ClockIcon, CodeIcon, DownloadIcon, FileIcon, AiMarkIcon, ApiMarkIcon, GlobeIcon, HeartIcon, HelpIcon, ImageIcon, InfoIcon, KeyboardIcon,
   LockIcon, MonitorIcon, MoonIcon, PhoneIcon, ReceiptIcon, RefreshIcon, ShieldIcon, StarIcon, SunIcon, WalletIcon,
 } from '../icons';
 import { AiWordmark, ApiWordmark, BrandName, BrandPlate } from '../shell/BrandMark';
@@ -717,6 +717,13 @@ function AboutPage() {
       {OFFICIAL && (
         <SettingsGroup>
           <ActionItem icon={<StarIcon />} title={t.shell.newInSeven.row} summary={t.shell.newInSeven.rowHint} onClick={openNewInSeven} />
+        </SettingsGroup>
+      )}
+
+      {/* The desktop app: the modules in use and how they fare, in Core's own window (src-tauri/src/console.rs). */}
+      {typeof window !== 'undefined' && window.electronModules && (
+        <SettingsGroup>
+          <ActionItem icon={<ArchiveIcon />} title={t.settings.modules} summary={t.settings.modulesHint} haspopup={false} onClick={() => void window.electronModules?.open().catch(() => {})} />
         </SettingsGroup>
       )}
 

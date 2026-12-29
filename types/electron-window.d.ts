@@ -448,6 +448,10 @@ declare global {
       register: (salt: string, exclude: string[]) => Promise<{ result: 'registered' | 'canceled' | 'exists' | 'unsupported' | 'unavailable' | 'busy' | 'failed'; credential?: string; key?: string; code?: string }>;
       open: (salt: string, credentials: string[]) => Promise<{ result: 'opened' | 'canceled' | 'wrong' | 'unsupported' | 'unavailable' | 'busy' | 'failed'; credential?: string; key?: string; code?: string }>;
     };
+    /** Core's console (src-tauri/src/console.rs): opens the modules' window. Undefined outside the desktop shell. */
+    electronModules?: {
+      open: () => Promise<void>;
+    };
     /** MT-Media as the publisher (src-tauri/src/publisher_cert.rs), Windows only. */
     electronPublisherCert?: {
       status: () => Promise<PublisherCertStatus>;

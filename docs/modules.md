@@ -17,9 +17,11 @@ and how it works. The plan behind it is the second investigation of
 - **The app's side** (`src-tauri/src/modules.rs`): which keys a build takes
   packages from, the start, and five commands for the page.
 
-Not built yet: the console (the window that comes when a needed module is
-missing), loading and updating modules from a repository, every module but
-the bank directory, Android. Android and `next dev` still read
+- **The console** (`src-tauri/src/console.rs`, `src-tauri/shell/console.html`):
+  the window that comes when a needed module cannot be used.
+
+Not built yet: loading and updating modules from a repository, every module
+but the bank directory, Android. Android and `next dev` still read
 `banks-data.json` as before.
 
 ## A package
@@ -184,10 +186,35 @@ with it is not built yet.
 | `modules_repair` | takes the installer's packages again |
 | `modules_rollback` | back to the generation before |
 
+## The console
+
+When a module Girovo cannot run without is missing or does not pass its
+check, the start does not go on. The app's window is not made and nothing of
+the app runs. Core's console comes in the start window's place: the start
+window's card with the start's path kept. Each module is a station in the
+order they start, the way on sits at the station where the start stopped,
+what comes after it waits, and what is not needed to start stands apart.
+
+- **Reparieren** takes the installer's packages again (`repair`).
+- **Zurück zum …** goes back to the state before the last change, when there
+  is one (`rollback`).
+- When the modules pass afterwards, Girovo starts again from the beginning.
+- A start with Windows that nobody asked to see ends quietly instead.
+
+The console is served from the binary and gets everything it says as data
+(`console.rs` `model`), so it draws without the app's page and without any
+module. Its commands answer only its own window.
+
+Über Girovo has a row "Module" that opens the same window while Girovo runs:
+the modules in use, their versions, and "Erneut prüfen".
+
+Most damage never reaches the console: each start takes a needed module from
+the installer's package again when the copy in the store no longer passes.
+The console comes when that did not help, when the way back took a module
+out, or when the store's folder cannot be opened.
+
 ## Open
 
-- The console. Until it is built, a start without a usable bank directory
-  goes on with an empty one and logs the reason.
 - Official builds in CI: the build job has no signing key, so the workflow
   needs a step that signs the packages before the page is built.
 - Core keeps one generation to go back to.

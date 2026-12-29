@@ -41,6 +41,7 @@ mod secret;
 mod secret_migration;
 mod security_key;
 mod shell;
+mod console;
 mod splash;
 mod store;
 mod sync_lan;
@@ -102,6 +103,7 @@ pub fn run() {
     .manage(Arc::new(sync_lan::LanShelf::default()))
     .manage(telemetry::Telemetry::default())
     .manage(api::Api::default())
+    .manage(console::Console::default())
     .register_uri_scheme_protocol("girovo-shell", |_ctx, request| shell::serve_shell(request.uri().path()))
     .setup(|app| {
       // Before any window: a copy stuck on its way out would freeze this one's page (leftover.rs).
@@ -136,6 +138,19 @@ pub fn run() {
           background::set_login_item(false);
         }
         handle.exit(0);
+        return Ok(());
+      }
+      // A module Girovo cannot run without is missing or does not pass its
+      // check: Core's console comes in the start's place (console.rs). The
+      // app's window is not made and nothing of the app runs; a repair that
+      // helped starts Girovo again. A start with Windows that nobody asked
+      // to see ends quietly: the next start by hand shows the console.
+      if !app.state::<modules::Modules>().usable() {
+        if hidden {
+          handle.exit(0);
+        } else {
+          console::open(&handle, lang, splash::dark(prefs.get("fints.theme")), console::Mode::Start)?;
+        }
         return Ok(());
       }
       let mut migration = migrate::needed(&prefs).then(migrate::steps);
@@ -295,6 +310,9 @@ pub fn run() {
       shell::zoom_step,
       shell::open_url,
       splash::splash_fit,
+      console::console_fit,
+      console::console_action,
+      console::console_open,
       background::background_set,
       background::background_result,
       background::background_notice,

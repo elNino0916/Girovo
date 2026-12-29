@@ -127,6 +127,8 @@ pub struct Status {
   pub confirmed: bool,
   /// The generation a way back leads to, if there is one.
   pub previous: Option<u64>,
+  /// When that generation was made, in seconds since 1970.
+  pub previous_created: Option<u64>,
   pub rolled_back: Option<RolledBack>,
   /// Every required module is there and whole.
   pub usable: bool,
@@ -587,11 +589,13 @@ impl Store {
         }
       })
       .collect();
+    let previous = state.as_ref().and_then(|s| s.previous).and_then(|n| self.generation(n));
     Status {
       core: CORE_API,
       generation: generation.as_ref().map(|g| g.n),
       confirmed: state.as_ref().is_some_and(|s| s.confirmed),
-      previous: state.as_ref().and_then(|s| s.previous).filter(|n| self.generation(*n).is_some()),
+      previous: previous.as_ref().map(|g| g.n),
+      previous_created: previous.as_ref().map(|g| g.created),
       rolled_back: state.and_then(|s| s.rolled_back),
       usable: required.iter().all(|id| modules.iter().any(|m| m.id == *id && m.state == "ok")),
       modules,

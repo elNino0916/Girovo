@@ -248,6 +248,10 @@ pub fn background_set(app: AppHandle, on: bool) -> bool {
 /// update at start its page would ask for Windows Hello just before the app
 /// quits for the installer.
 pub fn bring_forward(app: &AppHandle) {
+  // Core's console in the start's place: there is no other window to show.
+  if crate::console::brought_forward(app) {
+    return;
+  }
   if let Some(splash) = app.get_webview_window(crate::splash::LABEL) {
     let _ = splash.unminimize();
     let _ = splash.set_focus();

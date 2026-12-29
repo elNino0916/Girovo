@@ -117,7 +117,7 @@ fn card_url(model: &Value) -> tauri::Url {
 }
 
 /// encodeURIComponent, which the card's decodeURIComponent reverses.
-fn urlencoding(text: &str) -> String {
+pub(crate) fn urlencoding(text: &str) -> String {
   let mut out = String::with_capacity(text.len() * 3);
   for b in text.bytes() {
     if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {

@@ -23,6 +23,96 @@ pub fn lang(prefs: &Prefs) -> Lang {
   if system.starts_with("de") { Lang::De } else { Lang::En }
 }
 
+/// Core's console (console.rs): the window in the start window's place when
+/// a module Girovo needs cannot be used, and the modules' list from Einstellungen.
+pub struct Console {
+  pub title_stopped: &'static str,
+  pub title: &'static str,
+  pub core: &'static str,
+  pub waiting: &'static str,
+  pub extras: &'static str,
+  pub folder: &'static str,
+  pub folder_text: &'static str,
+  pub fix: &'static str,
+  pub fix_failed: &'static str,
+  pub fixing: &'static str,
+  pub repair: &'static str,
+  pub again: &'static str,
+  /// "{date}" is the day the earlier state is from; the console's page writes it out.
+  pub back: &'static str,
+  pub quit: &'static str,
+  pub close: &'static str,
+  pub check: &'static str,
+}
+
+impl Console {
+  pub fn of(lang: Lang) -> Self {
+    match lang {
+      Lang::De => Console {
+        title_stopped: "Girovo startet nicht",
+        title: "Module",
+        core: "Kern",
+        waiting: "wartet",
+        extras: "Zusätzlich",
+        folder: "Modulordner",
+        folder_text: "Girovo kann ihn nicht öffnen. Deine Daten bleiben.",
+        fix: "Girovo holt es neu aus der Installation. Deine Daten bleiben.",
+        fix_failed: "Reparieren hat nicht geholfen. Installiere Girovo neu. Deine Daten bleiben.",
+        fixing: "Girovo repariert es.",
+        repair: "Reparieren",
+        again: "Erneut versuchen",
+        back: "Zurück zum {date}",
+        quit: "Beenden",
+        close: "Schließen",
+        check: "Erneut prüfen",
+      },
+      Lang::En => Console {
+        title_stopped: "Girovo does not start",
+        title: "Modules",
+        core: "Core",
+        waiting: "waiting",
+        extras: "Extras",
+        folder: "Module folder",
+        folder_text: "Girovo cannot open it. Your data stays.",
+        fix: "Girovo takes it from the installation again. Your data stays.",
+        fix_failed: "Repairing did not help. Install Girovo again. Your data stays.",
+        fixing: "Girovo is repairing it.",
+        repair: "Repair",
+        again: "Try again",
+        back: "Back to {date}",
+        quit: "Quit",
+        close: "Close",
+        check: "Check again",
+      },
+    }
+  }
+
+  /// What is wrong with a module, by the name of Core's reason (girovo_core::Code::name).
+  pub fn lead(lang: Lang, problem: &str) -> &'static str {
+    match (lang, problem) {
+      (Lang::De, "missing") => "Fehlt.",
+      (Lang::De, "signature") => "Signatur ungültig.",
+      (Lang::De, "unsupported") => "Passt nicht zu dieser Version.",
+      (Lang::De, "io") => "Nicht lesbar.",
+      (Lang::De, _) => "Beschädigt.",
+      (Lang::En, "missing") => "Missing.",
+      (Lang::En, "signature") => "Signature not valid.",
+      (Lang::En, "unsupported") => "Does not fit this version.",
+      (Lang::En, "io") => "Cannot be read.",
+      (Lang::En, _) => "Damaged.",
+    }
+  }
+
+  /// A needed module's name while its own package cannot say it.
+  pub fn module(lang: Lang, id: &str) -> Option<&'static str> {
+    match (lang, id) {
+      (Lang::De, "girovo-bankdata-de") => Some("Bankenverzeichnis Deutschland"),
+      (Lang::En, "girovo-bankdata-de") => Some("German bank directory"),
+      _ => None,
+    }
+  }
+}
+
 /// The start window (splash.rs), as the Electron shell's i18n.cjs said it.
 pub struct Splash {
   pub title: &'static str,
