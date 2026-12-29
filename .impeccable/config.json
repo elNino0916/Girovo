@@ -29,6 +29,15 @@
         "value": "material symbols rounded",
         "createdAt": "2026-10-23T11:40:09.110Z",
         "reason": "user confirmed 2026-10-23: Android icons switch to Material Symbols Rounded (icon font, not a text face); DESIGN.md records it"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/console/src.html"
+        ],
+        "createdAt": "2026-12-29T14:41:46.601Z",
+        "reason": "Claude: the outer .card is the mocked frameless window itself, not a card on a page; the inner sheet/panel is each direction's one container. Mock file for the owner's pick, not shipped UI."
       }
     ]
   }
