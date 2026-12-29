@@ -1,4 +1,29 @@
 {
-	"bring": ["girovo-bankdata-de", "girovo-import-export"],
-	"channels": {}
+	"bring": [
+		"girovo-bankdata-de",
+		"girovo-import-export"
+	],
+	"channels": {
+		"next": {
+			"serial": 3,
+			"modules": [
+				{
+					"id": "girovo-bankdata-de",
+					"version": "1.0.1",
+					"url": "https://github.com/elNino0916/GirovoModules/releases/download/girovo-bankdata-de-1.0.1/girovo-bankdata-de-1.0.1.gvm",
+					"size": 60617,
+					"sha256": "44a8b821cc66d5b08b0fa6c5901714fc33ce4e461f3d221f493781c2c587f827",
+					"manifestSha256": "85815094b6c272247e5989aec762bc29422ae9561f1c8f3290660e9bca5ae6b1"
+				},
+				{
+					"id": "girovo-import-export",
+					"version": "1.0.0",
+					"url": "https://github.com/elNino0916/GirovoModules/releases/download/girovo-import-export-1.0.0/girovo-import-export-1.0.0.gvm",
+					"size": 4895,
+					"sha256": "a06d85339a4b495ab1267ce99ea75ce246cf9da097213df4858e0f036d9d4b0f",
+					"manifestSha256": "25f6e2d4b72495c249bb8cf4a3641f884ef94b7df52f98b89048d724018cfc15"
+				}
+			]
+		}
+	}
 }
