@@ -27,7 +27,7 @@ fn main() {
   let seeds: Value = std::fs::read_to_string("modules/seeds.json").ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
   let unsigned: Vec<&str> = seeds["modules"]
     .as_array()
-    .map(|modules| modules.iter().filter(|m| m["signed"] != true).filter_map(|m| m["manifest"].as_str()).filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())).collect())
+    .map(|modules| modules.iter().filter(|m| m["signed"] != true).filter_map(|m| m["manifest"].as_str()).filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).collect())
     .unwrap_or_default();
   println!("cargo:rustc-env=GIROVO_SEED_PINS={}", unsigned.join(","));
   // The icons the program, its windows and tray carry: scripts/dist-desktop.mjs

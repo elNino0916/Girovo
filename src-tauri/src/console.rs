@@ -28,6 +28,8 @@ pub const LABEL: &str = "console";
 const WIDTH: f64 = 440.0 + 2.0 * 28.0;
 /// A check is over in a blink: its stations are shown at work this long, so the answer is seen to be a new one.
 const CHECK_SHOWN: Duration = Duration::from_millis(600);
+/// A card that has not said its height by then shows as it is: the start's console is all there is to see.
+const SHOWN_AT_LATEST: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -52,7 +54,13 @@ struct View {
   /// A repair or a way back was tried and the modules still do not pass.
   failed: bool,
   shown: bool,
+  /// Which opening this is, so that a late look at one window never acts on the next.
+  opened: u64,
 }
+
+/// One console is made at a time: a window's label only counts once it is built.
+static OPENING: Mutex<()> = Mutex::new(());
+static OPENED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// The console while it is open.
 #[derive(Default)]
@@ -167,12 +175,15 @@ fn status(app: &AppHandle) -> Option<Status> {
 
 /// Opens the console (hidden until it has its height), or brings the open one forward.
 pub fn open(app: &AppHandle, lang: Lang, dark: bool, mode: Mode) -> tauri::Result<()> {
+  let _opening = OPENING.lock().unwrap_or_else(|e| e.into_inner());
   if let Some(w) = app.get_webview_window(LABEL) {
     let _ = w.unminimize();
+    let _ = w.show();
     let _ = w.set_focus();
     return Ok(());
   }
-  let view = View { lang, dark, mode, version: app.package_info().version.to_string(), busy: None, failed: false, shown: false };
+  let opened = OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+  let view = View { lang, dark, mode, version: app.package_info().version.to_string(), busy: None, failed: false, shown: false, opened };
   let url = card_url(&model(&view, status(app).as_ref(), &REQUIRED));
   *app.state::<Console>().0.lock().unwrap() = Some(view);
   // Again while a copy that has just quit still holds WebView2's folder (shell.rs).
@@ -208,7 +219,24 @@ pub fn open(app: &AppHandle, lang: Lang, dark: bool, mode: Mode) -> tauri::Resul
       *gone.state::<Console>().0.lock().unwrap() = None;
     }
   });
+  let late = app.clone();
+  std::thread::spawn(move || {
+    std::thread::sleep(SHOWN_AT_LATEST);
+    let console = late.state::<Console>();
+    let unseen = console.0.lock().unwrap().as_mut().filter(|view| view.opened == opened).is_some_and(|view| !std::mem::replace(&mut view.shown, true));
+    if unseen && let Some(w) = late.get_webview_window(LABEL) {
+      let _ = w.show();
+      let _ = w.set_focus();
+    }
+  });
   Ok(())
+}
+
+/// The console goes with the app's window: opened from Einstellungen, it is not left behind alone.
+pub fn close(app: &AppHandle) {
+  if let Some(w) = app.get_webview_window(LABEL) {
+    let _ = w.destroy();
+  }
 }
 
 /// The start's console, brought forward: a second start of Girovo finds no other window. False when it is not up.
@@ -216,6 +244,7 @@ pub fn brought_forward(app: &AppHandle) -> bool {
   let at_start = app.state::<Console>().0.lock().unwrap().as_ref().is_some_and(|view| view.mode == Mode::Start);
   let Some(w) = app.get_webview_window(LABEL).filter(|_| at_start) else { return false };
   let _ = w.unminimize();
+  let _ = w.show();
   let _ = w.set_focus();
   true
 }
@@ -311,7 +340,8 @@ pub fn console_action(app: AppHandle, window: tauri::WebviewWindow, id: String) 
 }
 
 /// Einstellungen's way in: the modules and how they fare, while Girovo runs.
-#[tauri::command]
+/// Async: a window made inside a synchronous command hangs the app on Windows.
+#[tauri::command(async)]
 pub fn console_open(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
   if window.label() != "main" {
     return Err("denied".into());
@@ -325,7 +355,7 @@ mod tests {
   use super::*;
 
   fn view(mode: Mode) -> View {
-    View { lang: Lang::De, dark: false, mode, version: "8.0.0-next.202612291200.g8471380".into(), busy: None, failed: false, shown: false }
+    View { lang: Lang::De, dark: false, mode, version: "8.0.0-next.202612291200.g8471380".into(), busy: None, failed: false, shown: false, opened: 0 }
   }
 
   fn module(id: &str, version: Option<&str>, problem: Option<&'static str>, required: bool) -> ModuleStatus {

@@ -149,7 +149,10 @@ pub fn module_read(state: tauri::State<'_, Modules>, id: String, path: String) -
 #[tauri::command(async)]
 pub fn modules_confirm(state: tauri::State<'_, Modules>) -> Result<(), String> {
   let store = state.store()?;
-  store.confirm();
+  if let Err(err) = store.confirm() {
+    // The next start counts this one as unconfirmed again; said, so that a way back has its reason.
+    eprintln!("[modules] the start could not be written down as good: {err}");
+  }
   store.tidy();
   Ok(())
 }

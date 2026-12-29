@@ -97,16 +97,19 @@ staging/                   packages while they are unpacked
 
 Versions lie side by side. Taking a package in never changes one that is
 there: a whole package stays as it is, and another package under the same
-version is refused. Only a copy that no longer passes its check makes way. A
+version is refused. A copy makes way when it no longer passes its check, or when neither the
+generation in use nor the way back names it. A
 generation names one version per module; changing a module makes a new
 generation and leaves the old one.
 
 A version's identifiers after the hyphen are lower case, since a version is
 a folder's name and Windows takes `RC` and `rc` for one.
 
-The store's folders are folders of its own. A link or junction in the place
-of one is taken away before Core reads, writes or removes anything through
-it, so nothing done in the store reaches a folder outside.
+The store's folders are folders of its own, the store's own folder
+included. A link or junction in the place of one is taken away before Core
+lays out, writes or removes anything through it, so nothing done in the
+store reaches a folder outside. Core looks again before each change, since a
+link can be put there while Girovo runs.
 
 `current.json` is replaced in one step (written beside, synced, renamed), so
 a start finds either the old state or the new one.
@@ -122,7 +125,8 @@ it runs on it (`modules_confirm`, sent when the server has the bank
 directory). A generation that was started more than three times without that
 word is given up: Core goes back and marks the versions that came new with
 it as refused, so the next start does not take them again, also when the
-module was not there before. `modules_repair` clears those marks and takes
+module was not there before. Versions of generations in between that were
+never confirmed are refused with them. `modules_repair` clears those marks and takes
 the installer's packages again.
 
 The way back leads to the last generation the app confirmed. A generation
@@ -200,6 +204,7 @@ what comes after it waits, and what is not needed to start stands apart.
   is one (`rollback`).
 - When the modules pass afterwards, Girovo starts again from the beginning.
 - A start with Windows that nobody asked to see ends quietly instead.
+- Opened from Über Girovo, the console closes with the app's window.
 
 The console is served from the binary and gets everything it says as data
 (`console.rs` `model`), so it draws without the app's page and without any

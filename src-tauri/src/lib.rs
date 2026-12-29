@@ -247,6 +247,10 @@ pub fn run() {
       if let Some(w) = app.get_webview_window("main") {
         let closer = handle.clone();
         w.on_window_event(move |event| {
+          // Core's console, opened from Einstellungen, goes with the app's window (console.rs).
+          if let tauri::WindowEvent::Destroyed = event {
+            console::close(&closer);
+          }
           if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             if background::hide_on_close(&closer) {
               api.prevent_close();

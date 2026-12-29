@@ -182,15 +182,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   };
   try {
     const gvm = arg('--gvm');
+    const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    // --roles stable,next: the keys the build these are for takes. Without it, the ones this version's official build takes.
+    const roles = arg('--roles') ? arg('--roles').split(',') : rolesFor(version);
     if (arg('--check')) {
       console.log('› modules (made before, checked here)');
-      checkModules({ dir: path.resolve(ROOT, arg('--check')), gvm });
+      checkModules({ dir: path.resolve(ROOT, arg('--check')), roles, gvm });
     } else {
-      const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
       const byVersion = keyEnvFor(version);
       const key = arg('--key') ? { file: path.resolve(arg('--key')) } : arg('--key-env') ? { env: arg('--key-env') } : byVersion && process.env[byVersion] ? { env: byVersion } : null;
       console.log(`› modules${key ? '' : ' (unsigned)'}`);
-      buildModules({ out: arg('--out') ? path.resolve(ROOT, arg('--out')) : SEEDS_DIR, key, gvm });
+      buildModules({ out: arg('--out') ? path.resolve(ROOT, arg('--out')) : SEEDS_DIR, key, roles: key ? roles : null, gvm });
     }
   } catch (err) {
     console.error(`build-modules: ${err.message}`);

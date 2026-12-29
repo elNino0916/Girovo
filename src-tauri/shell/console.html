@@ -185,10 +185,18 @@
     const day = lang === 'de' ? at.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) : at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     return action.label.replace('{date}', day);
   };
+  // The action the keyboard was on or last pressed: its button gets the
+  // focus back after a redraw, also past a state without buttons.
+  let held = null;
   const buttons = (list) => list.map((a) => {
     const b = el('button', [a.primary ? 'primary' : '', a.push ? 'push' : ''].join(' ').trim(), labelOf(a));
     b.type = 'button';
-    b.addEventListener('click', () => window.__TAURI_INTERNALS__?.invoke('console_action', { id: a.id }).catch(() => {}));
+    b.dataset.action = a.id;
+    b.addEventListener('focus', () => { held = a.id; });
+    b.addEventListener('click', () => {
+      held = a.id;
+      window.__TAURI_INTERNALS__?.invoke('console_action', { id: a.id }).catch(() => {});
+    });
     return b;
   });
 
@@ -201,8 +209,6 @@
     for (const edition of ['nightly', 'next', 'source']) root.classList.toggle(edition, model.edition === edition);
     document.title = model.title;
     document.getElementById('title').textContent = model.title;
-    // Where the keyboard was, kept across a redraw.
-    const focused = document.activeElement?.dataset?.action;
     document.getElementById('path').replaceChildren(...model.stations.map((station) => {
       const li = el('li', station.state);
       const row = el('div', 'row');
@@ -236,10 +242,9 @@
     const actions = document.getElementById('actions');
     actions.hidden = model.actions.length === 0;
     actions.replaceChildren(...buttons(model.actions));
-    document.querySelectorAll('button').forEach((b, i) => {
-      b.dataset.action = `${i}:${b.textContent}`;
-      if (b.dataset.action === focused) b.focus();
-    });
+    // "Zurück" may be gone after it was tried: the repair beside it takes over.
+    const again = [...document.querySelectorAll('button')];
+    (again.find((b) => b.dataset.action === held) ?? (held === 'back' ? again.find((b) => b.dataset.action === 'repair') : null))?.focus();
     fit();
   }
 
