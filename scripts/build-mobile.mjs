@@ -88,10 +88,11 @@ function routesModule() {
   return { contents: `${lines.join('\n')}\nexport const ROUTES = {\n${table.join('\n')}\n};\n`, resolveDir: ROOT, loader: 'js' };
 }
 
-function assetsModule() {
+/** `bankData` false: the bank directory comes from Core's module store instead (the desktop, desktop/server/modules.ts). */
+function assetsModule({ bankData = true } = {}) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const assets = {
-    '/app/banks-data.json': read('banks-data.json'),
+    ...(bankData ? { '/app/banks-data.json': read('banks-data.json') } : {}),
     '/app/config.json': JSON.stringify(appConfig(officialValues())),
   };
   const listings = {
@@ -100,13 +101,14 @@ function assetsModule() {
   return { contents: `export const ASSETS = ${JSON.stringify(assets)};\nexport const LISTINGS = ${JSON.stringify(listings)};\n`, loader: 'js' };
 }
 
-export const virtual = {
+/** The modules written here, for a bundle with or without the bank directory inside. */
+export const virtualWith = (options = {}) => ({
   name: 'girovo-virtual',
   setup(build) {
     build.onResolve({ filter: /^girovo:/ }, (args) => ({ path: args.path, namespace: 'girovo' }));
     build.onLoad({ filter: /.*/, namespace: 'girovo' }, (args) => {
       if (args.path === 'girovo:routes') return routesModule();
-      if (args.path === 'girovo:assets') return assetsModule();
+      if (args.path === 'girovo:assets') return assetsModule(options);
       if (args.path === 'girovo:config') {
         const { telemetry } = appConfig(officialValues());
         return { contents: `export const CONFIG = ${JSON.stringify({ telemetry })};\n`, loader: 'js' };
@@ -114,7 +116,9 @@ export const virtual = {
       return null;
     });
   },
-};
+});
+
+export const virtual = virtualWith();
 
 /** Fails the build on a Node built-in no shim covers, instead of shipping a bundle that throws at start. */
 export const noStrayBuiltins = {

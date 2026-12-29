@@ -18,6 +18,8 @@ tauri-build = { version = "=3.0.0-alpha.5", features = [] }
 serde_json = "1.0"
 
 [dependencies]
+# Core's module store (core/, src/modules.rs): packages, their signatures, generations.
+girovo-core = { path = "core" }
 tauri = { version = "=3.0.0-alpha.7", features = ["tray-icon", "image-png"] }
 tauri-runtime-wry = { version = "=3.0.0-alpha.7" }
 serde = { version = "1.0", features = ["derive"] }

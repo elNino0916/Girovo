@@ -30,6 +30,7 @@ mod leftover;
 mod mcp_path;
 mod migrate;
 mod model;
+mod modules;
 mod paths;
 mod pdf;
 mod prefs;
@@ -113,6 +114,8 @@ pub fn run() {
       // The deletes the last run could not finish (a kept PIN's file a scanner
       // held): before the page or anything here reads the saved files (files.rs).
       files::finish_owed_deletes();
+      // Core's module store: what the installer brought is in place before the page asks for it (modules.rs).
+      app.manage(modules::start(app.handle()));
       // First, so that a start that fails is reported too.
       app.state::<telemetry::Telemetry>().start(app.handle());
       // What the updater found before telemetry was up: this start being an update, say.
@@ -268,6 +271,11 @@ pub fn run() {
       http::http_body,
       http::http_cancel,
       model::model_files,
+      modules::modules_status,
+      modules::module_read,
+      modules::modules_confirm,
+      modules::modules_repair,
+      modules::modules_rollback,
       model::model_read,
       model::model_open,
       model::model_run,

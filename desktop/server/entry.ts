@@ -40,6 +40,8 @@ serve(async (boot) => {
   }
   const { setMachineSecret } = await import('../../lib/machine-key');
   setMachineSecret(await shell().invoke('linked_unlock_secret').catch(() => null));
+  // The bank directory, from Core's module store: in place before lib/banks.ts reads it (./modules.ts).
+  await (await import('./modules')).mountBankDirectory();
   const server = await import('./index');
   // Backups from before that: a month, then they go (lib/old-backups.ts). Never in the way of the start.
   void Promise.all([import('../../lib/old-backups'), import('../../lib/state-store')])

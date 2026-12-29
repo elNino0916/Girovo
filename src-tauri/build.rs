@@ -17,6 +17,13 @@ fn main() {
   let pkg = std::fs::read_to_string("../package.json").expect("package.json");
   let version = pkg.split("\"version\"").nth(1).and_then(|rest| rest.split('"').nth(1)).unwrap_or("0.0.0").to_string();
   println!("cargo:rustc-env=GIROVO_VERSION={version}");
+  // Whether the packages this build brings are signed (scripts/build-modules.mjs
+  // writes modules/seeds.json), for src/modules.rs. The folder is a bundle
+  // resource, so it is there for tauri-build even before the first packing.
+  println!("cargo:rerun-if-changed=modules/seeds.json");
+  std::fs::create_dir_all("modules").unwrap();
+  let seeds: Value = std::fs::read_to_string("modules/seeds.json").ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+  println!("cargo:rustc-env=GIROVO_SEEDS={}", if seeds["signed"] == true { "signed" } else { "unsigned" });
   // The icons the program, its windows and tray carry: scripts/dist-desktop.mjs
   // swaps in src-tauri/icons-nightly for a nightly and src-tauri/icons-next for
   // a Next build, and tauri-build doesn't watch them itself, so a build with the other set must recompile.

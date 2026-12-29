@@ -42,6 +42,12 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent};
 // port call them; until they do, nothing in the crate does, hence the allows.
 #[allow(unused_imports)]
 pub use engine::{AtExit, InstallNotice, InstallPlan, UpdateState, Updater};
+
+/// The public keys built into the app, by role: module packages are signed with the same keys (modules.rs).
+pub fn signing_keys() -> Vec<(&'static str, Vec<u8>)> {
+  let keys = trust::Keys::builtin();
+  trust::Role::ALL.into_iter().map(|role| (role.name(), keys.of(role).to_vec())).collect()
+}
 #[allow(unused_imports)]
 pub use start::{START_CHECK_LIMIT, StartCheck, StartWindow};
 

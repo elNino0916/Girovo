@@ -14,6 +14,10 @@
 //                                 and ONNX Runtime for this platform in
 //                                 src-tauri/onnxruntime/, both bundled as
 //                                 resources (src-tauri/src/model.rs runs them)
+//   5. the modules                scripts/build-modules.mjs → src-tauri/modules/*.gvm,
+//                                 bundled as resources: the packages Core takes
+//                                 into its store at the first start
+//                                 (src-tauri/src/modules.rs)
 //
 // Usage:
 //   node scripts/build-desktop.mjs [--dev] [--runtime-only]
@@ -25,7 +29,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import { ALIASES, noStrayBuiltins, serverOnly, virtual } from './build-mobile.mjs';
+import { ALIASES, noStrayBuiltins, serverOnly, virtualWith } from './build-mobile.mjs';
+import { SEEDS_DIR, buildModules, checkModules, keyEnvFor } from './build-modules.mjs';
 import { fetchModel } from './fetch-model.mjs';
 import { officialOrExit } from './official.ts';
 
@@ -101,7 +106,8 @@ for (const [entry, file, guard] of [
       'process.env.NEXT_PUBLIC_APP_VERSION': JSON.stringify(version),
       'process.env.NEXT_PUBLIC_GIROVO_OFFICIAL': JSON.stringify(official ? '1' : '0'),
     },
-    plugins: [virtual, noStrayBuiltins, desktopNative, ...guard],
+    // Without the bank directory: it is a module of its own (step 5, desktop/server/modules.ts).
+    plugins: [virtualWith({ bankData: false }), noStrayBuiltins, desktopNative, ...guard],
     minify: !DEV,
     sourcemap: DEV ? 'inline' : false,
     legalComments: 'none',
@@ -114,6 +120,24 @@ for (const [entry, file, guard] of [
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.cpSync(out, DIST, { recursive: true });
 console.log(`✓ ${path.relative(ROOT, DIST)}`);
+
+// The modules the installer brings. GIROVO_MODULES=prebuilt: CI made and
+// signed them in a job of their own, which alone holds the key; here they
+// are only checked. Otherwise they are packed now, signed where this build's
+// key is at hand. An official build in CI never ships unsigned ones.
+if (process.env.GIROVO_MODULES === 'prebuilt') {
+  console.log('› modules (made before, checked here)');
+  checkModules({ dir: SEEDS_DIR });
+} else {
+  const keyEnv = keyEnvFor(version);
+  const key = keyEnv && process.env[keyEnv] ? { env: keyEnv } : null;
+  if (!key && official && process.env.CI) {
+    console.error('An official build signs its modules: hand them in ready-made (GIROVO_MODULES=prebuilt) or give the key.');
+    process.exit(1);
+  }
+  console.log(`› modules${key ? '' : ' (unsigned)'}`);
+  buildModules({ out: SEEDS_DIR, key, log: (line) => console.log(line) });
+}
 
 // The category model's weights run in the shell, on ONNX Runtime loaded at
 // run time: onnxruntime-node's library for this platform — the very build the

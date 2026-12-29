@@ -29,7 +29,8 @@
     ],
     "resources": {
       "../models/category-model/": "models/category-model/",
-      "onnxruntime/": "onnxruntime/"
+      "onnxruntime/": "onnxruntime/",
+      "modules/": "modules/"
     },
     "category": "Finance",
     "shortDescription": "Banking for German banks via FinTS",
