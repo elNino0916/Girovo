@@ -19,7 +19,7 @@ final class BridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         let device = DevicePlugin()
         let own: [CAPPlugin] = [
-            device, HttpPlugin(), FilesPlugin(), BiometricPlugin(), BackgroundPlugin(), LaunchPlugin(), SyncPlugin(),
+            device, HttpPlugin(), FilesPlugin(), BiometricPlugin(), BackgroundPlugin(), LaunchPlugin(),
             WidgetPlugin(), ScannerPlugin(), DocScannerPlugin(), TextPlugin(), NanoPlugin(),
             GemmaPlugin(), UpdaterPlugin(), PlusPlugin(), ReviewPlugin(), GlancePlugin(),
         ]

@@ -31,47 +31,6 @@ final class ScryptTests: XCTestCase {
     }
 }
 
-final class ShelfTests: XCTestCase {
-    private let token = String(repeating: "0", count: 32)
-
-    private func ask(_ url: String, _ method: String = "GET", token: String? = nil) -> ShelfRequest? {
-        ShelfRequest(method: method, url: url, token: token ?? self.token, body: Data())
-    }
-
-    func testOnlyTheShelf() {
-        XCTAssertNotNil(ask("http://192.168.1.20:47100/girovo-sync/v1/abc"))
-        XCTAssertNotNil(ask("http://10.0.0.2:47100/girovo-sync/v1/abc.doc", "DELETE"))
-        XCTAssertNotNil(ask("http://172.16.0.2:47100/girovo-sync/v1/abc", "PUT"))
-        for bad in [
-            "https://192.168.1.20:47100/girovo-sync/v1/a", "http://8.8.8.8:47100/girovo-sync/v1/a", "http://172.32.0.1:47100/girovo-sync/v1/a",
-            "http://example.de:47100/girovo-sync/v1/a", "http://192.168.1.20/girovo-sync/v1/a", "http://192.168.1.20:80/girovo-sync/v1/a",
-            "http://192.168.1.20:47100/other", "http://192.168.1.20:47100/girovo-sync/v1/../x", "http://a@192.168.1.20:47100/girovo-sync/v1/a",
-            "http://192.168.1:47100/girovo-sync/v1/a", "http://192.168.1.300:47100/girovo-sync/v1/a", "http://127.0.0.1:47100/girovo-sync/v1/a", "",
-        ] { XCTAssertNil(ask(bad), bad) }
-        XCTAssertNil(ask("http://192.168.1.20:47100/girovo-sync/v1/abc", "DELETE"))
-        XCTAssertNil(ask("http://192.168.1.20:47100/girovo-sync/v1/abc", "POST"))
-        XCTAssertNil(ask("http://192.168.1.20:47100/girovo-sync/v1/abc", token: "x\r\nHost: a"))
-    }
-
-    func testNothingSlipsIntoTheHead() {
-        let odd = ask("http://192.168.1.20:47100/girovo-sync/v1/a%0d%0aX:1")
-        let head = odd.map { String(decoding: $0.bytes, as: UTF8.self) }
-        XCTAssertEqual(head?.components(separatedBy: "\r\n").count, 8)
-    }
-
-    func testReadsAnAnswer() throws {
-        let plain = try ShelfAnswer(Data("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabcd".utf8))
-        XCTAssertEqual(plain.status, 200)
-        XCTAssertEqual(plain.body, Data("abc".utf8))
-        let chunked = try ShelfAnswer(Data("HTTP/1.1 404 No\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2;x=1\r\nde\r\n0\r\n\r\n".utf8))
-        XCTAssertEqual(chunked.status, 404)
-        XCTAssertEqual(chunked.body, Data("abcde".utf8))
-        for bad in ["", "HTTP/1.1 200 OK\r\n", "SSH-2.0\r\n\r\n", "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n9\r\nabc"] {
-            XCTAssertThrowsError(try ShelfAnswer(Data(bad.utf8)), bad)
-        }
-    }
-}
-
 final class DocumentTests: XCTestCase {
     @MainActor
     func testAPdfHasItsPagesAndMarks() throws {

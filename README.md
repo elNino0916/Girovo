@@ -134,7 +134,7 @@ optisch (flicker code), chipTAN QR, photoTAN, chipTAN manuell and smsTAN.
   with no server of Girovo's in between (`lib/sync.ts`). The first device
   makes a key and shows it as a QR code (or a text code to paste); the next
   device scans it — both logged in to the same bank with the same login, or
-  the code is refused. The devices meet **directly on the Wi-Fi** (the desktop
+  the code is refused. The devices meet **directly on the Wi-Fi** (not the iPhone; the desktop
   app serves a folder to the home network while it runs, `src-tauri/src/sync_lan.rs`;
   the phone reaches it over plain HTTP to a private address, every request
   carrying a token derived from the group's key — Windows asks once whether

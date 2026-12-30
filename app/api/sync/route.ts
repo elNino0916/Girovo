@@ -18,7 +18,7 @@ import { boundedBody, fail, json, sessionExpired, wrap } from '@/lib/api';
 import { BOOKING_MAPS, validMove, type KeyMoves } from '@/lib/booking-keys';
 import type { VaultData } from '@/lib/app-types';
 import type { KeptDoc } from '@/lib/docs';
-import { IS_ANDROID } from '@/lib/platform';
+import { IS_ANDROID, IS_IOS } from '@/lib/platform';
 import { msgs } from '@/lib/i18n';
 import { linkReceipt, listDocs, readDoc, removeDoc, restoreDocs } from '@/lib/doc-store';
 import { loginOfSession } from '@/lib/linked-unlock';
@@ -170,6 +170,7 @@ async function handle(b: SyncBody, s: Session, login: { blz: string; userId: str
       if (code.tag !== loginTag(login.blz, login.userId)) return fail(said.otherLogin);
       // Over the home network the computer is the meeting point: a second computer cannot be one.
       if (code.place.kind === 'lan' && !IS_ANDROID) return fail(said.lanFromComputer);
+      if (code.place.kind === 'lan' && IS_IOS) return fail(said.lanOnIphone);
       const chosen = readPlace(b.place);
       const place: SyncPlace = code.place.kind === 'folder' ? (chosen?.kind === 'folder' ? chosen : { kind: 'folder' }) : code.place;
       const refused = placeHere(place);
@@ -181,7 +182,7 @@ async function handle(b: SyncBody, s: Session, login: { blz: string; userId: str
     case 'run': {
       if (!meta) return fail(said.notSetUp, 409);
       const store = safeStore(meta);
-      if (!store) return fail(said.badPlace, 409);
+      if (!store) return fail(IS_IOS && meta.place.kind === 'lan' ? said.lanOnIphone : said.badPlace, 409);
       // The vault exactly as the server keeps it, never something it would not.
       const sent = sanitizeVault(b.vault);
       if (!sent) return fail(said.unknownAction);

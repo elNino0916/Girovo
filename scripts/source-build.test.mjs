@@ -99,7 +99,8 @@ test('the iPhone app says in whole sentences what it asks a permission for, or A
   const texts = (lang) => [...read(`ios/App/Girovo/${lang}.lproj/InfoPlist.strings`).matchAll(/^"(NS\w+UsageDescription)" = "(.*)";/gm)].map((m) => [m[1], m[2]]);
   // What Xcode puts into the Info.plist itself: App Review reads that one, whatever the languages say.
   const own = [...read('ios/project.yml').matchAll(/^ {8}(NS\w+UsageDescription): "(.*)"\r?$/gm)].map((m) => [m[1], m[2]]);
-  assert.equal(own.length, 3);
+  // Nothing for the local network: the iPhone app syncs over WebDAV only (lib/sync-stores.ts).
+  assert.deepEqual(own.map(([key]) => key), ['NSFaceIDUsageDescription', 'NSCameraUsageDescription']);
   assert.deepEqual(own, texts('en'));
   assert.deepEqual(texts('de').map(([key]) => key), own.map(([key]) => key));
   for (const [key, text] of own) assert.match(text, /\bFor example\b/, key);

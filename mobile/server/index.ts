@@ -22,6 +22,7 @@ import { msgs } from '../../lib/i18n/index.ts';
 import { activeLocale } from '../../lib/i18n/locale.ts';
 import type { AsyncLocalStorage } from '../shims/async-hooks';
 import { flush, mountData, refuseData } from '../shims/fs';
+import { IS_IOS } from '../../lib/platform';
 import { GirovoBackground, GirovoSync } from '../native';
 import { page } from '../worker/server';
 import { startNano } from './categories';
@@ -40,8 +41,8 @@ bankPolicy.firstByteMs = Infinity;
     GirovoBackground.write(expected === undefined ? { text } : { text, expected }).then((r) => r.written),
 };
 
-// Sync "Direkt im WLAN": the way to the desktop app's shelf (lib/sync-stores.ts lanStore).
-(globalThis as typeof globalThis & { __girovoLanHttp?: unknown }).__girovoLanHttp =
+// Sync "Direkt im WLAN": the way to the desktop app's shelf (lib/sync-stores.ts lanStore). Android's only.
+(globalThis as typeof globalThis & { __girovoLanHttp?: unknown }).__girovoLanHttp = IS_IOS ? undefined :
   (req: { method: 'GET' | 'PUT' | 'DELETE'; url: string; token: string; body?: string }) => GirovoSync.lan(req);
 
 /** Whether this phone has Gemini Nano, asked once at start (mobile/server/categories.ts). */

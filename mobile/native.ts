@@ -238,7 +238,7 @@ export interface GirovoBackgroundPlugin {
 export const GirovoBackground = registerPlugin<GirovoBackgroundPlugin>('GirovoBackground');
 
 // ---------------------------------------------------------------------------
-// Sync "Direkt im WLAN" (SyncPlugin.java, lib/sync-stores.ts): one GET or PUT
+// Android's only: sync "Direkt im WLAN" (SyncPlugin.java, lib/sync-stores.ts): one GET or PUT
 // of a sealed file on the desktop app's shelf, over plain HTTP to a private address.
 
 export interface GirovoSyncPlugin {

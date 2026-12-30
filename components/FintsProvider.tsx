@@ -3377,7 +3377,7 @@ function useFintsState() {
       });
     } catch (err) {
       if (!quiet) {
-        const lanPhone = IS_ANDROID && syncRef.current?.place === 'lan';
+        const lanPhone = IS_ANDROID && !IS_IOS && syncRef.current?.place === 'lan';
         toast(lanPhone ? said.unreachableLan : (err as Error).message || said.failed, 'error');
       }
     } finally {
