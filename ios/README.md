@@ -75,6 +75,7 @@ Left to the account's owner, on purpose:
 - **For the review:** *Ohne Bank ausprobieren* on the login needs no account.
 
 `store/` has the pictures; `node ios/store/quelle/bilder.mjs` draws them again.
+The three of the watch (`watch-*.png`) are plain screenshots of a 46 mm simulator.
 The screens are the demo's, with made-up accounts, and show names and logos of
 banks and shops.
 
