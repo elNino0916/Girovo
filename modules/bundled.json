@@ -1,11 +1,14 @@
 {
 	"bring": [
 		"girovo-bankdata-de",
-		"girovo-import-export"
+		"girovo-import-export",
+		"girovo-forecast",
+		"girovo-budgets",
+		"girovo-contracts"
 	],
 	"channels": {
 		"next": {
-			"serial": 3,
+			"serial": 5,
 			"modules": [
 				{
 					"id": "girovo-bankdata-de",
@@ -22,6 +25,30 @@
 					"size": 4895,
 					"sha256": "a06d85339a4b495ab1267ce99ea75ce246cf9da097213df4858e0f036d9d4b0f",
 					"manifestSha256": "25f6e2d4b72495c249bb8cf4a3641f884ef94b7df52f98b89048d724018cfc15"
+				},
+				{
+					"id": "girovo-forecast",
+					"version": "1.0.0",
+					"url": "https://github.com/elNino0916/GirovoModules/releases/download/girovo-forecast-1.0.0/girovo-forecast-1.0.0.gvm",
+					"size": 6130,
+					"sha256": "516d47fab7cdccd5912ef934fba3bb47dd2ac3669b6969164fc813d6e950f350",
+					"manifestSha256": "8ca0df264c1b4580aaba5403acfc6d54b014448ac4f243fad302dff1d198e96d"
+				},
+				{
+					"id": "girovo-budgets",
+					"version": "1.0.0",
+					"url": "https://github.com/elNino0916/GirovoModules/releases/download/girovo-budgets-1.0.0/girovo-budgets-1.0.0.gvm",
+					"size": 7927,
+					"sha256": "dd96e697394e98b881f39e5afdaceb428fff392e40ef9291b5cbbe20407970f8",
+					"manifestSha256": "c7b1453aef3a053ef20a486eca7e673eb8c69fa1cc5495f8f512dedbb3104780"
+				},
+				{
+					"id": "girovo-contracts",
+					"version": "1.0.0",
+					"url": "https://github.com/elNino0916/GirovoModules/releases/download/girovo-contracts-1.0.0/girovo-contracts-1.0.0.gvm",
+					"size": 17723,
+					"sha256": "95728d080b1990aacd024f66bd79089fc864ab93a937b874b6185b33e878aa14",
+					"manifestSha256": "917b8dbea8b5e884e6aaf9e51ac9c86c4f602048f53acab5d1fd013b3f9add25"
 				}
 			]
 		}
