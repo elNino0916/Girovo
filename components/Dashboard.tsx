@@ -19,7 +19,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
-import { IS_ANDROID } from '@/lib/platform';
+import { IS_ANDROID, IS_IOS } from '@/lib/platform';
 import { PlusScreen } from './android/Plus';
 import { hasOverview } from '@/lib/account-overview';
 import { isDepot } from '@/lib/balances';
@@ -320,7 +320,7 @@ function ShellLayers({ frame = false }: { frame?: boolean }) {
       {glance?.on && <GlanceFeed />}
       {/* The contracts the user added keep their newest booking (components/insights/AddContract.tsx). */}
       <ManualContractDays />
-      <SyncDialog />
+      {!IS_IOS && <SyncDialog />}
       <Inbox />
       {!frame && <CommandPalette />}
       {/* Girovo Next: the conversation's reading, and on the phone its full-screen view. */}

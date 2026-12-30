@@ -47,7 +47,7 @@ import { scrollInRoot } from '@/lib/scroll-in-root';
 import { rich, useLocale, useT } from '@/lib/i18n/react';
 import { OFFICIAL } from '@/lib/edition';
 import { SPONSOR_URL, SUPPORT_URL, WEBSITE_URL, imprintUrl, privacyUrl, termsUrl } from '@/lib/links';
-import { IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
+import { IS_ANDROID, IS_DESKTOP_APP, IS_IOS } from '@/lib/platform';
 import { PAGE_CLUSTERS, PAGE_ORDER, hasUpdateRows, type SettingsPage } from '@/lib/settings-pages';
 import { setBlack, setThemePref } from '@/lib/theme';
 import { FingerprintSwitch, IntegrityRow, NanoRow, PlayUpdateRow, ScreenshotSwitch, usePlayUpdate } from '../android/AndroidSettings';
@@ -173,7 +173,7 @@ export function useSettingsPages(): PageEntry[] {
       // Answered in the iPhone app alone.
       glance: !!glance,
       accounts: true,
-      devices: kept || !!sync || IS_DESKTOP_APP,
+      devices: kept || (!!sync && !IS_IOS) || IS_DESKTOP_APP,
       appearance: true,
       updates: hasUpdateRows({ updater: !!update, playUpdate }),
       about: true,
@@ -192,7 +192,7 @@ export function useSettingsPages(): PageEntry[] {
       devices: vaultStatus === 'error'
         ? t.session.vaultUnreadable
         // The saved data only when there is no Abgleich and no Sicherung to name: one short line.
-        : line([sync && words.summary.sync, vaultStatus === 'ready' && words.summary.backup]) || line([words.summary.kept]),
+        : line([sync && !IS_IOS && words.summary.sync, vaultStatus === 'ready' && words.summary.backup]) || line([words.summary.kept]),
       appearance: IS_ANDROID ? LOCALE_NAMES[locale] : `${LOCALE_NAMES[locale]} · ${t.common.theme[theme]}`,
       updates: newer
         ? t.shell.updates.available(newer.version)
@@ -490,8 +490,8 @@ function DevicesPage({ onDialog }: { onDialog: (d: DataDialog) => void }) {
   }, [docsLocked, docsResettable, loadDocs]);
   return (
     <>
-      {/* Sync between devices (lib/sync.ts): once the first login's vault is loaded. */}
-      {sync && (
+      {/* Sync between devices (lib/sync.ts): once the first login's vault is loaded. Not in the iPhone app. */}
+      {sync && !IS_IOS && (
         <SettingsGroup title={t.settings.groups.sync}>
           <SyncRow />
         </SettingsGroup>

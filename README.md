@@ -127,14 +127,14 @@ optisch (flicker code), chipTAN QR, photoTAN, chipTAN manuell and smsTAN.
   a JobScheduler job that loads Girovo's own code (`mobile-background.js`)
   into a WebView nobody sees, read-only on the app's files, and skips while
   the app is in front.
-- **Mit anderen Geräten abgleichen** (both apps, *Einstellungen → Geräte*) —
+- **Mit anderen Geräten abgleichen** (both apps, not on the iPhone, *Einstellungen → Geräte*) —
   the first login's notes, categories and rules, budgets, Sparziele,
   templates, account names, the overview's arrangement, kept balances and its
   receipts, the same on the phone and the computer, end-to-end encrypted,
   with no server of Girovo's in between (`lib/sync.ts`). The first device
   makes a key and shows it as a QR code (or a text code to paste); the next
   device scans it — both logged in to the same bank with the same login, or
-  the code is refused. The devices meet **directly on the Wi-Fi** (not the iPhone; the desktop
+  the code is refused. The devices meet **directly on the Wi-Fi** (the desktop
   app serves a folder to the home network while it runs, `src-tauri/src/sync_lan.rs`;
   the phone reaches it over plain HTTP to a private address, every request
   carrying a token derived from the group's key — Windows asks once whether

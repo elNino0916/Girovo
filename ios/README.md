@@ -91,7 +91,7 @@ banks and shops.
 | Updates, Girovo Plus, review prompt | not there; the App Store updates the app |
 | Screenshots | blocked until *Einstellungen → Sicherheit → Screenshots sperren* is turned off: they, recordings and a mirrored screen show Girovo empty. iOS has no official way for that, so `ScreenGuard.swift` draws the page inside a password field's view, and offers no switch where a future iOS has none. Check it on a real iPhone with every new iOS. The app switcher always shows a cover |
 | Device check | signs of a jailbreak only. An iPhone attests nothing an app could check without a server |
-| Sync with the computer | over a WebDAV folder only. *Direkt im WLAN* would need the permission for the local network |
+| *Mit anderen Geräten abgleichen* | not there, so no permission for the local network either |
 | Kontoauszug, Belege | a PDF in the share sheet, which prints as well |
 | Material You | Girovo's green |
 | Any keyboard | iOS's own only (`AppDelegate.swift`): a keyboard from another company would read login names and a PIN being shown |

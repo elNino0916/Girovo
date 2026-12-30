@@ -5,12 +5,13 @@
 //   network while the app runs (src-tauri/src/sync_lan.rs); the computer's own
 //   server reads and writes it as a plain folder, the phone reaches it over
 //   plain HTTP to a private address (SyncPlugin.java) — every file is sealed,
-//   so the network learns sizes and times only. Not on the iPhone, which would
-//   have to ask the user for the local network.
+//   so the network learns sizes and times only.
 // - 'webdav': a WebDAV folder over HTTPS (Nextcloud, ownCloud, a NAS), with
 //   its user and an app password. The folder has to exist.
 // - 'folder': a folder on the computer that a sync tool keeps in step with the
 //   other computer (OneDrive, Dropbox, Syncthing, Google Drive for desktop).
+//
+// The iPhone app has no sync.
 //
 // A file's name is checked before it touches any of them.
 
@@ -220,10 +221,10 @@ export function lanStore(place: Extract<SyncPlace, { kind: 'lan' }>, key: Buffer
 const shellFolder = (place: string): SyncStore | undefined =>
   (globalThis as { __girovoFolderStore?: (place: string) => SyncStore }).__girovoFolderStore?.(place);
 
-/** The place, as this device reaches it; null where it cannot (a folder on the phone, the Wi-Fi on the iPhone). */
+/** The place, as this device reaches it; null where it cannot (a folder on the phone). */
 export function storeFor(place: SyncPlace, key: Buffer): SyncStore | null {
+  if (IS_IOS) return null;
   if (place.kind === 'webdav') return webdavStore(place);
-  if (place.kind === 'lan' && IS_IOS) return null;
   if (place.kind === 'lan') return IS_ANDROID ? lanStore(place, key) : shellFolder('lan') ?? folderStore(lanHostDir());
   if (place.kind === 'folder' && place.path && !IS_ANDROID) return shellFolder(place.path) ?? folderStore(place.path);
   return null;

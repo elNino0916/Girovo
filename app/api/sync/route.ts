@@ -13,6 +13,7 @@
 // Only for the first login of the view, once its vault is loaded: the group's
 // settings are sealed with the vault's key (lib/sync-meta.ts). The code is the
 // group's key; it is shown, never logged.
+// The iPhone app has no sync: the answer there is always { on: false }.
 
 import { boundedBody, fail, json, sessionExpired, wrap } from '@/lib/api';
 import { BOOKING_MAPS, validMove, type KeyMoves } from '@/lib/booking-keys';
@@ -129,6 +130,11 @@ export const POST = wrap(async (req: Request) => {
 
 async function handle(b: SyncBody, s: Session, login: { blz: string; userId: string }) {
   const said = msgs().sync.api;
+  if (IS_IOS) {
+    // One set up in a test version goes, with the folder's password in its settings.
+    await removeMeta(login.blz, login.userId);
+    return b.op === 'status' || b.op === 'leave' ? json({ on: false }) : fail(said.unknownAction);
+  }
   if (b.op === 'leave') {
     // Out of the group's list first (its files stay, sealed, for no one), then the settings go.
     const before = vaultKeyOf(s) ? await readMeta(s) : null;
@@ -170,7 +176,6 @@ async function handle(b: SyncBody, s: Session, login: { blz: string; userId: str
       if (code.tag !== loginTag(login.blz, login.userId)) return fail(said.otherLogin);
       // Over the home network the computer is the meeting point: a second computer cannot be one.
       if (code.place.kind === 'lan' && !IS_ANDROID) return fail(said.lanFromComputer);
-      if (code.place.kind === 'lan' && IS_IOS) return fail(said.lanOnIphone);
       const chosen = readPlace(b.place);
       const place: SyncPlace = code.place.kind === 'folder' ? (chosen?.kind === 'folder' ? chosen : { kind: 'folder' }) : code.place;
       const refused = placeHere(place);
@@ -182,7 +187,7 @@ async function handle(b: SyncBody, s: Session, login: { blz: string; userId: str
     case 'run': {
       if (!meta) return fail(said.notSetUp, 409);
       const store = safeStore(meta);
-      if (!store) return fail(IS_IOS && meta.place.kind === 'lan' ? said.lanOnIphone : said.badPlace, 409);
+      if (!store) return fail(said.badPlace, 409);
       // The vault exactly as the server keeps it, never something it would not.
       const sent = sanitizeVault(b.vault);
       if (!sent) return fail(said.unknownAction);
