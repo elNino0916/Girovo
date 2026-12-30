@@ -92,10 +92,11 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
           UISceneConfigurations: {}
-        # In every language's InfoPlist.strings.
-        NSFaceIDUsageDescription: Face ID
-        NSCameraUsageDescription: Kamera
-        NSLocalNetworkUsageDescription: WLAN
+        # The user reads those of InfoPlist.strings; App Review reads these, and turns a
+        # mere word away (5.1.1). The same as the English ones.
+        NSFaceIDUsageDescription: "Face ID opens the online banking PIN you saved on this iPhone. For example, you do not have to type it every time you log in."
+        NSCameraUsageDescription: "You use the camera to scan GiroCodes, invoices and receipts. For example, the app reads the payee, IBAN and amount from them and fills in your transfer. The pictures are analyzed only on your iPhone."
+        NSLocalNetworkUsageDescription: "When you set up syncing with your computer, the app connects directly to the desktop app on the same Wi-Fi network. For example, your notes, categories and receipts are synced between iPhone and computer this way, encrypted."
         # The check for new Umsätze (BackgroundCheck.swift).
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers:
