@@ -13,6 +13,7 @@ import { InsightTile } from '../insights/shared';
 import { useModules } from '../settings/modules-store';
 import { Button } from '../ui';
 import { ModulePage } from './ModulePage';
+import { useModuleName } from './ModuleSurface';
 
 export function AnalysisModuleTiles() {
   const t = useT();
@@ -20,8 +21,7 @@ export function AnalysisModuleTiles() {
   const { status } = useModules();
   const [open, setOpen] = useState<string | null>(null);
   const pages = pagesFor(status, PAGE_ANALYSIS, PAGE_ANALYSIS_MAJOR);
-  const names = t.settings.modulesPage.names as Record<string, string>;
-  const nameOf = (m: (typeof pages)[number]) => m.name[locale] || m.name.de || names[m.id] || m.id;
+  const nameOf = useModuleName();
   const opened = pages.find((m) => m.id === open);
   return (
     <>

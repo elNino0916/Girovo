@@ -107,6 +107,12 @@ export const de = {
       noInternet: 'Kein Zugriff',
       stopped: 'Angehalten',
       withdrawn: 'Zurückgezogen',
+      /** What the module keeps with the profile (lib/module-store.ts). */
+      own: 'Eigene Daten',
+      ownKept: (n: number) => (n === 1 ? 'Ein Eintrag, bleibt beim Entfernen erhalten' : `${n} Einträge, bleiben beim Entfernen erhalten`),
+      ownDelete: 'Daten löschen',
+      ownDeleted: (name: string) => `Daten von ${name} gelöscht`,
+      ownUndo: 'Rückgängig',
     },
   },
   /** The modules' rows on Einstellungen → Updates, the desktop app (components/settings/Updates.tsx). The problems are Core's reasons by name. */
@@ -135,6 +141,9 @@ export const de = {
       bookings: 'deine Umsätze',
       accounts: 'Namen und Nummern deiner Konten',
       receipts: 'Namen deiner Belege',
+      balances: 'deine Kontostände',
+      contracts: 'deine Verträge und regelmäßigen Zahlungen',
+      budgets: 'deine Budgets',
       none: 'keine deiner Daten',
     },
     /** A module's own page (components/modules/ModulePage.tsx) and its tile in the Analyse. */
@@ -667,6 +676,11 @@ export const en: typeof de = {
       noInternet: 'No access',
       stopped: 'Stopped',
       withdrawn: 'Withdrawn',
+      own: 'Own data',
+      ownKept: (n: number) => (n === 1 ? 'One entry, kept when you remove it' : `${n} entries, kept when you remove it`),
+      ownDelete: 'Delete data',
+      ownDeleted: (name: string) => `Data of ${name} deleted`,
+      ownUndo: 'Undo',
     },
   },
   modulesPage: {
@@ -690,6 +704,9 @@ export const en: typeof de = {
       bookings: 'your transactions',
       accounts: 'the names and numbers of your accounts',
       receipts: 'the names of your receipts',
+      balances: 'your balances',
+      contracts: 'your contracts and regular payments',
+      budgets: 'your budgets',
       none: 'none of your data',
     },
     page: {

@@ -12,7 +12,7 @@
 // too short for the slower rhythms says what it cannot show; and the user can
 // overrule the guess ("Ausblenden"), which is remembered in the vault.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { OrdersEntry } from './BankOrders';
 import { useFints } from './FintsProvider';
 import { Alert, Button, Disclosure, DotList, EmptyState, ErrorState, IconButton, Skeleton, Spinner, cx } from './ui';
@@ -21,62 +21,19 @@ import { AddContractDialog } from './insights/AddContract';
 import { namesList } from '@/lib/balances';
 import { scrollInRoot } from '@/lib/scroll-in-root';
 import { fmtRange, presetRange } from '@/lib/format';
-import type { Messages } from '@/lib/i18n';
 import { rich, useT } from '@/lib/i18n/react';
-import { seriesTitle, type Cadence, type RecurringSeries } from '@/lib/recurring';
+import type { RecurringSeries } from '@/lib/recurring';
 import { ContractGroup, ContractRow, DismissedRow } from './insights/ContractRow';
+import { unseenPhrase, useDismiss } from './insights/contract-actions';
+import { PAGE_PAYMENTS, TILE_PAYMENTS } from '@/lib/contracts/host';
+import { pagesFor } from '@/lib/kernel/modules';
+import { ModuleEntry, ModuleSurface, ModuleSurfaces, useModuleName } from './modules/ModuleSurface';
+import { hasModulesBridge, useModules } from './settings/modules-store';
 import { ForecastTile } from './insights/Forecast';
 import { PayActions, PaymentsHead } from './transfer/PaymentsHead';
 import { useRecurringModel, type AccountBasis, type RecurringModel } from './insights/recurring-model';
 import { LoadHistoryButton, RoundMoney, YEAR_SPAN, spanDays } from './insights/shared';
 import { PLACE_ROOT_EVENT, SHOW_CONTRACTS_EVENT, takeContractsWanted, useDesktopFrame } from './shell/frame';
-
-/**
- * "Vierteljährliche und jährliche" ("Quarterly and yearly") — the rhythms a
- * short history cannot show, as one phrase.
- */
-function unseenPhrase(unseen: readonly Cadence[], t: Messages): string {
-  const adjective = t.insights.contracts.unseenAdjective;
-  const text = namesList(unseen.map((c) => adjective[c]).filter((w): w is string => !!w));
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-function useDismiss() {
-  const { dismissRecurring, restoreRecurring, toast, vault, setManualContract, setContractReminder } = useFints();
-  const t = useT();
-  const manual = vault?.manualContracts;
-  const reminders = vault?.contractReminders;
-  const dismiss = useCallback((s: RecurringSeries) => {
-    // Its cancellation reminder goes with it (the provider takes it), and comes back with the undo.
-    const reminder = reminders?.[s.id];
-    const back = () => {
-      if (reminder) setContractReminder(s.id, reminder);
-    };
-    // One the user added is taken out, not hidden — with the way back.
-    if (s.manual) {
-      const kept = manual?.[s.id];
-      setManualContract(s.id, null);
-      toast(t.insights.contracts.manual.removed(seriesTitle(s)), 'info', 6500, kept ? {
-        label: t.insights.contracts.undo,
-        run: () => {
-          setManualContract(s.id, kept);
-          back();
-        },
-      } : undefined);
-      return;
-    }
-    dismissRecurring(s.id);
-    toast(t.insights.contracts.dismissed(seriesTitle(s)), 'info', 6500, {
-      label: t.insights.contracts.undo,
-      run: () => {
-        restoreRecurring(s.id);
-        back();
-      },
-    });
-  }, [dismissRecurring, restoreRecurring, toast, t, manual, reminders, setManualContract, setContractReminder]);
-  const restore = useCallback((s: RecurringSeries) => restoreRecurring(s.id), [restoreRecurring]);
-  return { dismiss, restore };
-}
 
 // ---------------------------------------------------------------------------
 // The tab
@@ -103,9 +60,22 @@ export function Contracts() {
   // is due beside them; Verträge & Abos a row that opens them as a view.
   const [contractsOpen, setContractsOpen] = useState(false);
   const contractsHead = useRef<HTMLHeadingElement>(null);
+  // In the desktop app the Prognose and Verträge & Abos are modules' places (lib/contracts/host.ts "tile.payments",
+  // "page.payments"), and so is every other module that fills them; where no module runs (the phone), they are built in.
+  const modular = hasModulesBridge();
+  const { status } = useModules();
+  const nameOf = useModuleName();
+  const views = modular ? pagesFor(status, PAGE_PAYMENTS, 1) : [];
+  const [viewOpen, setViewOpen] = useState<string | null>(null);
+  const view = views.find((m) => m.id === viewOpen);
+  const firstView = views[0]?.id ?? null;
   // Zahlungen pressed again in the sidebar: back from Verträge & Abos.
   useEffect(() => {
-    const back = (e: Event) => { if ((e as CustomEvent).detail === 'contracts') setContractsOpen(false); };
+    const back = (e: Event) => {
+      if ((e as CustomEvent).detail !== 'contracts') return;
+      setContractsOpen(false);
+      setViewOpen(null);
+    };
     window.addEventListener(PLACE_ROOT_EVENT, back);
     return () => window.removeEventListener(PLACE_ROOT_EVENT, back);
   }, []);
@@ -114,15 +84,29 @@ export function Contracts() {
   useEffect(() => {
     const show = () => {
       if (!takeContractsWanted()) return;
-      if (frame) setContractsOpen(true);
+      if (frame && modular) setViewOpen(firstView);
+      else if (frame) setContractsOpen(true);
       else requestAnimationFrame(() => { if (contractsHead.current) scrollInRoot(contractsHead.current, 'start', 'smooth'); });
     };
     show();
     window.addEventListener(SHOW_CONTRACTS_EVENT, show);
     return () => window.removeEventListener(SHOW_CONTRACTS_EVENT, show);
-  }, [frame]);
+  }, [frame, modular, firstView]);
   if (frame) {
-    if (contractsOpen) {
+    if (view) {
+      return (
+        <div className="min-w-0 space-y-4">
+          <div className="-ml-3 flex items-center gap-1">
+            <IconButton size="md" aria-label={t.common.nav.contracts} onClick={() => setViewOpen(null)}>
+              <BackIcon size={22} />
+            </IconButton>
+            <h2 className="text-[22px] leading-7 font-medium text-ink">{nameOf(view)}</h2>
+          </div>
+          <ModuleSurface key={`${view.id}@${view.version}`} module={view} slot={PAGE_PAYMENTS} major={1} title={nameOf(view)} />
+        </div>
+      );
+    }
+    if (contractsOpen && !modular) {
       return (
         <div className="min-w-0 space-y-4">
           <div className="-ml-3 flex items-center gap-1">
@@ -145,10 +129,12 @@ export function Contracts() {
           <div className="min-w-0 space-y-2">
             <PaymentsHead />
             <OrdersEntry />
-            <ContractsEntry onOpen={() => setContractsOpen(true)} />
+            {modular
+              ? views.map((m) => <ModuleEntry key={`${m.id}@${m.version}`} module={m} slot={PAGE_PAYMENTS} major={1} title={nameOf(m)} onOpen={() => setViewOpen(m.id)} />)
+              : <ContractsEntry onOpen={() => setContractsOpen(true)} />}
           </div>
           <div className="min-w-0">
-            <ForecastTile />
+            {modular ? <ModuleSurfaces slot={TILE_PAYMENTS} major={1} /> : <ForecastTile />}
           </div>
         </div>
       </div>
@@ -158,11 +144,20 @@ export function Contracts() {
     <div className="min-w-0 space-y-4 sm:space-y-6">
       <PaymentsHead />
       {/* Where a narrow Übersicht has no side pane for it — and on the phone. */}
-      <ForecastTile />
+      {modular ? <ModuleSurfaces slot={TILE_PAYMENTS} major={1} /> : <ForecastTile />}
       <OrdersEntry />
       {/* More room above the heading than below: it belongs to what follows. */}
-      <h2 ref={contractsHead} className="section-head scroll-mt-4 pt-4">{t.insights.contracts.title}</h2>
-      <ContractsFromBookings />
+      {modular ? views.map((m, i) => (
+        <Fragment key={`${m.id}@${m.version}`}>
+          <h2 ref={i === 0 ? contractsHead : undefined} className="section-head scroll-mt-4 pt-4">{nameOf(m)}</h2>
+          <ModuleSurface module={m} slot={PAGE_PAYMENTS} major={1} title={nameOf(m)} />
+        </Fragment>
+      )) : (
+        <>
+          <h2 ref={contractsHead} className="section-head scroll-mt-4 pt-4">{t.insights.contracts.title}</h2>
+          <ContractsFromBookings />
+        </>
+      )}
     </div>
   );
 }

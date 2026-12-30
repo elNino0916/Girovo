@@ -32,8 +32,10 @@ import { fmtBytes } from '@/lib/format';
 import { rich, useLocale, useT } from '@/lib/i18n/react';
 import { CONTRACT_DATA } from '@/lib/contracts';
 import { heldBack } from '@/lib/kernel/modules';
+import { moduleEntries, withModuleValue, withoutModule } from '@/lib/module-store';
 import type { ModuleAvailable, ModuleInUse } from '@/types/electron-window';
 import { PlayUpdateRow } from '../android/AndroidSettings';
+import { useFints } from '../FintsProvider';
 import { AlertCircleIcon, CheckCircleIcon, DownloadIcon, InfoIcon, RefreshIcon } from '../icons';
 import { ModuleIcon } from '../modules/ModuleIcon';
 import { useAccessWords } from '../modules/ModuleNeeded';
@@ -363,6 +365,28 @@ function ModuleInfo({ open, module: mod, name, problem, newest, onClose, onRemov
   const rows = t.settings.updatesPage.infoRows;
   const accessOf = useAccessWords();
   const access = accessOf(mod.data ?? []);
+  // What the module keeps with the profile: it stays when the module is removed, and goes here.
+  const { vault, updateVault, toast } = useFints();
+  const own = Object.keys(moduleEntries(vault?.moduleData, mod.id)).length;
+  const deleteOwn = () => {
+    const kept = moduleEntries(vault?.moduleData, mod.id);
+    const write = (next: (data: Record<string, string>) => Record<string, string>) => updateVault((v) => {
+      const data = next(v.moduleData ?? {});
+      const { moduleData: _was, ...rest } = v;
+      return Object.keys(data).length ? { ...rest, moduleData: data } : rest;
+    });
+    write((data) => withoutModule(data, mod.id));
+    toast(rows.ownDeleted(name), 'info', 6500, {
+      label: rows.ownUndo,
+      // Back as it was. What the module has written meanwhile stays, and what no longer fits beside it stays out.
+      run: () => write((data) => {
+        const fresh = moduleEntries(data, mod.id);
+        let next = data;
+        for (const [key, value] of Object.entries(kept)) if (!(key in fresh)) next = withModuleValue(next, mod.id, key, value) ?? next;
+        return next;
+      }),
+    });
+  };
   const label = 'text-ink-2';
   const value = 'min-w-0 text-ink';
   return (
@@ -420,6 +444,15 @@ function ModuleInfo({ open, module: mod, name, problem, newest, onClose, onRemov
                   <dd className={value}>{rows.noInternet}</dd>
                 </>
               )}
+            </>
+          )}
+          {own > 0 && (
+            <>
+              <dt className={label}>{rows.own}</dt>
+              <dd className={value}>
+                {rows.ownKept(own)}
+                <Button variant="tertiary" size="xs" className="mt-1 -ml-3 flex" data-module-own-delete onClick={deleteOwn}>{rows.ownDelete}</Button>
+              </dd>
             </>
           )}
           <dt className={label}>{rows.id}</dt>

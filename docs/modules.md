@@ -35,8 +35,12 @@ and how it works. The plan behind it is the second investigation of
 - **The console** (`src-tauri/src/console.rs`, `src-tauri/shell/console.html`):
   the window that comes when a needed module cannot be used.
 
-Not built yet: every module but these three, modules written by others,
-Android. Android and `next dev` still read `banks-data.json` as before.
+- **Modules with a screen**: `girovo-taxyear` (Steuerjahr, on request) and,
+  with the installer, `girovo-forecast` (Prognose), `girovo-budgets`
+  (Budgets) and `girovo-contracts` (Verträge). In the desktop app these
+  screens are the modules'. See "Pages" below.
+
+Not built yet: modules written by others, Android. Android and `next dev` still read `banks-data.json` as before.
 On Android an invoice is read as before: ML Kit, and Tesseract in the page
 in the F-Droid build (`components/transfer/page-ocr.ts`). `next dev`
 without the desktop shell has no modules, so it reads no PDF.
@@ -299,9 +303,12 @@ can compute on it and answer. What a module is handed is the next section.
 
 ### What a module is handed
 
-There are four kinds of data: `documents`, `bookings`, `accounts` and
+There are seven kinds of data: `documents`, `bookings`, `accounts`,
 `receipts` (the names of the receipts kept with bookings, and their files
-only inside a ZIP Girovo writes).
+only inside a ZIP Girovo writes), `balances` (balances and what Girovo
+expects to be booked by the end of the month), `contracts` (the regular
+payments Girovo found, with the names and reminders the user gave them)
+and `budgets` (the monthly budgets and what was spent against them).
 
 A contract carries data of certain kinds (`CONTRACT_DATA` in
 `lib/contracts/index.ts`): `documents.read` carries `documents`,
@@ -438,8 +445,9 @@ export then offer it again.
 
 ## Pages
 
-A module can bring a screen of its own. Steuerjahr is the first: its tile in
-the Analyse and the drawer behind it are the module's.
+A module can bring a screen of its own. Steuerjahr was the first: its tile
+in the Analyse and the drawer behind it are the module's. Prognose, Budgets
+and Verträge followed, drawn in line with Girovo's own page.
 
 ### The module describes, Girovo draws
 
@@ -447,9 +455,9 @@ A page module is a worker module like any other. Its script never runs in
 the page it shows. It describes the page as data, and Girovo draws that
 description into a frame of its own:
 
-- The module offers a page contract (`page.analysis` 1.0,
-  `lib/contracts/host.ts`): `open({ look })`, `event({ key, type, value,
-  checked })`, `changed(...)` and `close()`.
+- The module offers a page contract (`page.analysis` 1.0 and the places
+  under "Where a page shows", `lib/contracts/host.ts`): `open({ look })`,
+  `event({ key, type, value, checked })`, `changed(...)` and `close()`.
 - To show something it asks Girovo for `girovo.page` `draw` with a
   `PageDrawing`: a tree of elements for the body, one for the foot, and a
   style sheet of its own.
@@ -511,7 +519,20 @@ is put into every page instead: classes that begin with `g-` for text
 amounts (`g-money`), controls (`g-select`, `g-check`, `g-button` with
 `--primary`, `--tertiary`, `--danger`), messages (`g-alert` with `--warn`,
 `--info`, `--error`) and icons (`g-symbol` with a glyph's name from Girovo's
-icon face). `#g-body` scrolls and `#g-foot` stays at the bottom.
+icon face). `#g-body` scrolls and `#g-foot` stays at the bottom. The icon
+face holds only the glyphs Girovo itself names (`components/icons.tsx`,
+164 of them); another name shows as its first letter.
+
+For a screen in line there is more: a section's head (`g-head` with
+`g-head-title`, `g-head-sub`, `g-head-actions`), a row that is a button
+(`g-rowbutton`, `g-chev`), a tag (`g-tag` with `--emphasis`, `--pending`),
+a plate with initials (`g-avatar`), a bar (`g-track` with `g-w-0` to
+`g-w-100`, since a drawing has no `style` attribute), fields (`g-field`,
+`g-input`, `g-input--amount`), a round button for a glyph
+(`g-iconbutton`), a menu the kit draws inside the frame (`g-menu-anchor`,
+`g-menu`, `g-menu-item`, `g-scrim`), a choice of two or three
+(`g-segmented`), figures in columns (`g-num`), one line cut short
+(`g-truncate`) and text for screen readers only (`g-sr`).
 
 Girovo hands the frame its colours as custom properties, its text face and
 its icon face as bytes (`lib/kernel/page-look.ts`). A page so follows light
@@ -540,12 +561,16 @@ without a code of its own it is `module.failed`.
 
 | Contract | What it does | Carries |
 |---|---|---|
-| `girovo.page` | `draw`, `toast`, `close` for the module's open page | nothing |
+| `girovo.page` | `draw`, `toast`, `close` for the module's open page; since 1.1 `layer` opens a dialog of Girovo's that the module draws into | nothing |
 | `girovo.bookings` | `accounts`, `categories`, `bookings` in a span of days | `bookings`, `accounts` |
 | `girovo.receipts` | `names` of the receipts at bookings; `zip` writes a ZIP of texts and receipts through the save dialog | `receipts` |
 | `girovo.bank` | `load` asks to read an account's bookings for a span from the bank | `accounts` |
 | `girovo.files` | `save` writes a table as a `.csv` file through the save dialog | nothing |
 | `girovo.print` | `sheet` hands rows to Girovo's own document sheet for a PDF | nothing |
+| `girovo.forecast` | `monthEnd`: the balance day by day to the end of the month and what is due | `balances`, `contracts` |
+| `girovo.budgets` | `status` for the month on view, `form`, `set`; `show` and `showMonth` lead to the bookings | `budgets` |
+| `girovo.contracts` | `list`; `rename`, `hide`, `restore`, `remind`; `candidates`, `preview`, `add` for a contract made by hand; `letter`, `letterOut` for a cancellation letter; `show` leads to the bookings | `contracts`, `bookings`, `accounts` |
+| `girovo.storage` | `get`, `set` for the module's own small notes | nothing |
 
 The answers come from `components/modules/ModuleBroker.tsx` and the pure
 part in `lib/module-data.ts`. What it holds to:
@@ -595,6 +620,50 @@ part in `lib/module-data.ts`. What it holds to:
 - Texts of a module for the screen, the paper or a file's name lose
   control characters, the marks that turn a text's direction and the blank
   without width. What joins letters or emoji stays.
+- What Girovo works out stays Girovo's. The forecast, the budgets and the
+  contracts are found and kept by Girovo (`lib/forecast.ts`,
+  `lib/budgets.ts`, `lib/recurring.ts`), since the alerts, the AI, the API
+  and the phone use them too. A module is handed the result and draws it
+  (`lib/module-screens.ts`).
+- A write takes a press like a save dialog does: `set` for budgets,
+  `rename`, `hide`, `restore`, `remind` and `add` for contracts, `letterOut`,
+  `layer`, and every `show` that leaves the module's screen. What is
+  written is read as someone else's words: a budget is whole cents of a
+  category that can have one, a name loses control characters and is cut,
+  a reminder's day is not in the past.
+- A contract reaches a module under a name made for the session, like a
+  booking. Girovo's own key for it contains the payee's account or creditor
+  id and stays in Girovo. A module gets the creditor id and the mandate
+  for the cancellation letter, and no IBAN of a payee.
+- `girovo.budgets` answers for the month the Analyse shows, so it is
+  answered only while the Analyse is there (`girovo.budgets.not-shown`
+  otherwise).
+- A cancellation letter is written by Girovo (`lib/cancel-letter.ts`). The
+  module gets its text to show, and `letterOut` prints it through Girovo's
+  sheet, copies it or opens the mail program. The letter carries the
+  account holder's name, which no data kind hands out: both are answered
+  only while the module has a layer open, which takes a press of the user.
+
+### A module's own notes
+
+`girovo.storage` keeps texts under keys for the module that asks: `get`
+answers the text or nothing, `set` writes one or, with nothing, removes
+it. A key is 1 to 64 of `A-Z a-z 0-9 _ . -`. A text has at most 16,000
+bytes, a module at most 64 keys and 64,000 bytes in all, and all modules
+together 128,000; past that `set` answers `saved: false`. A size is what
+the text takes in the vault's file (its JSON in UTF-8), so a module's
+notes never stand in the way of saving the vault. A module is answered 30
+writes a minute (`girovo.storage.too-often`).
+
+The notes lie in the profile (`moduleData`, `lib/module-store.ts`), under
+the module's id, so they are encrypted with everything else, go into a
+backup and travel with the sync. A module reads and writes only its own.
+They stay when the module is removed and are there again when it comes
+back. The module's information in Einstellungen → Updates says how many
+entries there are, and "Daten löschen" removes them.
+
+Verträge uses this for one thing, which groups are folded. Budgets and
+contracts themselves are Girovo's data and are not kept here.
 
 ### Where a page shows
 
@@ -609,6 +678,55 @@ stays alive while its page is open.
 
 Where there are no modules (Android, a browser) the app's own Steuerjahr
 tile and drawer serve as before (`components/insights/TaxYear.tsx`).
+
+Three more places are drawn in line, as part of Girovo's page
+(`components/modules/ModuleSurface.tsx`). The frame is as tall as what the
+module drew (the frame's script tells its height, at most 60,000 pixels),
+has no ground of its own and does not scroll; Girovo's page does.
+
+| Place | Where | What Girovo adds |
+|---|---|---|
+| `tile.analysis` | the Analyse, under the categories | nothing; `open` and `changed` carry the month on view |
+| `tile.payments` | Zahlungen, beside paying | nothing |
+| `page.payments` | Zahlungen: a row that leads to the module's view | the row (the module's name, and a line and a glyph the module may give with `line`), the title and the way back |
+
+A module drawn in line has no dialog and no drawer of its own. For a form
+it asks `girovo.page` `layer({ title, description, size })`: Girovo
+opens its own dialog with a second frame, and the module draws into it
+with `draw({ surface: 'layer', ... })`. Events from there carry
+`surface: 'layer'`. The module closes it with `close({ surface: 'layer' })`,
+and when the user closes it the module is told `changed({ what: 'layer',
+open: false })`. One layer at a time, and opening one takes a press.
+A drawing into the layer that says `keep: true` holds it open against a
+press beside it, for a form with something typed in it.
+Escape on a screen in line is told as an event of the type `escape`.
+
+A menu is drawn by the module inside its frame with the kit's classes; it
+cannot reach past the frame's edge. A module shows no logo of a company:
+it has no pictures, so a contract has a plate with initials.
+
+In the desktop app these screens are only the modules'. With a module
+removed its place is empty: no Prognose, no Monatsbudgets, no row to
+Verträge. What Girovo found and what the user set stays, and so do the
+alerts and reminders. On Android and in a browser the built-in screens
+serve (`components/insights/Forecast.tsx`, `components/Analysis.tsx`,
+`components/Contracts.tsx`).
+
+### The Prognose, Budgets and Verträge modules
+
+All three come with the installer and can be removed.
+
+- `girovo-forecast` offers `tile.payments` 1.0 and asks `girovo.forecast`
+  with `balances` and `contracts`: the figure for the end of the month, the
+  curve as SVG, the lowest day and what is still due.
+- `girovo-budgets` offers `tile.analysis` 1.0 and asks `girovo.budgets`
+  with `budgets`: the month's budgets with a bar each, and the form for
+  setting them in a layer.
+- `girovo-contracts` offers `page.payments` 1.0 and asks
+  `girovo.contracts`, `girovo.bank` and `girovo.storage` with `contracts`,
+  `bookings` and `accounts`: the list by group, a contract's bookings,
+  renaming, hiding, the reminder, a contract made from a booking and the
+  cancellation letter.
 
 ### The Steuerjahr module
 
@@ -944,8 +1062,17 @@ out, or when the store's folder cannot be opened.
   was.
 - A module's frame title keeps the language the page was opened in.
 - A page module's exports are not counted in the usage data.
-- `page.analysis` is a tile and a drawer. A page that is a whole tab or a
-  section of the Analyse needs a second place.
+- A module that is a whole tab of its own has no place yet.
+- Which contract a module may write to is not shown before it is installed.
+  The line names the data it reads; that it can rename a contract, set a
+  budget or set a reminder after a press is said nowhere.
+- The screens in line (their height, the layer, the menus) have run in a
+  headless Chrome only.
+- A module's notes travel with the sync as one field. A device with an
+  older Girovo that syncs the same profile is expected to pass a field it
+  does not know on untouched; that was not tried.
+- With amounts hidden, what a module is handed still holds the figures:
+  the module is told to draw dots and Girovo does not check that it does.
 - A removed module's files stay in the store until the way back no longer
   names them.
 - A module that fails while it reads shows the drop's usual "nothing found"

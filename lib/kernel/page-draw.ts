@@ -14,6 +14,9 @@ import { KIT_CSS } from './page-kit.ts';
 import { KEY_REFS, PAGE_TAGS, type CleanElement, type CleanNode, type PageEventType } from './page-clean.ts';
 import type { FromFrame, PageFont, PageLook, ToFrame } from './page-protocol.ts';
 
+/** The tallest a frame says it is: a drawing has its limits, and so has what Girovo makes room for. */
+const MAX_HEIGHT = 60_000;
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 type Drawn = Element & { girovoNode?: CleanElement; girovoHears?: Set<PageEventType>; /** The number of the newest event this field told the module of, until the module has answered it. */ girovoTold?: number; /** A drawing named a value for the field while it was ahead: the field takes it once the module has answered. */ girovoHeld?: boolean };
 
@@ -202,6 +205,22 @@ function run(port: MessagePort): void {
     }
   };
 
+  /** In the shape "auto": how tall what is drawn is, told when it changed. What hangs out of the body (an open menu) counts. */
+  let told = -1;
+  const measure = () => {
+    if (document.documentElement.dataset.shape !== 'auto') return;
+    // Nothing drawn takes no room at all: the place is not there.
+    const nothing = !body.firstChild && foot.hidden;
+    const height = nothing ? 0 : Math.min(MAX_HEIGHT, Math.ceil(Math.max(document.body.offsetHeight, document.body.scrollHeight)));
+    // On a dialog's sheet the frame may be shorter than that: the foot then says where the rest goes on under it.
+    if (document.documentElement.dataset.ground) document.documentElement.toggleAttribute('data-scrolls', height > innerHeight + 1);
+    if (height === told) return;
+    told = height;
+    post({ t: 'size', height });
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(document.body);
+  addEventListener('resize', measure);
+
   const wear = (look: PageLook) => {
     const html = document.documentElement;
     html.lang = look.lang;
@@ -220,6 +239,8 @@ function run(port: MessagePort): void {
         document.fonts.add(face);
         // A glyph is shown once its face can draw it (page-kit.ts).
         if (family === 'Girovo Symbols') void face.load().then(() => { document.documentElement.dataset.symbols = ''; }, () => {});
+        // A face that came changes how tall the text is.
+        void face.loaded.then(measure, () => {});
       } catch {
         // Without the face the page is set in the system's.
       }
@@ -232,6 +253,15 @@ function run(port: MessagePort): void {
     if (message.t === 'look') {
       wear(message.look);
       if (message.fonts) faces(message.fonts);
+      measure();
+    } else if (message.t === 'shape') {
+      document.documentElement.dataset.shape = message.shape === 'auto' ? 'auto' : 'fill';
+      if (message.ground === true) document.documentElement.dataset.ground = 'raised';
+      if (typeof message.inset === 'number' && message.inset >= 0 && message.inset <= 64) {
+        document.documentElement.style.setProperty('--g-inset', `${Math.round(message.inset)}px`);
+      }
+      told = -1;
+      measure();
     } else if (message.t === 'settled') {
       if (typeof message.n === 'number') settled(message.n);
     } else if (message.t === 'draw') {
@@ -241,6 +271,7 @@ function run(port: MessagePort): void {
         children(foot, message.drawing.foot, false);
         foot.hidden = message.drawing.foot.length === 0;
       } finally {
+        measure();
         // The window sends the next drawing once this one is answered, whatever became of it.
         post({ t: 'drawn' });
       }

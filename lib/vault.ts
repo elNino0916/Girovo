@@ -46,6 +46,7 @@ import { mergeAiNames, sanitizeAiNames } from './ai-names-store.ts';
 import { sanitizeClosedNotes } from './ask-notes-line.ts';
 import { sanitizeApiGrants, sanitizeApiLog } from './api/grants.ts';
 import { sanitizeContractNames, sanitizeNoticed, sanitizeReminders } from './contract-watch.ts';
+import { mergedModuleData, sanitizeModuleData } from './module-store.ts';
 import { sanitizeManual, sanitizeManualDays } from './manual-contracts.ts';
 import { sanitizeKeptBalances, sanitizeNetWorth } from './kept-balances.ts';
 import type { TransferTemplate, VaultData, VaultGetResponse, VaultPutResponse } from './app-types.ts';
@@ -280,6 +281,8 @@ export function sanitizeVault(input: unknown, now = Date.now()): VaultData | nul
     ...(sanitizeContractNames(input.contractNames) ? { contractNames: sanitizeContractNames(input.contractNames) } : {}),
     ...(sanitizeManual(input.manualContracts) ? { manualContracts: sanitizeManual(input.manualContracts) } : {}),
     ...(sanitizeManualDays(input.manualDays) ? { manualDays: sanitizeManualDays(input.manualDays) } : {}),
+    // Texts under "<module id>/<key>", within what a module may keep (lib/module-store.ts).
+    ...(sanitizeModuleData(input.moduleData) ? { moduleData: sanitizeModuleData(input.moduleData) } : {}),
     ...(sanitizeNoticed(input.noticedContracts) ? { noticedContracts: sanitizeNoticed(input.noticedContracts) } : {}),
     // Spending categories only, whole cents (lib/budgets.ts).
     budgets: sanitizeBudgets(input.budgets, customCategories),
@@ -715,6 +718,10 @@ export function mergeVaults(current: VaultData, fromBackup: VaultData): VaultDat
       : {}),
     ...(current.manualDays || backup.manualDays
       ? { manualDays: { ...backup.manualDays, ...current.manualDays } }
+      : {}),
+    // This computer's notes first: where there is not room for both, the backup's give way.
+    ...(mergedModuleData(current.moduleData, backup.moduleData)
+      ? { moduleData: mergedModuleData(current.moduleData, backup.moduleData) }
       : {}),
     ...(current.avatar || !backup.avatar ? {} : { avatar: backup.avatar, ...(backup.avatarImage ? { avatarImage: backup.avatarImage } : {}) }),
     ...(current.linkedBanks || backup.linkedBanks

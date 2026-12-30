@@ -16,6 +16,7 @@ import { isAvatarChoice, isAvatarImage, OWN_PICTURE } from '@/lib/avatars';
 import { sanitizeBudgets } from '@/lib/budgets';
 import type { CancelLetter } from '@/lib/cancel-letter';
 import { sanitizeContractNames, sanitizeNoticed, sanitizeReminders } from '@/lib/contract-watch';
+import { sanitizeModuleData } from '@/lib/module-store';
 import { sanitizeManual, sanitizeManualDays } from '@/lib/manual-contracts';
 import { sanitizeAiNames } from '@/lib/ai-names-store';
 import { sanitizeClosedNotes } from '@/lib/ask-notes-line';
@@ -755,6 +756,7 @@ export function normalizeVault(raw: VaultData | null | undefined): VaultData {
     ...(sanitizeContractNames(raw.contractNames) ? { contractNames: sanitizeContractNames(raw.contractNames) } : {}),
     ...(sanitizeManual(raw.manualContracts) ? { manualContracts: sanitizeManual(raw.manualContracts) } : {}),
     ...(sanitizeManualDays(raw.manualDays) ? { manualDays: sanitizeManualDays(raw.manualDays) } : {}),
+    ...(sanitizeModuleData(raw.moduleData) ? { moduleData: sanitizeModuleData(raw.moduleData) } : {}),
     ...(sanitizeNoticed(raw.noticedContracts) ? { noticedContracts: sanitizeNoticed(raw.noticedContracts) } : {}),
     // The same rules the vault applies (lib/budgets.ts, lib/notes.ts) — and
     // an older vault without either reads as one without any.

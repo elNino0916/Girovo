@@ -28,7 +28,10 @@ pub const ICON_MAX_BYTES: u64 = 16 * 1024;
 ///   bookings   the Umsätze, with their amounts, names and purposes
 ///   accounts   the accounts' names and numbers
 ///   receipts   the names of the receipts kept with Umsätze (never their contents)
-pub const DATA_KINDS: [&str; 4] = ["documents", "bookings", "accounts", "receipts"];
+///   balances   the accounts' balances, and where Girovo expects them to go
+///   contracts  the regular payments Girovo found, and what the user noted on them
+///   budgets    the monthly budgets, and what was spent against them
+pub const DATA_KINDS: [&str; 7] = ["documents", "bookings", "accounts", "receipts", "balances", "contracts", "budgets"];
 
 /// What a module asks to be let near.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]

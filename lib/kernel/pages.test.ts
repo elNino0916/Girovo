@@ -2,9 +2,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pageOf, pagePressed, registerPage, takePress, whenPageCloses } from './pages.ts';
+import { layerOf, pageOf, pagePressed, pressedPage, registerLayer, registerPage, takePress, whenPageCloses } from './pages.ts';
 
-const page = () => ({ draw: async () => true, close: () => {} });
+const page = (slot = 'page.analysis') => ({ slot, draw: async () => true, close: () => {}, call: async () => null });
 
 test('one press stands for one thing, for a while, on the page that is open', () => {
   // No page, no press.
@@ -44,4 +44,47 @@ test('what waits on a page hears when it closes, once', () => {
   assert.equal(told, 11, 'the first page\'s listener that stayed was told');
   downSecond();
   assert.equal(told, 11);
+});
+
+test('a module can have several places up, and its press is on one of them', () => {
+  const tile = page('tile.payments');
+  const view = page('page.payments');
+  const downTile = registerPage('m', tile);
+  const downView = registerPage('m', view);
+  assert.equal(pageOf('m'), view, 'without a name: the one put up last');
+  assert.equal(pageOf('m', 'tile.payments'), tile);
+  assert.equal(pageOf('m', 'page.analysis'), null);
+  pagePressed('m', 1000, tile);
+  assert.equal(pressedPage('m'), tile);
+  // The other place closing leaves the press standing.
+  downView();
+  assert.equal(pageOf('m'), tile);
+  assert.equal(takePress('m', 1000), true);
+  // The pressed place closing takes the press with it.
+  pagePressed('m', 2000, tile);
+  downTile();
+  assert.equal(pressedPage('m'), null);
+  assert.equal(takePress('m', 2000), false);
+  // A press on a place that is not up counts for nothing.
+  const other = registerPage('m', page());
+  pagePressed('m', 3000, tile);
+  assert.equal(takePress('m', 3000), false);
+  other();
+});
+
+test('a layer belongs to a module with a place up, one at a time', () => {
+  const layer = { draw: async () => true };
+  const none = registerLayer('m', layer);
+  assert.equal(layerOf('m'), null, 'no place, no layer');
+  none();
+  const down = registerPage('m', page());
+  const off = registerLayer('m', layer);
+  assert.equal(layerOf('m'), layer);
+  const newer = { draw: async () => true };
+  const offNewer = registerLayer('m', newer);
+  off();
+  assert.equal(layerOf('m'), newer, 'taking the old one down leaves the new one');
+  offNewer();
+  assert.equal(layerOf('m'), null);
+  down();
 });

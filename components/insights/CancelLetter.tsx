@@ -38,7 +38,7 @@ function Preview({ text, label }: { text: string; label: string }) {
 }
 
 /** Opens a mailto link the way a link with target _blank does: the desktop shell hands it to the mail program. */
-function openMail(url: string) {
+export function openMail(url: string) {
   const a = document.createElement('a');
   a.href = url;
   a.target = '_blank';

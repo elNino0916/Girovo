@@ -27,6 +27,13 @@
 //                    committed), and "could not be opened" without them
 //   taxyear-more     not in use and in the list: no tile, a note in Mitteilungen for a
 //                    device that had it, and its row under "Weitere Module"
+//
+// The modules that draw a screen of Girovo's in line (Prognose, Budgets, Verträge, as the
+// installer brings them):
+//   screens          in use: the Prognose and the row to Verträge in Zahlungen, the Monatsbudgets
+//                    in the Analyse, each drawn by its own script when the module's files lie
+//                    under public/preview-modules/
+//   screens-more     not in use and in the list: those places are empty
 
 import type { ModuleAvailable, ModuleInUse, ModuleOffer, ModulesStatus } from '@/types/electron-window';
 import { resetModules } from '@/components/settings/modules-store';
@@ -34,7 +41,7 @@ import { store } from '@/lib/client-api';
 
 export const MODULES_STATES = [
   'ok', 'broken', 'missing', 'stuck', 'unreadable', 'update', 'update-offline', 'update-refused', 'more', 'more-offline', 'documents', 'documents-broken',
-  'held', 'stopped', 'stopped-waiting', 'fault', 'new-access', 'files-missing', 'taxyear', 'taxyear-more',
+  'held', 'stopped', 'stopped-waiting', 'fault', 'new-access', 'files-missing', 'taxyear', 'taxyear-more', 'screens', 'screens-more',
 ] as const;
 export type ModulesPreviewState = (typeof MODULES_STATES)[number];
 
@@ -46,6 +53,9 @@ const ICONS = {
   documents: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#B4552D"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.25 6.25h5L16 9v8.75H8.25z"/><path d="M13 6.5v2.75h2.75"/><path d="M10.5 12.5h3.25M10.5 15h3.25"/></g></svg>',
   files: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#1F7A6B"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.25 6.75v10.5"/><path d="M6.75 14.75l2.5 2.5 2.5-2.5"/><path d="M14.75 17.25V6.75"/><path d="M12.25 9.25l2.5-2.5 2.5 2.5"/></g></svg>',
   taxyear: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#8A6A1F"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6.25" y="7.25" width="11.5" height="10.5" rx="1.75"/><path d="M6.25 10.75h11.5"/><path d="M9.25 5.75v2.5"/><path d="M14.75 5.75v2.5"/><path d="M9.75 14.25l1.6 1.6 2.9-3"/></g></svg>',
+  forecast: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#2C6E9E"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.25 7.75h3.75v3.5h3.75v3.5h4"/><path d="M6.25 17.75h.5M10.05 17.75h.5M13.85 17.75h.5M17.25 17.75h.5"/></g></svg>',
+  budgets: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#5B4B9A"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.75 8.25h10.5"/><path d="M6.75 12h10.5" stroke-opacity=".45"/><path d="M6.75 12h6.5"/><path d="M6.75 15.75h10.5" stroke-opacity=".45"/><path d="M6.75 15.75h3.5"/></g></svg>',
+  contracts: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#A23B67"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.07 10.64A5.25 5.25 0 0 0 7.45 9.38"/><path d="M7 6.75V9.5h2.75"/><path d="M6.93 13.36A5.25 5.25 0 0 0 16.55 14.62"/><path d="M17 17.25V14.5h-2.75"/></g></svg>',
 };
 
 const DIR = 'C:\\Users\\Du\\AppData\\Roaming\\Girovo\\modules\\packages\\';
@@ -146,6 +156,28 @@ const TAXYEAR: ModuleInUse = {
   stopped: false,
 };
 
+const screen = (id: string, name: [string, string], summary: [string, string], provides: Record<string, string>, uses: string[], data: string[], bytes: number, icon: string): ModuleInUse => ({
+  ...TAXYEAR,
+  id,
+  name: { de: name[0], en: name[1] },
+  summary: { de: summary[0], en: summary[1] },
+  bytes,
+  dir: `${DIR}${id}\\1.0.0`,
+  provides,
+  uses: Object.fromEntries(['girovo.page', ...uses].map((c) => [c, c === 'girovo.page' ? '^1.1' : '^1.0'])),
+  icon,
+  data,
+});
+// i18n-data-start
+const FORECAST = screen('girovo-forecast', ['Prognose', 'Forecast'], ['Wohin dein Kontostand bis zum Monatsende geht', 'Where your balance is heading by the end of the month'],
+  { 'tile.payments': '1.0.0' }, ['girovo.forecast'], ['balances', 'contracts'], 12_480, ICONS.forecast);
+const BUDGETS = screen('girovo-budgets', ['Budgets', 'Budgets'], ['Monatsbudgets je Kategorie, und wie weit der Monat schon ist', 'Monthly budgets per category, and how far the month has come'],
+  { 'tile.analysis': '1.0.0' }, ['girovo.budgets'], ['budgets'], 18_050, ICONS.budgets);
+const CONTRACTS = screen('girovo-contracts', ['Verträge', 'Contracts'], ['Deine Verträge und Abos, mit Erinnerung an die Kündigungsfrist und Kündigungsschreiben', 'Your contracts and subscriptions, with a reminder of the notice period and a cancellation letter'],
+  { 'page.payments': '1.0.0' }, ['girovo.contracts', 'girovo.bank', 'girovo.storage'], ['contracts', 'bookings', 'accounts'], 51_900, ICONS.contracts);
+// i18n-data-end
+const SCREENS = [FORECAST, BUDGETS, CONTRACTS];
+
 /** Documents as the first Next build fetched it: no icon, and it names no data. */
 const DOCUMENTS_OLD: ModuleInUse = { ...DOCUMENTS, version: '1.0.0', dir: `${DIR}girovo-documents\\1.0.0`, icon: null, data: [], bytes: 11_264_648, files: 33 };
 
@@ -183,6 +215,10 @@ function start(state: ModulesPreviewState): { used: ModuleInUse[]; offers: Modul
       return { used: [FILES, TAXYEAR], offers: [], available: [] };
     case 'taxyear-more':
       return { used: [FILES], offers: [], available: [TAXYEAR_LISTED] };
+    case 'screens':
+      return { used: [FILES, TAXYEAR, ...SCREENS], offers: [], available: [] };
+    case 'screens-more':
+      return { used: [FILES], offers: [], available: SCREENS.map((mod) => listed(mod, mod.bytes)) };
     default:
       return { used: [FILES], offers: [], available: [] };
   }
@@ -205,7 +241,7 @@ export function installFakeModules(state: ModulesPreviewState | null) {
     const banks: ModuleInUse = bad || now === 'missing'
       ? { ...BANKS, version: now === 'missing' ? null : BANKS.version, name: {}, summary: {}, kind: null, state: bad ? 'broken' : 'missing', problem: bad ? 'content' : 'missing', signedBy: null, bytes: 0, files: 0, publisher: null, dir: now === 'missing' ? null : BANKS.dir, icon: null }
       : { ...BANKS, version: banksVersion };
-    return { core: '1.3.0', generation: 1, confirmed: true, previous: null, previousCreated: null, usable: banks.state === 'ok', modules: [banks, ...used] };
+    return { core: '1.4.0', generation: 1, confirmed: true, previous: null, previousCreated: null, usable: banks.state === 'ok', modules: [banks, ...used] };
   };
   window.electronModules = {
     status: async () => {
@@ -214,7 +250,7 @@ export function installFakeModules(state: ModulesPreviewState | null) {
     },
     check: async () => ({
       channel: 'next',
-      listed: [BANKS, FILES, DOCUMENTS, TAXYEAR].map((mod) => ({ id: mod.id, version: offers.find((o) => o.id === mod.id)?.version ?? (mod.id === BANKS.id ? banksVersion : used.find((u) => u.id === mod.id)?.version ?? mod.version!) })),
+      listed: [BANKS, FILES, DOCUMENTS, TAXYEAR, ...SCREENS].map((mod) => ({ id: mod.id, version: offers.find((o) => o.id === mod.id)?.version ?? (mod.id === BANKS.id ? banksVersion : used.find((u) => u.id === mod.id)?.version ?? mod.version!) })),
       offers,
       available,
     }),
@@ -222,7 +258,7 @@ export function installFakeModules(state: ModulesPreviewState | null) {
       if (now === 'update-offline' || now === 'more-offline') return reject('network');
       if (now === 'update-refused') return reject('signature');
       const taken = offers.find((o) => o.id === id);
-      const fresh = [DOCUMENTS, FILES, TAXYEAR].find((mod) => mod.id === id);
+      const fresh = [DOCUMENTS, FILES, TAXYEAR, ...SCREENS].find((mod) => mod.id === id);
       if (id === BANKS.id && taken) banksVersion = taken.version;
       else if (fresh) used = [...used.filter((mod) => mod.id !== id), taken ? { ...fresh, version: taken.version, data: taken.data } : fresh];
       offers = offers.filter((o) => o.id !== id);
@@ -234,7 +270,8 @@ export function installFakeModules(state: ModulesPreviewState | null) {
       if (!gone) return reject('unsupported');
       used = used.filter((mod) => mod.id !== id);
       offers = offers.filter((o) => o.id !== id);
-      available = [...available.filter((mod) => mod.id !== id), id === FILES.id ? FILES_LISTED : id === TAXYEAR.id ? TAXYEAR_LISTED : DOCUMENTS_LISTED];
+      const again = SCREENS.find((mod) => mod.id === id);
+      available = [...available.filter((mod) => mod.id !== id), again ? listed(again, again.bytes) : id === FILES.id ? FILES_LISTED : id === TAXYEAR.id ? TAXYEAR_LISTED : DOCUMENTS_LISTED];
       resolve(status());
     }, 400)),
     // The preview holds no module's files, unless a look at a module put them under public/preview-modules/.

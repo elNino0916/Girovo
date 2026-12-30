@@ -8,9 +8,9 @@
 
 import { BOOKINGS_FILES } from './bookings-files.ts';
 import { DOCUMENTS_READ } from './documents-read.ts';
-import { PAGE_ANALYSIS } from './host.ts';
+import { PAGE_ANALYSIS, PAGE_PAYMENTS, TILE_ANALYSIS, TILE_PAYMENTS } from './host.ts';
 
-export type DataKind = 'documents' | 'bookings' | 'accounts' | 'receipts';
+export type DataKind = 'documents' | 'bookings' | 'accounts' | 'receipts' | 'balances' | 'contracts' | 'budgets';
 
 export const CONTRACT_DATA: Readonly<Record<string, readonly DataKind[]>> = {
   // A file the user hands over to be read.
@@ -19,6 +19,10 @@ export const CONTRACT_DATA: Readonly<Record<string, readonly DataKind[]>> = {
   [BOOKINGS_FILES]: ['bookings', 'accounts'],
   // Opening a module's page hands it how Girovo looks and what the user pressed there, nothing of the user's data.
   [PAGE_ANALYSIS]: [],
+  // The same in every other place. A tile in Analyse is also told which month the Analyse shows.
+  [TILE_ANALYSIS]: [],
+  [TILE_PAYMENTS]: [],
+  [PAGE_PAYMENTS]: [],
 };
 
 /** The kinds `contract` carries that `granted` does not name. Null for a contract Girovo does not know. */

@@ -25,7 +25,7 @@
 // Umsätze and back finds the analysis where it was left.
 
 import { GoalsSection } from './overview/SavingsGoal';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CategoryProgress } from './android/CategoryProgress';
 import { useFints } from './FintsProvider';
 import { Money, usePrivacy } from './Money';
@@ -38,7 +38,9 @@ import { averageByCategory } from '@/lib/budgets';
 import type { CategoryId } from '@/lib/categories';
 import { categoryDef, categoryLabel, counterpartyName, intermediaryName } from '@/lib/categories';
 import type { SerializedTransaction } from '@/lib/fints-types';
-import { fmtAmountInput, fmtIban, fmtMonth, fmtRange, prettyBookingText } from '@/lib/format';
+import { dayKey, fmtAmountInput, fmtIban, fmtMonth, fmtRange, prettyBookingText } from '@/lib/format';
+import { TILE_ANALYSIS, type AnalysisView } from '@/lib/contracts/host';
+import { hostBudgetForm, hostBudgets } from '@/lib/module-screens';
 import { useT } from '@/lib/i18n/react';
 import {
   WHOLE_RANGE, averageExpense, defaultPeriod, firstBookingDay, loadedPeers, useMonths, usePeriodFigures, useScopeData,
@@ -50,6 +52,9 @@ import {
 import { AnalysisAskHead } from './insights/AskThread';
 import { BudgetDialog, BudgetTile } from './insights/Budgets';
 import { TaxYearTile } from './insights/TaxYear';
+import { categoryGlyph } from './icons';
+import { setAnalysisLink, type AnalysisLink } from './modules/analysis-link';
+import { ModuleSurfaces } from './modules/ModuleSurface';
 import { AnalysisModuleTiles } from './modules/ModuleTiles';
 import { hasModulesBridge } from './settings/modules-store';
 import { CategoryCheckDrawer, CategoryCheckSummary, useCategoryCheck } from './insights/CategoryCheck';
@@ -86,6 +91,12 @@ export function Analysis() {
   const privacy = usePrivacy();
   const t = useT();
   const words = t.insights.analysis;
+  // In the desktop app the Monatsbudgets are a module's tile (lib/contracts/host.ts "tile.analysis"): what it is
+  // handed is what is on view here, read when the module asks (components/modules/analysis-link.ts).
+  const modular = hasModulesBridge();
+  const linkNow = useRef<AnalysisLink | null>(null);
+  linkNow.current = null;
+  useEffect(() => (modular ? setAnalysisLink(() => linkNow.current) : undefined), [modular]);
 
   // The desktop's frame: the ticked accounts are the basis ("Konten als
   // Ebenen") — several make the analysis across accounts, one its own.
@@ -326,6 +337,29 @@ export function Analysis() {
   const peerNames = peers.map((acc) => accountLabel(acc));
   // The month the budgets offer while the whole range is on view: the newest with bookings.
   const newestMonth = [...months].reverse().find((m) => !m.noData) ?? null;
+  const view: AnalysisView = { month: selectedMonth?.month ?? null, newest: newestMonth?.month ?? null, scope: '' };
+  if (modular) {
+    const sessionOnly = vaultStatus !== 'ready';
+    linkNow.current = {
+      view,
+      budgets: () => hostBudgets({
+        budgets, month: selectedMonth, spending: totals.byCategory, currency: data.currency, today: dayKey(new Date()), sessionOnly, icon: categoryGlyph,
+      }),
+      // What a category cost in an average complete month, worked out when the form asks.
+      form: () => {
+        const opts = { categoryOf, currency: data.currency };
+        const complete = months.filter((m) => m.complete);
+        const usual = averageByCategory(complete.map((m) => periodTotals(data.txs, { ...opts, from: m.from, to: m.to }).byCategory));
+        return hostBudgetForm({ budgets, averages: usual, currency: data.currency, sessionOnly, icon: categoryGlyph });
+      },
+      show: showCategory,
+      showMonth: (month) => {
+        if (!months.some((m) => m.month === month && !m.noData)) return false;
+        choosePeriod(month);
+        return true;
+      },
+    };
+  }
 
   return (
     <div className="min-w-0 space-y-4 sm:space-y-6">
@@ -436,12 +470,14 @@ export function Analysis() {
               currency={data.currency}
               onShow={showCategory}
               // The way to budgets while there are none; once set, their tile carries it.
-              actions={!hasBudgets && (
+              actions={!hasBudgets && !modular && (
                 <Button variant="tertiary" size="xs" className="max-sm:-ml-3" onClick={() => setBudgetsOpen(true)}>{t.budgets.budget.set}</Button>
               )}
               footer={check.total > 0 && <CategoryCheckSummary check={check} onOpen={() => setCheckOpen(true)} />}
             />
-            {hasBudgets && (
+            {/* The Monatsbudgets: in the desktop app a module's tile, and so is every other module that fills this place. */}
+            {modular && <ModuleSurfaces slot={TILE_ANALYSIS} major={1} view={view} />}
+            {hasBudgets && !modular && (
               <BudgetTile
                 budgets={budgets}
                 month={selectedMonth}
@@ -505,11 +541,11 @@ export function Analysis() {
       {/* The year's bookings for the tax return, whatever the period on view. In the desktop
           app it is a module with a page of its own, and so is every other module that fills
           this place; where no module runs (the phone), it is built in. */}
-      {hasModulesBridge() ? <AnalysisModuleTiles /> : <TaxYearTile />}
+      {modular ? <AnalysisModuleTiles /> : <TaxYearTile />}
 
       {/* Overlays render in place (never portalled); this column is no stacking context. */}
       <BudgetDialog
-        open={budgetsOpen}
+        open={budgetsOpen && !modular}
         onClose={() => setBudgetsOpen(false)}
         budgets={budgets ?? {}}
         averages={averages}

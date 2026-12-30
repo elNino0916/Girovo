@@ -17,15 +17,34 @@
 // What puts something of Girovo's in front of the user (a save dialog, a
 // print, the question before a bank load) takes a press of the user's on the
 // module's page: one press, one such thing, and one at a time. A module
-// cannot open them by itself, in a loop, or after its page has closed.
+// cannot open them by itself, in a loop, or after its page has closed. The
+// same press stands behind whatever changes the user's data or leaves the
+// page: a budget saved, a contract hidden, a jump to the Umsätze.
+//
+// A module that draws a screen of Girovo's (the Prognose, the budgets, the
+// contracts) is handed what Girovo's own engines worked out, as plain data
+// (lib/module-screens.ts). The engines and what they keep stay here.
 
 import { useEffect, useRef, useState } from 'react';
+import { isCardAccount } from '@/lib/balances';
+import { cancelLetter, letterFileName, letterMailto } from '@/lib/cancel-letter';
+import { copyText } from '@/lib/clipboard';
 import { saveFile, textBlob } from '@/lib/download';
-import { HOST_BANK, HOST_BOOKINGS, HOST_FILES, HOST_PAGE, HOST_PRINT, HOST_RECEIPTS } from '@/lib/contracts/host';
-import { fmtDate } from '@/lib/format';
+import {
+  HOST_BANK, HOST_BOOKINGS, HOST_BUDGETS, HOST_CONTRACTS, HOST_FILES, HOST_FORECAST, HOST_PAGE, HOST_PRINT, HOST_RECEIPTS, HOST_STORAGE,
+} from '@/lib/contracts/host';
+import { dayKey, displayName, fmtDate, fmtIban, presetRange } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n/react';
 import { setHostAnswers, stopModules, type HostAnswers } from '@/lib/kernel/modules';
-import { pageOf, takePress, whenPageCloses } from '@/lib/kernel/pages';
+import { layerOf, pageOf, pressedPage, takePress, whenPageCloses } from '@/lib/kernel/pages';
+import { MANUAL_CADENCES } from '@/lib/manual-contracts';
+import {
+  candidateNamed, contractNamed, hostCandidates, hostContractList, hostForecast, readAdd, readBudgetsSet, readCandidatesAsk, readCategoryAsk,
+  readLayerAsk, readLetterAsk, readLetterWay, readMonthAsk, readRemind, readRename, readStorageKey, readStorageValue,
+} from '@/lib/module-screens';
+import { moduleEntries, withModuleValue, type ModuleData } from '@/lib/module-store';
+import { forecastAllowed } from '@/lib/plus';
+import { cadenceLabel, manualId, manualPreview, seriesTitle, type RecurringSeries } from '@/lib/recurring';
 import {
   AskRefused, BookingNames, hostAccounts, hostBookings, hostCategories, hostReceipts, line, readBookingsAsk, readLoadAsk, readNamesAsk,
   readSaveAsk, readSheetAsk, readZipAsk, receiptEntryName,
@@ -33,8 +52,18 @@ import {
 import { uniqueNames, zipStore } from '@/lib/zip';
 import { useFints } from '../FintsProvider';
 import { categoryGlyph } from '../icons';
+import { useInContract } from '../insights/AddContract';
+import { openMail } from '../insights/CancelLetter';
+import { unseenPhrase, useDismiss } from '../insights/contract-actions';
+import { useMonthEndForecast } from '../insights/Forecast';
+import { useRecurringModel } from '../insights/recurring-model';
+import { useShowInList } from '../insights/shared';
 import { useModules } from '../settings/modules-store';
+import { holderName, sessionHolder } from '../shell/session';
+import { txText } from '../transactions/model';
 import { Button, Dialog } from '../ui';
+import { analysisLink } from './analysis-link';
+import { ModuleLayer, type LayerState } from './ModuleLayer';
 
 type Question = { module: string; account: string; from: string; to: string; at: number; answer: (go: boolean) => void };
 
@@ -47,20 +76,58 @@ const TOASTS = 3;
 const TOASTS_MS = 10_000;
 /** How long the question before a bank load takes no "Laden": a press meant for the page under it is none for the dialog. */
 const SETTLE_MS = 500;
+/** What a module writes to its own notes: this many times in this time. */
+const STORES = 30;
+const STORES_MS = 60_000;
+/** How long a layer may take to come up before the ask for it is given up. */
+const LAYER_MS = 4000;
+/** How long a closed layer takes to leave the screen (components/ui/overlay.tsx), with room to spare. */
+const LAYER_LEAVES_MS = 600;
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function ModuleBroker() {
   const fints = useFints();
   const t = useT();
   const { locale } = useLocale();
   const { status } = useModules();
-  const now = useRef({ fints, status, locale, t });
-  now.current = { fints, status, locale, t };
+  // Girovo's own engines, read here once for every module that draws their results.
+  const model = useRecurringModel();
+  const inContract = useInContract();
+  // Worked out only while a module in use asks for it.
+  const forecasts = (status?.modules ?? []).some((m) => m.state === 'ok' && !m.stopped && !!m.script && !!m.uses?.[HOST_FORECAST]);
+  const forecast = useMonthEndForecast(forecasts ? fints.activeAccount : null);
+  const showInList = useShowInList();
+  const { dismiss, restore } = useDismiss();
+  const now = useRef({ fints, status, locale, t, model, inContract, forecast, showInList, dismiss, restore });
+  now.current = { fints, status, locale, t, model, inContract, forecast, showInList, dismiss, restore };
   const names = useRef<BookingNames | null>(null);
   const [asked, setAsked] = useState<{ question: Question; open: boolean } | null>(null);
   const standing = useRef<Question | null>(null);
   /** Something of Girovo's is in front of the user for a module: the next one waits its turn by being refused. */
   const showing = useRef(false);
   const toasts = useRef(new Map<string, number[]>());
+  const stores = useRef(new Map<string, number[]>());
+  /** What the modules keep as it will be once the writes on their way are in: `from` is the vault they were worked out from. */
+  const kept = useRef<{ from: object; data: ModuleData | undefined } | null>(null);
+  /** The layer a module has open, and what is drawn of it (it stays drawn while it leaves). */
+  const [layer, setLayer] = useState<LayerState | null>(null);
+  const layerNow = useRef<(LayerState & { quit(): void }) | null>(null);
+  const layers = useRef(0);
+
+  /** Closes the layer. `tell`: the user did it, so the module hears of it. */
+  const closeLayer = (tell: boolean) => {
+    const open = layerNow.current;
+    if (!open) return;
+    layerNow.current = null;
+    open.quit();
+    setLayer((was) => (was && was.n === open.n ? { ...was, open: false } : was));
+    // Once it has left the screen its frame goes too.
+    setTimeout(() => setLayer((was) => (was && was.n === open.n ? null : was)), LAYER_LEAVES_MS);
+    if (tell) void open.page.call('changed', { what: 'layer', open: false }).catch(() => {});
+  };
+  const closeLayerNow = useRef(closeLayer);
+  closeLayerNow.current = closeLayer;
 
   const close = (go: boolean) => {
     const question = standing.current;
@@ -79,10 +146,12 @@ export function ModuleBroker() {
   useEffect(() => {
     // A new session gives out new names; what a module kept from the one before means nothing.
     names.current = new BookingNames();
+    kept.current = null;
     if (signedIn) return;
     // Nothing a module read for one profile is there for the next.
     stopModules();
     closeNow.current(false);
+    closeLayerNow.current(false);
   }, [signedIn]);
 
   useEffect(() => {
@@ -106,15 +175,62 @@ export function ModuleBroker() {
           showing.current = false;
         }
       };
+      /** Runs what changes the user's data or leaves the page: on a press of the user's on the module's page. */
+      const pressed = <T,>(run: () => T): T => {
+        if (!pageOf(module.id)) throw new AskRefused('girovo.page.not-open', 'the page is not open');
+        if (!takePress(module.id)) throw later('girovo.no-press', 'this takes a press of the user on the page, and each press stands for one such thing');
+        return run();
+      };
 
       // Its page: a module with none open has nothing to draw on.
       if (contract === HOST_PAGE) {
-        const page = pageOf(module.id);
-        if (!page) throw new AskRefused('girovo.page.not-open', 'the page is not open');
+        if (!pageOf(module.id)) throw new AskRefused('girovo.page.not-open', 'the page is not open');
+        const own = layerNow.current?.module === module.id ? layerNow.current : null;
+        const surface = plain(input) ? input.surface : undefined;
         if (method === 'draw') {
-          if (!(await page.draw(input))) throw new AskRefused('girovo.page.too-large', 'the drawing is larger than a page may be');
-        } else if (method === 'close') page.close();
-        else if (method === 'toast') {
+          // Into its layer, or into its place: the one it names, else the one put up last.
+          // A layer that is on its way up has no frame yet, and the frame of the one before is not it.
+          const frame = own ? layerOf(module.id) : null;
+          const target = surface === 'layer' ? (frame && frame.n === own?.n ? frame : null) : pageOf(module.id, typeof surface === 'string' ? surface : undefined);
+          if (!target) throw new AskRefused('girovo.page.not-open', surface === 'layer' ? 'the layer is not open' : 'the page is not open');
+          if (!(await target.draw(input))) throw new AskRefused('girovo.page.too-large', 'the drawing is larger than a page may be');
+          if (surface === 'layer' && own) {
+            // With something typed in it, a press beside the layer does not close it.
+            const keep = plain(input) && input.keep === true;
+            setLayer((was) => (was && was.n === own.n && was.keep !== keep ? { ...was, keep } : was));
+          }
+        } else if (method === 'close') {
+          if (surface === 'layer') {
+            if (own) closeLayerNow.current(false);
+          } else pageOf(module.id)?.close();
+        } else if (method === 'layer') {
+          const ask = readLayerAsk(input);
+          // Its layer is open: this changes what stands in its title row.
+          if (own) {
+            setLayer((was) => (was && was.n === own.n ? { ...was, ...ask } : was));
+            return { open: true };
+          }
+          return shown(async () => {
+            // One layer at a time, over the place the user pressed on.
+            if (layerNow.current) throw later('girovo.busy', 'something else is in front of the user');
+            const page = pressedPage(module.id) ?? pageOf(module.id)!;
+            let up = () => {};
+            const ready = new Promise<boolean>((done) => {
+              up = () => done(true);
+              setTimeout(() => done(false), LAYER_MS);
+            });
+            const state = { n: (layers.current += 1), module: module.id, name: title, page, ...ask, keep: false, open: true, ready: () => up(), quit: () => {} };
+            layerNow.current = state;
+            setLayer(state);
+            // The layer belongs to the place: it goes when the place does.
+            state.quit = whenPageCloses(module.id, () => layerNow.current === state && closeLayerNow.current(false), page);
+            if (!(await ready)) {
+              if (layerNow.current === state) closeLayerNow.current(false);
+              throw later('girovo.busy', 'the layer did not open');
+            }
+            return { open: layerNow.current === state };
+          });
+        } else if (method === 'toast') {
           const text = plain(input) ? line(input.text, 160).replace(/\s+/g, ' ') : '';
           const tone = plain(input) && (input.tone === 'success' || input.tone === 'error') ? input.tone : 'info';
           const recent = (toasts.current.get(module.id) ?? []).filter((at) => Date.now() - at < TOASTS_MS);
@@ -131,6 +247,216 @@ export function ModuleBroker() {
       if (f.view !== 'dashboard') throw new AskRefused('girovo.signed-out', 'nobody is signed in');
       const booked = names.current ?? (names.current = new BookingNames());
       const spans = f.statementInfo as Record<string, { from?: string | null; to?: string | null } | undefined>;
+      const words = now.current.t;
+      const today = dayKey(new Date());
+
+      if (contract === HOST_FORECAST) {
+        if (method !== 'monthEnd') throw unknown();
+        const account = f.activeAccount;
+        // A Depot has no balance to project, a card's statement balance none worth it.
+        const none = !account || isCardAccount(account) || account.accountType === 'SecuritiesAccount' || !forecastAllowed(f.plus.state);
+        return hostForecast(now.current.forecast, { account: account && f.accounts.length > 1 ? line(f.accountLabel(account), 80) : '', none });
+      }
+
+      if (contract === HOST_BUDGETS) {
+        // The budgets are measured against what the Analyse shows: while it is not on screen there is nothing to say.
+        const analysis = analysisLink();
+        if (!analysis) throw later('girovo.budgets.not-shown', 'the Analyse is not on screen');
+        if (method === 'status') return analysis.budgets();
+        if (method === 'form') return analysis.form();
+        if (method === 'set') {
+          const budgets = readBudgetsSet(input);
+          return pressed(() => {
+            f.setBudgets(budgets);
+            return { saved: true };
+          });
+        }
+        if (method === 'show') {
+          const category = readCategoryAsk(input);
+          return pressed(() => {
+            analysis.show(category);
+            return { shown: true };
+          });
+        }
+        if (method === 'showMonth') {
+          const month = readMonthAsk(input);
+          return pressed(() => ({ shown: analysis.showMonth(month) }));
+        }
+        throw unknown();
+      }
+
+      if (contract === HOST_CONTRACTS) {
+        const found = now.current.model;
+        const noName = words.insights.noName;
+        const paid = (s: RecurringSeries) => {
+          // Income is not cancelled: no reminder and no letter for it.
+          if (s.kind === 'income') throw new AskRefused('girovo.contracts.not-paid', 'only for what is paid');
+          return s;
+        };
+        const letterOf = (s: RecurringSeries) => {
+          // The letter carries the account holder's name: it is written while a dialog is open that the user opened on the module's page.
+          if (layerNow.current?.module !== module.id) throw new AskRefused('girovo.page.not-open', 'the letter is written while the module has its layer open');
+          const ask = readLetterAsk(input);
+          const own = f.accounts.find((a) => a.accountNumber === found.accountOf(s))?.holder?.trim();
+          const name = seriesTitle(s) || noName;
+          return {
+            name,
+            letter: cancelLetter({
+              holder: holderName(own || sessionHolder(f.accounts)),
+              contract: name,
+              today,
+              endDay: ask.end || null,
+              noticeBy: f.vault?.contractReminders?.[s.id]?.by ?? null,
+              creditorId: s.creditorId,
+              mandateReference: s.mandateReference,
+              directDebit: s.directDebit,
+              customerNumber: ask.customerNumber,
+            }, now.current.locale),
+          };
+        };
+        if (method === 'list') {
+          const applied = f.range?.from && f.range?.to ? { from: f.range.from, to: f.range.to } : null;
+          return hostContractList({
+            model: found,
+            reminders: f.vault?.contractReminders,
+            today,
+            names: booked,
+            accountLabel: f.accountLabel,
+            active: f.activeAccount?.accountNumber ?? null,
+            categoryOf: f.categoryOf,
+            icon: categoryGlyph,
+            unseen: found.unseen.length ? unseenPhrase(found.unseen, words) : '',
+            noName,
+            sessionOnly: f.vaultStatus === 'error' || f.vaultStatus === 'unavailable',
+            applied,
+            year: presetRange('365d'),
+          });
+        }
+        if (method === 'candidates') {
+          return hostCandidates({
+            txs: found.txs,
+            inContract: now.current.inContract,
+            query: readCandidatesAsk(input),
+            names: booked,
+            search: (tx) => txText(tx).name,
+            nameOf: (tx) => displayName(txText(tx).plainName),
+            noName,
+          });
+        }
+        if (method === 'preview' || method === 'add') {
+          const tx = candidateNamed(input, booked, found.txs);
+          const preview = manualPreview(found.txs, tx);
+          const bankName = displayName(txText(tx).plainName) || noName;
+          if (method === 'preview') {
+            if (!preview) return null;
+            return {
+              name: line(bankName, 70),
+              rhythm: preview.cadence ?? 'monthly',
+              rhythms: MANUAL_CADENCES.map((id) => ({ id, label: capital(cadenceLabel(id)) })),
+              guessed: !!preview.cadence,
+              count: preview.count,
+              first: preview.firstDate,
+            };
+          }
+          const ask = readAdd(input);
+          return pressed(() => {
+            if (!preview) return { saved: false };
+            f.setManualContract(manualId(preview.key, preview.shop, preview.cents), {
+              key: preview.key,
+              ...(preview.shop ? { shop: preview.shop } : {}),
+              cents: preview.cents,
+              cadence: ask.rhythm,
+              name: ask.name && ask.name !== bankName ? ask.name : '',
+              at: today,
+              day: preview.lastDate,
+              ...(bankName !== noName ? { label: bankName } : {}),
+            });
+            f.toast(words.insights.contracts.manual.added(ask.name || bankName), 'info');
+            return { saved: true };
+          });
+        }
+        const s = contractNamed(input, booked, found);
+        if (method === 'rename') {
+          const name = readRename(input);
+          return pressed(() => {
+            const original = displayName(s.name) || noName;
+            f.setContractName(s.id, name && name !== original ? name : null);
+            return { saved: true };
+          });
+        }
+        if (method === 'hide') {
+          return pressed(() => {
+            // With Girovo's own note and its way back (components/insights/contract-actions.ts).
+            if (!found.dismissed.includes(s)) now.current.dismiss(s);
+            return { saved: true };
+          });
+        }
+        if (method === 'restore') {
+          return pressed(() => {
+            now.current.restore(s);
+            return { saved: true };
+          });
+        }
+        if (method === 'remind') {
+          const reminder = readRemind(input, today);
+          paid(s);
+          return pressed(() => {
+            f.setContractReminder(s.id, reminder ? { ...reminder, name: seriesTitle(s) || noName } : null);
+            return { saved: true };
+          });
+        }
+        if (method === 'show') {
+          return pressed(() => {
+            now.current.showInList(s.transactions[0] ?? null, { query: s.iban ? fmtIban(s.iban) : s.name, dir: s.kind === 'income' ? 'in' : 'out' });
+            return { shown: true };
+          });
+        }
+        if (method === 'letter') return { text: letterOf(paid(s)).letter.text };
+        if (method === 'letterOut') {
+          const way = readLetterWay(input);
+          const { letter, name } = letterOf(paid(s));
+          if (way === 'print') {
+            return shown(async () => {
+              now.current.fints.printLetter(letter, letterFileName(name, now.current.locale));
+              return { done: true };
+            });
+          }
+          if (way === 'copy') return pressed(() => copyText(letter.text).then((done) => ({ done })));
+          return pressed(() => {
+            // The user's own mail program, the address left to them.
+            openMail(letterMailto(letter));
+            return { done: true };
+          });
+        }
+        throw unknown();
+      }
+
+      if (contract === HOST_STORAGE) {
+        const key = readStorageKey(input);
+        if (method === 'get') return { value: moduleEntries(f.vault?.moduleData, module.id)[key] ?? null };
+        if (method === 'set') {
+          const value = readStorageValue(input);
+          // Kept with the profile: without one to keep it in, and past what a module may keep, it is not.
+          if (!f.vault) return { saved: false };
+          // Measured against what the writes before this one leave, also while they are still on their way into the vault.
+          const base = kept.current && kept.current.from === f.vault ? kept.current.data : f.vault.moduleData;
+          const after = withModuleValue(base, module.id, key, value);
+          if (after === null) return { saved: false };
+          const recent = (stores.current.get(module.id) ?? []).filter((at) => Date.now() - at < STORES_MS);
+          if (recent.length >= STORES) throw later('girovo.storage.too-often', 'too many writes in a short time');
+          recent.push(Date.now());
+          stores.current.set(module.id, recent);
+          kept.current = { from: f.vault, data: after };
+          f.updateVault((v) => {
+            const next = withModuleValue(v.moduleData, module.id, key, value);
+            if (next === null || next === v.moduleData || (!v.moduleData && !Object.keys(next).length)) return v;
+            const { moduleData: _was, ...rest } = v;
+            return Object.keys(next).length ? { ...rest, moduleData: next } : rest;
+          });
+          return { saved: true };
+        }
+        throw unknown();
+      }
 
       if (contract === HOST_BOOKINGS) {
         if (method === 'accounts') return { accounts: hostAccounts(f.accounts, spans, f.accountLabel) };
@@ -257,6 +583,8 @@ export function ModuleBroker() {
   const words = t.settings.modulesPage.load;
   const question = asked?.question;
   return (
+    <>
+    {layer && <ModuleLayer key={layer.n} layer={layer} onClose={() => closeLayer(true)} />}
     <Dialog
       open={!!asked?.open}
       onClose={() => close(false)}
@@ -269,5 +597,6 @@ export function ModuleBroker() {
         </>
       )}
     />
+    </>
   );
 }

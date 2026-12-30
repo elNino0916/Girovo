@@ -42,8 +42,8 @@ export type SyncEntry = { t: number; v?: unknown; d?: 1; k?: 1 };
  */
 export const TOMBSTONE_MS = 3 * 365 * 86_400_000;
 
-type MapField = 'aliases' | 'categoryRules' | 'txCategories' | 'splits' | 'budgets' | 'notes' | 'keptBalances' | 'contractReminders' | 'contractNames' | 'manualContracts' | 'manualDays';
-const MAPS: readonly MapField[] = ['aliases', 'categoryRules', 'txCategories', 'splits', 'budgets', 'notes', 'keptBalances', 'contractReminders', 'contractNames', 'manualContracts', 'manualDays'];
+type MapField = 'aliases' | 'categoryRules' | 'txCategories' | 'splits' | 'budgets' | 'notes' | 'keptBalances' | 'contractReminders' | 'contractNames' | 'manualContracts' | 'manualDays' | 'moduleData';
+const MAPS: readonly MapField[] = ['aliases', 'categoryRules', 'txCategories', 'splits', 'budgets', 'notes', 'keptBalances', 'contractReminders', 'contractNames', 'manualContracts', 'manualDays', 'moduleData'];
 // The own groups (Girovo Next, lib/account-groups.ts) are three entries of
 // their own, never a value of accountGrouping: a 6.x device has none of them
 // here, so it leaves them out of its vault, stamps none and deletes none — it
@@ -166,6 +166,8 @@ export function vaultFromEntries(entries: ReadonlyMap<string, unknown>, base: Va
   if (Object.keys(maps.contractNames).length) out.contractNames = maps.contractNames as NonNullable<VaultData['contractNames']>;
   if (Object.keys(maps.manualContracts).length) out.manualContracts = maps.manualContracts as NonNullable<VaultData['manualContracts']>;
   if (Object.keys(maps.manualDays).length) out.manualDays = maps.manualDays as NonNullable<VaultData['manualDays']>;
+  // What modules keep goes with the profile to every device (lib/module-store.ts): a key under "moduleData/<module id>/<key>".
+  if (Object.keys(maps.moduleData).length) out.moduleData = maps.moduleData as NonNullable<VaultData['moduleData']>;
   if (base.noticedContracts?.length) out.noticedContracts = base.noticedContracts;
   if (lists.goals.length) out.goals = ordered('goals', lists.goals as NonNullable<VaultData['goals']>);
   if (lists.splitRequests.length) out.splitRequests = ordered('splitRequests', lists.splitRequests as NonNullable<VaultData['splitRequests']>);

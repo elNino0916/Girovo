@@ -230,6 +230,8 @@ export type VaultData = {
   manualContracts?: Record<string, ManualContract>;
   /** The newest booking a device saw of each added contract (lib/manual-contracts.ts withDays), apart from the contract. */
   manualDays?: Record<string, ManualDay>;
+  /** What modules keep with the profile, by "<module id>/<key>" (lib/module-store.ts). Older vaults have none. */
+  moduleData?: Record<string, string>;
   /** The contract notices Mitteilungen has shown (lib/contract-watch.ts): no dot for them again. This device's own. */
   noticedContracts?: string[];
   /** Spending category → the monthly budget in whole cents (lib/budgets.ts). */

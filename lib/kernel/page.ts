@@ -20,7 +20,7 @@
 // handed can leave through its page.
 
 import { cleanDrawing, type CleanDrawing, type PageEventType } from './page-clean.ts';
-import type { FromFrame, PageFont, PageLook, ToFrame } from './page-protocol.ts';
+import type { FromFrame, PageFont, PageLook, PageShape, ToFrame } from './page-protocol.ts';
 
 /** Girovo's drawing script for the frame, beside the page (scripts/build-kernel.mjs). */
 export const PAGE_SCRIPT_URL = '/module-page.js';
@@ -78,6 +78,8 @@ export type PageHandlers = {
   escape(): void;
   /** A drawing is on the page. */
   drawn?(): void;
+  /** How tall what is drawn is (shape "auto"). */
+  size?(height: number): void;
   /** The frame could not be put up. */
   failed(message: string): void;
 };
@@ -104,7 +106,9 @@ export class PageFrame {
   /** Events answered ahead of an earlier one that is not: the module works on several at a time. */
   private ahead = new Set<number>();
 
-  constructor(title: string, handlers: PageHandlers, scriptUrl = PAGE_SCRIPT_URL) {
+  constructor(title: string, handlers: PageHandlers, options: { shape?: PageShape; inset?: number; ground?: boolean; scriptUrl?: string } = {}) {
+    const scriptUrl = options.scriptUrl ?? PAGE_SCRIPT_URL;
+    if (options.shape === 'auto') this.queue.push({ t: 'shape', shape: 'auto', ...(options.inset != null ? { inset: options.inset } : {}), ...(options.ground ? { ground: true } : {}) });
     const channel = new MessageChannel();
     this.port = channel.port1;
     this.port.onmessage = (event: MessageEvent<FromFrame>) => {
@@ -120,6 +124,9 @@ export class PageFrame {
         handlers.drawn?.();
       }
       else if (said.t === 'key') handlers.escape();
+      else if (said.t === 'size') {
+        if (typeof said.height === 'number' && said.height >= 0 && said.height <= 60_000) handlers.size?.(Math.ceil(said.height));
+      }
       else if (said.t === 'event' && typeof said.key === 'string' && (said.type === 'click' || said.type === 'change' || said.type === 'input')) {
         handlers.event(
           {
