@@ -58,6 +58,7 @@ type TransactionJob = Extract<PrintJob, { kind: 'transaction' }>;
 type MessageJob = Extract<PrintJob, { kind: 'message' }>;
 type TaxYearJob = Extract<PrintJob, { kind: 'taxYear' }>;
 type LetterJob = Extract<PrintJob, { kind: 'letter' }>;
+type SheetJob = Extract<PrintJob, { kind: 'sheet' }>;
 
 export function Statement() {
   const { printJob, closePrintJob, toast } = useFints();
@@ -132,6 +133,8 @@ function DocumentSheet({
           ? <TransactionSheet job={job} stamp={stamp} />
           : job.kind === 'taxYear'
             ? <TaxYearSheet job={job} stamp={stamp} />
+            : job.kind === 'sheet'
+              ? <ModuleSheet job={job} stamp={stamp} />
             : job.kind === 'letter'
               ? <LetterSheet job={job} />
               : <MessageSheet job={job} stamp={stamp} />}
@@ -209,6 +212,7 @@ function marksSettled(root: HTMLElement | null): Promise<void> {
 function suggestedFileName(job: PrintJob, stamp: DocStamp): string {
   const { doc } = msgs().transactions;
   if (job.kind === 'taxYear') return `${msgs().tax.doc.file}_${job.summary.year}_${stamp.docId}.pdf`;
+  if (job.kind === 'sheet') return `${job.sheet.file}_${stamp.docId}.pdf`;
   // The user's own letter carries no reference of Girovo's.
   if (job.kind === 'letter') return job.file;
   const base = { statement: doc.statementFile, transaction: doc.receiptFile, message: doc.messageFile }[job.kind];
@@ -266,6 +270,16 @@ function canonical(job: PrintJob, created: Date): string {
     ].join('\n');
   }
 
+  if (job.kind === 'sheet') {
+    const t = job.sheet;
+    return [
+      // Every text the sheet prints, and whose sheet it is. The texts are a module's, so they are written out
+      // with their places kept (JSON): no two sheets that read differently come to the same line and so to one seal.
+      'blatt', dayKey(created),
+      JSON.stringify([job.module.name, job.module.version, job.holder, job.accounts.map((a) => [a.accountNumber, a.iban, a.bank, a.note]), t]),
+    ].join('\n');
+  }
+
   if (job.kind === 'letter') return ['kuendigung', dayKey(created), job.letter.text].join('\n');
 
   if (job.kind === 'message') {
@@ -317,7 +331,9 @@ async function sealDocument(job: PrintJob): Promise<DocStamp> {
   const day = `${created.getFullYear()}${pad(created.getMonth() + 1)}${pad(created.getDate())}`;
   // Derived from the contents, so the same data on the same day always yields
   // the same reference and two different exports never collide.
-  return { docId: `SK-${day}-${sha ? sha.slice(0, 8).toUpperCase() : fnv1a(payload)}`, sha, created };
+  // A module's sheet has a mark of its own: by its reference alone it is no document of Girovo's making.
+  const mark = job.kind === 'sheet' ? 'MB' : 'SK';
+  return { docId: `${mark}-${day}-${sha ? sha.slice(0, 8).toUpperCase() : fnv1a(payload)}`, sha, created };
 }
 
 /** "04.10.2026, 14:32 Uhr (MESZ)" ("04/10/2026, 14:32 (CEST)") — a timestamp that says which clock it is on. */
@@ -1092,6 +1108,136 @@ function LetterSheet({ job }: { job: LetterJob }) {
  * year it contributes, and a sum over fewer than all of them says it is a
  * minimum. The user's own notes stay off the paper, as on the Beleg.
  */
+/**
+ * A module's sheet (girovo.print): the module's rows and words in Girovo's
+ * form. Head, seal and foot are Girovo's, and so is what it says of the
+ * accounts; every text of the module's is printed as text.
+ */
+function ModuleSheet({ job, stamp }: { job: SheetJob; stamp: DocStamp }) {
+  const tr = useT();
+  const doc = tr.transactions.doc;
+  const words = tr.tax.doc;
+  const made = tr.settings.modulesPage.sheet.madeBy;
+  const { sheet } = job;
+  const span = `${fmtDate(sheet.from)} – ${fmtDate(sheet.to)}`;
+
+  return (
+    <article>
+      <PageMarks left={[sheet.title, ...sheet.facts.map((f) => f.value), job.holder].filter(Boolean).join(' · ')} right={stamp.docId} />
+      <header className="doc-head keep">
+        <div className="min-w-0">
+          <p className="doc-lead">{bankLine(job.holder) || '—'}</p>
+          <p className="doc-small doc-soft mt-[var(--s-1)]">{words.holder}</p>
+        </div>
+        <div className="shrink-0">
+          <h1 className="doc-title">{sheet.title}</h1>
+          <div className="doc-info doc-small">
+            {sheet.facts.map((f, i) => (
+              <Fragment key={i}>
+                <span className="doc-soft">{f.label}</span>
+                <span className="doc-fig">{f.value}</span>
+              </Fragment>
+            ))}
+            <span className="doc-soft">{doc.period}</span>
+            <span className="doc-fig">{span}</span>
+            <span className="doc-soft">{doc.createdLabel}</span>
+            <span className="doc-fig">{fmtTimestamp(stamp.created)}</span>
+            <span className="doc-soft">{doc.document}</span>
+            <span className="doc-mono">{stamp.docId}</span>
+          </div>
+        </div>
+      </header>
+
+      {sheet.lead && <p className="doc-lead mt-[var(--s-5)]">{sheet.lead}</p>}
+
+      <PairBlock
+        title={words.accounts}
+        rows={job.accounts.map((a) => ({
+          label: a.label,
+          value: (
+            <>
+              {a.iban ? <span className="doc-mono doc-iban">{fmtIban(a.iban)}</span> : <span className="doc-mono">{bankNumberOf(a.accountNumber)}</span>}
+              {a.bank && <span className="doc-soft">{` · ${a.bank}`}</span>}
+              {a.note && <span className="doc-small doc-soft block">{a.note}</span>}
+            </>
+          ),
+        }))}
+      />
+
+      {sheet.overview && (
+        <section className="doc-block doc-block-table">
+          <h2 className="doc-section keep-next">{sheet.overview.heading}</h2>
+          <table className="doc-table">
+            <thead>
+              <tr>
+                <th scope="col" className="doc-col-text">{sheet.overview.label}</th>
+                <th scope="col" className="doc-col-date">{sheet.overview.count}</th>
+                <th scope="col" className="doc-col-amount">{doc.amountIn('EUR')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sheet.overview.rows.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="doc-quiet py-[var(--s-7)] text-center">{doc.empty}</td>
+                </tr>
+              )}
+              {sheet.overview.rows.map((r, i) => (
+                <tr key={i}>
+                  <td className="doc-col-text doc-strong">{r.label}</td>
+                  <td className="doc-col-date doc-fig">{r.count}</td>
+                  <td className={`doc-col-amount doc-fig doc-strong ${r.amount > 0 ? 'doc-credit' : ''}`}>{fmtMovement(r.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {sheet.groups.map((g, n) => (
+        <section key={n} className="doc-block doc-block-table">
+          <h2 className="doc-section keep-next">{g.heading}</h2>
+          <table className="doc-table">
+            <thead>
+              <tr>
+                <th scope="col" className="doc-col-date">{tr.transactions.entryDate}</th>
+                <th scope="col" className="doc-col-text">{doc.details}</th>
+                <th scope="col" className="doc-col-amount">{doc.amountIn('EUR')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {g.rows.map((r, i) => {
+                const iban = fmtIban(r.iban);
+                return (
+                  <tr key={i}>
+                    <td className="doc-col-date doc-fig">{r.day ? fmtDate(r.day) : ''}</td>
+                    <td className="doc-col-text">
+                      <p><span className="doc-strong">{r.name || tr.transactions.fallbackName}</span></p>
+                      {r.purpose && <p className="doc-soft">{r.purpose}</p>}
+                      {iban && <p className="doc-small doc-quiet"><span className="doc-mono doc-iban">{iban}</span></p>}
+                    </td>
+                    <td className={`doc-col-amount doc-fig doc-strong ${r.amount > 0 ? 'doc-credit' : ''}`}>
+                      {fmtMovement(r.amount)}
+                      {r.note && <span className="doc-small doc-soft block font-normal">{r.note}</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+              <tr className="doc-row-balance">
+                <td colSpan={2} className="doc-col-text">{g.totalLabel}</td>
+                <td className="doc-col-amount doc-fig">{fmtMovement(g.total)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      ))}
+
+      {sheet.end && <EndMarker label={sheet.end} />}
+      {/* Whose rows these are: Girovo printed them and did not check them against the banks. */}
+      <SheetFooter stamp={stamp} notes={sheet.notes} made={(generator) => made([job.module.name, job.module.version].filter(Boolean).join(' '), generator)} />
+    </article>
+  );
+}
+
 function TaxYearSheet({ job, stamp }: { job: TaxYearJob; stamp: DocStamp }) {
   const tr = useT();
   const doc = tr.transactions.doc;

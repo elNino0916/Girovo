@@ -34,7 +34,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import { MODULE_WORKER, buildModuleWorker } from './build-kernel.mjs';
+import { MODULE_PAGE, MODULE_WORKER, buildModulePage, buildModuleWorker } from './build-kernel.mjs';
 import { ALIASES, noStrayBuiltins, serverOnly, virtualWith } from './build-mobile.mjs';
 import { SEEDS_DIR, buildModules, keyEnvFor, pinnedPackages, rolesFor } from './build-modules.mjs';
 import { fetchModel } from './fetch-model.mjs';
@@ -125,6 +125,8 @@ for (const [entry, file, guard] of [
 
 await buildModuleWorker(path.join(out, MODULE_WORKER), { dev: DEV });
 console.log(`  ${MODULE_WORKER}  ${(fs.statSync(path.join(out, MODULE_WORKER)).size / 1024).toFixed(0)} KB`);
+await buildModulePage(path.join(out, MODULE_PAGE), { dev: DEV });
+console.log(`  ${MODULE_PAGE}  ${(fs.statSync(path.join(out, MODULE_PAGE)).size / 1024).toFixed(0)} KB`);
 
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.cpSync(out, DIST, { recursive: true });

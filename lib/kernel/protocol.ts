@@ -11,6 +11,8 @@ export type ToWorker =
   | { t: 'call'; n: number; contract: string; method: string; input: unknown }
   /** The answer to a `read`. */
   | { t: 'file'; n: number; bytes?: ArrayBuffer; error?: string }
+  /** The answer to an `ask`. */
+  | { t: 'answer'; n: number; output?: unknown; error?: ContractError }
   /** Let go: the worker ends right after. */
   | { t: 'stop' };
 
@@ -22,6 +24,8 @@ export type FromWorker =
   | { t: 'result'; n: number; output?: unknown; error?: ContractError }
   /** One of the module's own files, please. */
   | { t: 'read'; n: number; path: string }
+  /** One of Girovo's own contracts, please (lib/contracts/host.ts). */
+  | { t: 'ask'; n: number; contract: string; method: string; input: unknown }
   | { t: 'log'; level: 'info' | 'warn' | 'error'; message: string }
   | { t: 'stopped' };
 

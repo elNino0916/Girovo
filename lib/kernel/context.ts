@@ -33,6 +33,15 @@ export interface ModuleContext {
    * Only what the module's manifest lists under `provides` is taken.
    */
   provide(contract: string, methods: Record<string, ContractMethod>): void;
+  /**
+   * Asks Girovo through one of its own contracts, "girovo.bookings". The
+   * module's manifest names each under `requires.contracts`. Rejects with a
+   * ContractError: "kernel.not-granted" where the manifest does not name
+   * the contract or the data it carries.
+   */
+  host: {
+    ask<Output = unknown>(contract: string, method: string, input?: unknown): Promise<Output>;
+  };
   /** The module's own files, as its package brought them, each checked against the signed manifest on the way. */
   files: {
     read(path: string): Promise<ArrayBuffer>;

@@ -46,3 +46,8 @@ dist/
 # Girovo AI question-set runs (scripts/eval-fragen)
 /scripts/eval-fragen/results/
 /scripts/eval-gemma-vision/set/
+
+# Module files the design preview reads while a page module is tried out
+/public/preview-modules/
+/public/module-worker.js
+/public/module-page.js

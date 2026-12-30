@@ -1,6 +1,7 @@
 // A stand-in for Core's modules (window.electronModules) in the design
 // preview: Einstellungen → Updates without the desktop shell or a store.
-// ?modules=<state> on any view. No module's script runs here.
+// ?modules=<state> on any view. No module's script runs here, but for the
+// one look named under "taxyear" below.
 //
 // In use everywhere: the bank directory and Import and export, as the
 // installer brings them. "Reparieren" works: it makes the module pass after
@@ -19,13 +20,21 @@
 //   fault            Import and export 1.0.0 taken back for a fault: still runs, 1.0.1 offered
 //   new-access       an update of Import and export that asks for more data
 //   files-missing    Import and export was removed: listed to install again
+//
+// A module with a page of its own (Steuerjahr, installed on request):
+//   taxyear          in use: its tile in the Analyse, its page drawn by its own script when
+//                    the module's files lie under public/preview-modules/ (a look at it, never
+//                    committed), and "could not be opened" without them
+//   taxyear-more     not in use and in the list: no tile, a note in Mitteilungen for a
+//                    device that had it, and its row under "Weitere Module"
 
 import type { ModuleAvailable, ModuleInUse, ModuleOffer, ModulesStatus } from '@/types/electron-window';
 import { resetModules } from '@/components/settings/modules-store';
+import { store } from '@/lib/client-api';
 
 export const MODULES_STATES = [
   'ok', 'broken', 'missing', 'stuck', 'unreadable', 'update', 'update-offline', 'update-refused', 'more', 'more-offline', 'documents', 'documents-broken',
-  'held', 'stopped', 'stopped-waiting', 'fault', 'new-access', 'files-missing',
+  'held', 'stopped', 'stopped-waiting', 'fault', 'new-access', 'files-missing', 'taxyear', 'taxyear-more',
 ] as const;
 export type ModulesPreviewState = (typeof MODULES_STATES)[number];
 
@@ -36,6 +45,7 @@ const ICONS = {
   banks: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#2F5D8A"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 10.25h11L12 6.5z"/><path d="M8.5 12.75v3M12 12.75v3M15.5 12.75v3"/><path d="M6.5 17.75h11"/></g></svg>',
   documents: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#B4552D"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.25 6.25h5L16 9v8.75H8.25z"/><path d="M13 6.5v2.75h2.75"/><path d="M10.5 12.5h3.25M10.5 15h3.25"/></g></svg>',
   files: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#1F7A6B"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.25 6.75v10.5"/><path d="M6.75 14.75l2.5 2.5 2.5-2.5"/><path d="M14.75 17.25V6.75"/><path d="M12.25 9.25l2.5-2.5 2.5 2.5"/></g></svg>',
+  taxyear: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#8A6A1F"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6.25" y="7.25" width="11.5" height="10.5" rx="1.75"/><path d="M6.25 10.75h11.5"/><path d="M9.25 5.75v2.5"/><path d="M14.75 5.75v2.5"/><path d="M9.75 14.25l1.6 1.6 2.9-3"/></g></svg>',
 };
 
 const DIR = 'C:\\Users\\Du\\AppData\\Roaming\\Girovo\\modules\\packages\\';
@@ -57,6 +67,7 @@ const BANKS: ModuleInUse = {
   dir: `${DIR}girovo-bankdata-de\\1.0.0`,
   provides: { 'bankdata.directory': '1.0.0' },
   script: null,
+  uses: {},
   icon: ICONS.banks,
   data: [],
   withdrawn: null,
@@ -80,6 +91,7 @@ const DOCUMENTS: ModuleInUse = {
   dir: `${DIR}girovo-documents\\1.0.1`,
   provides: { 'documents.read': '1.0.0' },
   script: 'module.js',
+  uses: {},
   icon: ICONS.documents,
   data: ['documents'],
   withdrawn: null,
@@ -103,8 +115,33 @@ const FILES: ModuleInUse = {
   dir: `${DIR}girovo-import-export\\1.0.0`,
   provides: { 'bookings.files': '1.0.0' },
   script: 'module.js',
+  uses: {},
   icon: ICONS.files,
   data: ['accounts', 'bookings'],
+  withdrawn: null,
+  stopped: false,
+};
+
+const TAXYEAR: ModuleInUse = {
+  id: 'girovo-taxyear',
+  version: '1.0.0',
+  name: { de: 'Steuerjahr', en: 'Tax year' },
+  summary: { de: 'Ein Jahr Umsätze nach Kategorien für die Steuererklärung', en: 'A year of transactions by category for your tax return' },
+  kind: 'service',
+  state: 'ok',
+  problem: null,
+  detail: null,
+  signedBy: 'next',
+  required: false,
+  bytes: 21_480,
+  files: 2,
+  publisher: 'MT-Media',
+  dir: `${DIR}girovo-taxyear\\1.0.0`,
+  provides: { 'page.analysis': '1.0.0' },
+  script: 'module.js',
+  uses: { 'girovo.page': '^1.0', 'girovo.bookings': '^1.0', 'girovo.receipts': '^1.0', 'girovo.bank': '^1.0', 'girovo.files': '^1.0', 'girovo.print': '^1.0' },
+  icon: ICONS.taxyear,
+  data: ['accounts', 'bookings', 'receipts'],
   withdrawn: null,
   stopped: false,
 };
@@ -115,6 +152,7 @@ const DOCUMENTS_OLD: ModuleInUse = { ...DOCUMENTS, version: '1.0.0', dir: `${DIR
 const listed = (mod: ModuleInUse, bytes: number): ModuleAvailable => ({ id: mod.id, version: mod.version!, name: mod.name, summary: mod.summary, provides: mod.provides, bytes, icon: mod.icon, data: mod.data });
 const DOCUMENTS_LISTED = listed(DOCUMENTS, 7_000_000);
 const FILES_LISTED = listed(FILES, 4_210);
+const TAXYEAR_LISTED = listed(TAXYEAR, 9_870);
 
 const offer = (mod: ModuleInUse, version: string, bytes: number, data = mod.data): ModuleOffer => ({ id: mod.id, version, current: mod.version!, bytes, data });
 
@@ -141,6 +179,10 @@ function start(state: ModulesPreviewState): { used: ModuleInUse[]; offers: Modul
       return { used: [FILES], offers: [offer(FILES, '1.1.0', 5_100, ['accounts', 'bookings', 'documents'])], available: [] };
     case 'files-missing':
       return { used: [], offers: [], available: [FILES_LISTED] };
+    case 'taxyear':
+      return { used: [FILES, TAXYEAR], offers: [], available: [] };
+    case 'taxyear-more':
+      return { used: [FILES], offers: [], available: [TAXYEAR_LISTED] };
     default:
       return { used: [FILES], offers: [], available: [] };
   }
@@ -154,6 +196,8 @@ export function installFakeModules(state: ModulesPreviewState | null) {
     return;
   }
   let now = state;
+  // The note in Mitteilungen is for a device that had Steuerjahr: this state is one.
+  if (state === 'taxyear-more') store.set('fints.moved.girovo-taxyear', 'tell');
   let banksVersion = BANKS.version!;
   let { used, offers, available } = start(state);
   const status = (): ModulesStatus => {
@@ -161,7 +205,7 @@ export function installFakeModules(state: ModulesPreviewState | null) {
     const banks: ModuleInUse = bad || now === 'missing'
       ? { ...BANKS, version: now === 'missing' ? null : BANKS.version, name: {}, summary: {}, kind: null, state: bad ? 'broken' : 'missing', problem: bad ? 'content' : 'missing', signedBy: null, bytes: 0, files: 0, publisher: null, dir: now === 'missing' ? null : BANKS.dir, icon: null }
       : { ...BANKS, version: banksVersion };
-    return { core: '1.2.0', generation: 1, confirmed: true, previous: null, previousCreated: null, usable: banks.state === 'ok', modules: [banks, ...used] };
+    return { core: '1.3.0', generation: 1, confirmed: true, previous: null, previousCreated: null, usable: banks.state === 'ok', modules: [banks, ...used] };
   };
   window.electronModules = {
     status: async () => {
@@ -170,7 +214,7 @@ export function installFakeModules(state: ModulesPreviewState | null) {
     },
     check: async () => ({
       channel: 'next',
-      listed: [BANKS, FILES, DOCUMENTS].map((mod) => ({ id: mod.id, version: offers.find((o) => o.id === mod.id)?.version ?? (mod.id === BANKS.id ? banksVersion : used.find((u) => u.id === mod.id)?.version ?? mod.version!) })),
+      listed: [BANKS, FILES, DOCUMENTS, TAXYEAR].map((mod) => ({ id: mod.id, version: offers.find((o) => o.id === mod.id)?.version ?? (mod.id === BANKS.id ? banksVersion : used.find((u) => u.id === mod.id)?.version ?? mod.version!) })),
       offers,
       available,
     }),
@@ -178,7 +222,7 @@ export function installFakeModules(state: ModulesPreviewState | null) {
       if (now === 'update-offline' || now === 'more-offline') return reject('network');
       if (now === 'update-refused') return reject('signature');
       const taken = offers.find((o) => o.id === id);
-      const fresh = [DOCUMENTS, FILES].find((mod) => mod.id === id);
+      const fresh = [DOCUMENTS, FILES, TAXYEAR].find((mod) => mod.id === id);
       if (id === BANKS.id && taken) banksVersion = taken.version;
       else if (fresh) used = [...used.filter((mod) => mod.id !== id), taken ? { ...fresh, version: taken.version, data: taken.data } : fresh];
       offers = offers.filter((o) => o.id !== id);
@@ -190,11 +234,15 @@ export function installFakeModules(state: ModulesPreviewState | null) {
       if (!gone) return reject('unsupported');
       used = used.filter((mod) => mod.id !== id);
       offers = offers.filter((o) => o.id !== id);
-      available = [...available.filter((mod) => mod.id !== id), id === FILES.id ? FILES_LISTED : DOCUMENTS_LISTED];
+      available = [...available.filter((mod) => mod.id !== id), id === FILES.id ? FILES_LISTED : id === TAXYEAR.id ? TAXYEAR_LISTED : DOCUMENTS_LISTED];
       resolve(status());
     }, 400)),
-    // The preview holds no module's files.
-    read: async () => Promise.reject('missing'),
+    // The preview holds no module's files, unless a look at a module put them under public/preview-modules/.
+    read: async (id, path) => {
+      const got = await fetch(`/preview-modules/${encodeURIComponent(id)}/${path.split('/').map(encodeURIComponent).join('/')}`).catch(() => null);
+      if (!got?.ok || !(got.headers.get('content-type') ?? '').includes('javascript')) throw 'missing';
+      return got.arrayBuffer();
+    },
     repair: () => new Promise((resolve) => setTimeout(() => {
       if (now !== 'stuck') now = 'ok';
       resolve(status());

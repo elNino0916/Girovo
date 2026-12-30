@@ -33,6 +33,7 @@
 // This file is the hook; the types it hands out, its constants and the pure
 // helpers it calls are in provider/model.ts (re-exported here).
 
+import type { SheetAsk } from '@/lib/contracts/host';
 import { closesShort } from '@/lib/closes-short';
 import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
@@ -6772,6 +6773,32 @@ function useFintsState() {
     }
   }, [toast]);
 
+  /**
+   * A module's sheet (girovo.print): what the module wrote, in Girovo's
+   * form. Whose accounts they are and at which bank is Girovo's own to say.
+   */
+  const printSheet = useCallback((sheet: SheetAsk, module: { name: string; version: string }) => {
+    const inScope = sheet.accounts
+      .map((c) => ({ note: c.note, account: accounts.find((a) => a.accountNumber === c.id) }))
+      .filter((c): c is { note: string; account: SerializedAccount } => !!c.account);
+    setPrintJob({
+      kind: 'sheet',
+      sheet,
+      module,
+      holder: inScope.find((c) => c.account.holder?.trim())?.account.holder ?? '',
+      accounts: inScope.map(({ account: a, note }) => ({
+        accountNumber: a.accountNumber,
+        iban: a.iban || '',
+        label: a.product?.trim() || translateType(a.accountType),
+        bank: bankOf(a)?.bank?.name ?? '',
+        note,
+      })),
+    });
+    if (typeof window === 'undefined' || !window.electronPDF) {
+      toast(msgs().provider.printAsPdf, 'info', 6000);
+    }
+  }, [accounts, bankOf, toast]);
+
   const closePrintJob = useCallback(() => setPrintJob(null), []);
 
   return {
@@ -6813,7 +6840,7 @@ function useFintsState() {
     forgetDevice, logout, stayLoggedIn, toast, dismissToast,
     requestLogout, closeLogoutConfirm, setForgetDeviceOpen,
     retryWait, cancelWait, closeWait, submitTan, printStatement, printTransaction, printMessage, closePrintJob,
-    printTaxYear, printLetter, loadRange,
+    printTaxYear, printSheet, printLetter, loadRange,
     makeBackup, restoreBackup, inspectBankFile, importBankFile,
     togglePrivacy, setIdleMinutes, setSingleKeyShortcuts, setBalancesAtLogin, setBookingsAtLogin,
     setLogoConsent,

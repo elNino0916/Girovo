@@ -15,6 +15,7 @@
 // installs on request, the first time a feature needs what they do, and that
 // "Entfernen" takes out again (docs/modules.md, "Code modules").
 
+import { store } from '@/lib/client-api';
 import { useSyncExternalStore } from 'react';
 import { availableFor, heldProvider, providerOf, stopModule } from '@/lib/kernel/modules';
 import type { ModuleAvailable, ModuleInUse, ModuleOffer, ModulesStatus } from '@/types/electron-window';
@@ -45,6 +46,14 @@ export type ModulesState = {
   looked: number | null;
   /** The last look did not get the list (offline, or a list this build does not take). */
   lookFailed: boolean;
+  /**
+   * Parts of Girovo that are modules installed on request now, on a device
+   * that had Girovo before: told once in Mitteilungen, until the module is
+   * installed or the note is put away.
+   */
+  moved: string[];
+  /** Those of them Mitteilungen has shown: the bell does not mark them again, at this start or a later one. */
+  movedTold: string[];
   /** The module whose newer version is being fetched and taken into use. */
   installing: string | null;
   /** The last install that did not work: which module, and why by the shell's word ("network", "signature", …). */
@@ -56,7 +65,7 @@ export type ModulesState = {
   /** The module whose removal did not work. */
   removeFailed: string | null;
   /** The offers that have been looked at in Mitteilungen (offersKey): the bell stops marking them. */
-  seen: string | null;
+  seen: string[];
 };
 
 /** A check is over in a blink: it is shown at work this long, so the answer is seen to be a new one. */
@@ -64,7 +73,9 @@ const CHECK_SHOWN_MS = 600;
 
 const SERVER: ModulesState = {
   status: null, unreadable: false, busy: null, repairFailed: false, offers: [], available: [], newest: {}, looking: false, looked: null, lookFailed: false,
-  installing: null, installFailed: null, installed: [], removing: null, removeFailed: null, seen: null,
+  moved: [],
+  movedTold: [],
+  installing: null, installFailed: null, installed: [], removing: null, removeFailed: null, seen: [],
 };
 
 let state: ModulesState = SERVER;
@@ -83,6 +94,65 @@ function set(change: Partial<ModulesState>) {
   for (const l of listeners) l();
 }
 
+/** What Girovo had built in before Girovo 8 and now installs on request (docs/modules.md, "Pages"). */
+const MOVED = ['girovo-taxyear'] as const;
+const movedKey = (id: string) => `fints.moved.${id}`;
+
+/**
+ * The moved parts this device is still to be told of. Decided once per
+ * part, at the first start that knows of it: a device that has signed in
+ * to a bank before had the part and is told; a fresh one never had it.
+ */
+let movedDecided = false;
+function decideMoved(): void {
+  if (movedDecided) return;
+  movedDecided = true;
+  movedToTell();
+}
+
+function movedToTell(): string[] {
+  return MOVED.filter((id) => {
+    let kept = store.get(movedKey(id));
+    if (kept == null) {
+      let last: { blz?: string } | null = null;
+      try {
+        last = JSON.parse(store.get('fints.lastBank') ?? 'null');
+      } catch {
+        /* a stale value: a device that had Girovo */
+        last = { blz: '?' };
+      }
+      // A bank that was forgotten takes its last sign-in with it: what Girovo 6 and 7 noted at their first start stays.
+      const before = store.get('fints.newInSix') != null || (store.get('fints.newInSeven') ?? 'skip') !== 'skip';
+      kept = last?.blz || before ? 'tell' : 'skip';
+      store.set(movedKey(id), kept);
+    }
+    return kept === 'tell' || kept === 'told';
+  });
+}
+
+const movedTold = (): string[] => MOVED.filter((id) => store.get(movedKey(id)) === 'told');
+
+/** The note is put away: by the user, or because the module is installed. */
+export function dismissMoved(id: string): void {
+  store.set(movedKey(id), 'done');
+  if (state.moved.includes(id)) set({ moved: state.moved.filter((m) => m !== id) });
+}
+
+export type MovedNote = { id: string; listed: ModuleAvailable | null };
+
+/**
+ * The moved parts to tell of right now: those nothing in use brings. What
+ * the channel's list says of one is there once a look was made; the note
+ * does not wait for that, since a look may never come by itself (updates
+ * are looked for only when asked, or the device is offline).
+ */
+export const movedNotes = ({ moved, available, status, looked }: ModulesState): MovedNote[] =>
+  moved
+    .filter((id) => !status?.modules.some((m) => m.id === id && m.version))
+    .map((id) => ({ id, listed: available.find((a) => a.id === id) ?? null }))
+    // A look that was made and found no such module on this channel leaves nothing to offer.
+    .filter((note) => note.listed || looked == null);
+
 async function read(busy: 'check' | null) {
   const bridge = window.electronModules;
   if (!bridge) return;
@@ -92,7 +162,9 @@ async function read(busy: 'check' | null) {
     const status = await bridge.status();
     await shown;
     // Modules that pass again leave no word of an earlier repair behind.
-    set({ status, unreadable: false, busy: null, repairFailed: state.repairFailed && !passes(status) });
+    // A moved part that is in use, however it came (the installer, a repair), needs no note, now or after an Entfernen.
+    for (const id of MOVED) if (status.modules.some((m) => m.id === id && m.version) && store.get(movedKey(id)) !== 'done') store.set(movedKey(id), 'done');
+    set({ status, unreadable: false, busy: null, repairFailed: state.repairFailed && !passes(status), moved: movedToTell(), movedTold: movedTold() });
   } catch {
     await shown;
     set({ status: null, unreadable: true, busy: null });
@@ -183,6 +255,7 @@ export async function installModule(id: string, version: string): Promise<void> 
     // A worker still running the version before ends: the next call starts this one.
     stopModule(id);
     const atOnce = hasCode(status.modules.find((m) => m.id === id));
+    if ((MOVED as readonly string[]).includes(id)) dismissMoved(id);
     set({
       status,
       unreadable: false,
@@ -306,6 +379,8 @@ const subscribe = (fn: () => void) => {
   listeners.add(fn);
   if (!asked && hasModulesBridge()) {
     asked = true;
+    // Whether this device had Girovo before is read now, before a first sign-in leaves its mark.
+    decideMoved();
     void read(null);
     follow();
   }
@@ -320,20 +395,25 @@ const subscribe = (fn: () => void) => {
 export const openOffers = ({ status, offers }: ModulesState): ModuleOffer[] =>
   offers.filter((o) => status?.modules.some((m) => m.id === o.id && m.state === 'ok'));
 
-/** What the bell's mark is about: which versions are offered. Null with none. */
-const offersKey = (offers: ModuleOffer[]): string | null => (offers.length ? offers.map((o) => `${o.id}@${o.version}`).join(',') : null);
+/** What the bell's mark is about: which versions are offered, and which moved parts are told of. */
+const notices = (modules: ModulesState): string[] => [
+  ...openOffers(modules).map((o) => `${o.id}@${o.version}`),
+  ...movedNotes(modules).filter((a) => !modules.movedTold.includes(a.id)).map((a) => `moved:${a.id}`),
+];
 
-/** Mitteilungen has shown the offers: the bell stops marking them. */
+/** Mitteilungen has shown the offers: the bell stops marking them. Each is kept by itself, so one that leaves does not bring the others back. */
 export function markModulesSeen(): void {
-  const key = offersKey(openOffers(state));
-  if (key && state.seen !== key) set({ seen: key });
+  const fresh = notices(state).filter((n) => !state.seen.includes(n));
+  // A moved part's note is remembered past this start: it stays in Mitteilungen, and the bell is done with it.
+  const told = movedNotes(state).map((a) => a.id).filter((id) => !state.movedTold.includes(id));
+  for (const id of told) store.set(movedKey(id), 'told');
+  if (fresh.length || told.length) set({ seen: [...state.seen, ...fresh].slice(-200), movedTold: [...state.movedTold, ...told] });
 }
 
-/** A newer module version that Mitteilungen has not shown yet. */
+/** A newer module version, or a moved part, that Mitteilungen has not shown yet. */
 export function useUnseenModules(): boolean {
   const modules = useModules();
-  const key = offersKey(openOffers(modules));
-  return key != null && modules.seen !== key;
+  return notices(modules).some((n) => !modules.seen.includes(n));
 }
 
 export function useModules(): ModulesState {

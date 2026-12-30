@@ -36,7 +36,7 @@ import { useShowOnAccount } from './shell/actions';
 import { updates } from './updates/store';
 import { UpdateInboxCard, useUpdateNotice } from './updates/UpdateNotices';
 import { ModuleInboxCards } from './settings/ModuleNotices';
-import { markModulesSeen, openOffers, useModules } from './settings/modules-store';
+import { markModulesSeen, movedNotes, openOffers, useModules } from './settings/modules-store';
 
 // The drawer is also opened from places that do not outlive it — the
 // overview's teaser goes once everything is read, a toast times out — so
@@ -59,7 +59,7 @@ function InboxBody() {
   const update = useUpdateNotice();
   // Newer versions of modules (desktop only), under the app's own news.
   const modulesNow = useModules();
-  const moduleOffers = useMemo(() => openOffers(modulesNow), [modulesNow]);
+  const moduleOffers = useMemo(() => [...openOffers(modulesNow), ...movedNotes(modulesNow)], [modulesNow]);
   const contracts = useContractNotices();
   // What was unread at the moment the drawer opened.
   const [fresh] = useState(() => new Set(messages.filter((m) => !m.read).map((m) => m.id)));

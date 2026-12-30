@@ -183,6 +183,8 @@ pub struct ModuleStatus {
   pub provides: BTreeMap<String, String>,
   /// The script a service module runs, a path among its files.
   pub script: Option<String>,
+  /// What it asks of Girovo itself: contract → the range it works with.
+  pub uses: BTreeMap<String, String>,
   /// Its icon, an SVG's text.
   pub icon: Option<String>,
   /// The kinds of data it asked to be let near.
@@ -1047,6 +1049,7 @@ impl Store {
             dir: None,
             provides: BTreeMap::new(),
             script: None,
+            uses: BTreeMap::new(),
             icon: None,
             data: Vec::new(),
             withdrawn: None,
@@ -1073,6 +1076,7 @@ impl Store {
             dir: Some(installed.dir.display().to_string()),
             provides: installed.manifest.provides.clone(),
             script: installed.manifest.script(),
+            uses: installed.manifest.uses(),
             icon: installed.manifest.icon.as_ref().and_then(|path| self.read_installed(&installed, path).ok()).and_then(|bytes| String::from_utf8(bytes).ok()),
             data: installed.manifest.data(),
             withdrawn: self.taken_back(&id, version).map(|security| if security { "security" } else { "fault" }),
@@ -1097,6 +1101,7 @@ impl Store {
             publisher: None,
             provides: BTreeMap::new(),
             script: None,
+            uses: BTreeMap::new(),
             icon: None,
             data: Vec::new(),
             withdrawn: None,

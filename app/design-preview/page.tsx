@@ -21,7 +21,7 @@
 //                  &second=linked|loggedOut|remembered   a second bank in the view (Weitere Bank anmelden)
 //                  &update=available|ready|…  a fake desktop updater (./updater.ts)
 //                  &publisher=notInstalled|trusted|invalid|expired|mismatch  MT-Media als Herausgeber (./publisher.ts)
-//                  &modules=ok|broken|missing|stuck|unreadable|update|more|documents|held|stopped|fault|new-access|files-missing  Core's modules for Einstellungen → Updates (./modules.ts)
+//                  &modules=ok|broken|missing|stuck|unreadable|update|more|documents|held|stopped|fault|new-access|files-missing|taxyear|taxyear-more  Core's modules for Einstellungen → Updates (./modules.ts)
 //                  &gemma=absent|partial|downloading|ready|error|nano  Girovo AI's model (./gemma.ts)
 //                  &api=consent|consent-unknown|consent-mcp|apps  the Girovo API's dialog or its apps (./api.ts);
 //                       with view=settings&page=api, Einstellungen → Girovo API
@@ -53,6 +53,7 @@ import { TanMethodPicker } from '@/components/TanMethodPicker';
 import { TanWaitOverlay } from '@/components/TanWaitOverlay';
 import { msgs } from '@/lib/i18n';
 import { ModuleAsk, askForModule } from '@/components/modules/ModuleAsk';
+import { ModuleBroker } from '@/components/modules/ModuleBroker';
 import { BOOKINGS_FILES, BOOKINGS_FILES_MAJOR } from '@/lib/contracts/bookings-files';
 import { Toasts } from '@/components/Toasts';
 import { UpdateLayer } from '@/components/updates/UpdateNotices';
@@ -690,6 +691,16 @@ const VIEWS: Record<string, ViewDef> = {
     label: 'Jahresübersicht für die Steuer', group: 'Dashboard', options: { tab: 'analysis', personal: true, analysisPeriod: 'all' },
     async script(c) {
       await c.click(/^(Zusammenstellen|Put together)/);
+      await c.poll(() => [...document.querySelectorAll('[role="dialog"]')].some(visible), 4000);
+    },
+  },
+  // A module's own page (with &modules=taxyear): its tile in the Analyse, opened.
+  'module-page': {
+    label: 'Seite eines Moduls (Steuerjahr)', group: 'Dashboard', options: { tab: 'analysis', personal: true, analysisPeriod: 'all' },
+    async script(c) {
+      const open = await c.poll(() => document.querySelector<HTMLElement>('[data-module-page]'), 6000);
+      open?.scrollIntoView({ block: 'center' });
+      open?.click();
       await c.poll(() => [...document.querySelectorAll('[role="dialog"]')].some(visible), 4000);
     },
   },
@@ -1897,6 +1908,7 @@ export default function DesignPreview({ searchParams }: { searchParams: Promise<
             <UpdateLayer />
             <Toasts />
             <ModuleAsk />
+            <ModuleBroker />
             {def.newInSeven && <NewInSeven preview={{ at: Number(one(params.page)) || 0 }} />}
             {def.intro && <Intro preview={{ kind: def.intro, at: Number.isFinite(introAt) && one(params.t) ? introAt : undefined }} />}
           </div>

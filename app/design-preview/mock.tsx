@@ -53,6 +53,7 @@
 // Nothing here persists: privacy, idle limit and theme stay in memory, so the
 // harness can never change the preferences of the real app on the same origin.
 
+import type { SheetAsk } from '@/lib/contracts/host';
 import { withNoticed, type ContractNotice, type ContractReminder } from '@/lib/contract-watch';
 import { useBankExtras, type ExtrasDeps } from '@/components/provider/bank-extras';
 import { mockExtra } from './extras';
@@ -3071,6 +3072,10 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     toast(`Vorschau: Hier würde die Mitteilung „${message.subject}“ als PDF erstellt.`, 'info', 6000);
   }, [toast]);
 
+  const printSheet = useCallback((sheet: SheetAsk, module: { name: string; version: string }) => {
+    toast(`Vorschau: Hier würde „${sheet.title}“ von ${module.name} als PDF erstellt.`, 'info', 6000);
+  }, [toast]);
+
   const printTaxYear = useCallback((summary: TaxYear) => {
     toast(`Vorschau: Hier würde die Jahresübersicht ${summary.year} als PDF erstellt.`, 'info', 6000);
   }, [toast]);
@@ -3151,7 +3156,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     accountsHidden: vault?.accountsHidden ?? NO_ACCOUNTS, setAccountsHidden,
     setKeepBookings, resetHistory, applySavedRange,
     saveTemplate, deleteTemplate, touchTemplate, dismissRecurring, restoreRecurring, setContractReminder, setContractName, setManualContract, setManualDay, markContractsNoticed,
-    printTaxYear, printLetter, loadRange,
+    printTaxYear, printSheet, printLetter, loadRange,
     makeBackup, restoreBackup, inspectBankFile, importBankFile,
     categoryOf, setCategory, setSplit,
     removeCategoryRule,

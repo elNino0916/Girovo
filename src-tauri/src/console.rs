@@ -331,6 +331,7 @@ mod tests {
       dir: None,
       provides: Default::default(),
       script: None,
+      uses: std::collections::BTreeMap::new(),
       icon: None,
       data: Vec::new(),
       withdrawn: None,

@@ -134,7 +134,29 @@ export const de = {
       documents: 'von dir gewählte Dateien',
       bookings: 'deine Umsätze',
       accounts: 'Namen und Nummern deiner Konten',
+      receipts: 'Namen deiner Belege',
       none: 'keine deiner Daten',
+    },
+    /** A module's own page (components/modules/ModulePage.tsx) and its tile in the Analyse. */
+    page: {
+      open: 'Öffnen',
+      openNamed: (name: string) => `${name} öffnen`,
+      opening: 'Wird geöffnet',
+      failed: 'Die Seite ließ sich nicht öffnen.',
+      stopped: 'Die Seite wurde beendet. Schließe sie und öffne sie neu.',
+      /** Beside the page's title: what is under it is a module's, not Girovo's own. */
+      kind: 'Modul',
+    },
+    /** The foot of a sheet a module had printed (components/Statement.tsx ModuleSheet). */
+    sheet: {
+      madeBy: (module: string, generator: string) =>
+        `Zusammengestellt vom Modul ${module}, gedruckt mit ${generator}. Keine Bank hat dieses Dokument ausgestellt; maßgeblich sind ihre Kontoauszüge.`,
+    },
+    /** A module asks Girovo to read Umsätze at the bank (components/modules/ModuleBroker.tsx). */
+    load: {
+      title: (module: string) => `Umsätze für ${module} laden?`,
+      text: (account: string, from: string, to: string) => `${account}, ${from} bis ${to}. Kann eine Freigabe brauchen.`,
+      go: 'Laden',
     },
     /** A version its publisher took back: stopped when it is a security matter, else only told. */
     taken: {
@@ -172,6 +194,12 @@ export const de = {
     /** The same for a version taken back. */
     inboxTaken: { security: 'Die Version davor hat eine Sicherheitslücke.', fault: 'Die Version davor hat einen Fehler.' },
     inboxOpen: 'Zu den Updates',
+    /** Mitteilungen: a part of Girovo that is a module installed on request now, for a device that had it. */
+    moved: {
+      title: (name: string) => `${name} ist jetzt ein Modul`,
+      hint: 'Nach dem Installieren steht es wieder in der Analyse.',
+      hide: 'Ausblenden',
+    },
     bad: 'Ein Modul ist nicht in Ordnung',
     unreadable: 'Der Modulordner lässt sich nicht öffnen',
     unreadableHint: 'Starte Girovo neu. Deine Daten bleiben.',
@@ -194,6 +222,7 @@ export const de = {
       'girovo-bankdata-de': 'Bankenverzeichnis Deutschland',
       'girovo-documents': 'Dokumente',
       'girovo-import-export': 'Import und Export',
+      'girovo-taxyear': 'Steuerjahr',
     },
   },
   contact: 'Kontakt',
@@ -660,7 +689,25 @@ export const en: typeof de = {
       documents: 'files you choose',
       bookings: 'your transactions',
       accounts: 'the names and numbers of your accounts',
+      receipts: 'the names of your receipts',
       none: 'none of your data',
+    },
+    page: {
+      open: 'Open',
+      openNamed: (name) => `Open ${name}`,
+      opening: 'Opening',
+      failed: 'The page couldn’t be opened.',
+      stopped: 'The page was ended. Close it and open it again.',
+      kind: 'Module',
+    },
+    sheet: {
+      madeBy: (module, generator) =>
+        `Compiled by the ${module} module, printed with ${generator}. No bank issued this document; their account statements are authoritative.`,
+    },
+    load: {
+      title: (module) => `Load transactions for ${module}?`,
+      text: (account, from, to) => `${account}, ${from} to ${to}. May need an approval.`,
+      go: 'Load',
     },
     taken: {
       stopped: 'Stopped because of a security flaw.',
@@ -691,6 +738,11 @@ export const en: typeof de = {
     inboxHint: 'Girovo only downloads it when you install it.',
     inboxTaken: { security: 'The version before has a security flaw.', fault: 'The version before has a fault.' },
     inboxOpen: 'Go to updates',
+    moved: {
+      title: (name) => `${name} is now a module`,
+      hint: 'Once installed, it is back in Analysis.',
+      hide: 'Hide',
+    },
     bad: 'A module is not in order',
     unreadable: 'The module folder cannot be opened',
     unreadableHint: 'Start Girovo again. Your data stays.',
@@ -711,6 +763,7 @@ export const en: typeof de = {
       'girovo-bankdata-de': 'German bank directory',
       'girovo-documents': 'Documents',
       'girovo-import-export': 'Import and export',
+      'girovo-taxyear': 'Tax year',
     },
   },
   contact: 'Contact',

@@ -27,7 +27,8 @@ pub const ICON_MAX_BYTES: u64 = 16 * 1024;
 ///   documents  files the user hands over to be read: an invoice, a photo
 ///   bookings   the Umsätze, with their amounts, names and purposes
 ///   accounts   the accounts' names and numbers
-pub const DATA_KINDS: [&str; 3] = ["documents", "bookings", "accounts"];
+///   receipts   the names of the receipts kept with Umsätze (never their contents)
+pub const DATA_KINDS: [&str; 4] = ["documents", "bookings", "accounts", "receipts"];
 
 /// What a module asks to be let near.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -178,6 +179,10 @@ pub const PLATFORMS: [&str; 4] = ["any", "windows-x64", "linux-x64", "android"];
 
 /// The realm a service module's script runs in: a worker of its own, with no bridge to the shell.
 pub const REALM_WORKER: &str = "worker";
+/// The contracts Girovo itself offers a module: their names begin with this.
+/// A module names the ones it asks through under `requires.contracts`
+/// (docs/modules.md, "Pages").
+pub const HOST_CONTRACTS: &str = "girovo.";
 
 /// What a service module runs: one script among its own files.
 #[derive(Deserialize)]
@@ -388,6 +393,11 @@ impl Manifest {
     serde_json::from_value::<ServiceEntry>(self.entry.clone()?).ok().map(|entry| entry.script)
   }
 
+  /// What a module asks of Girovo itself: the contracts under `requires.contracts` that are Girovo's own.
+  pub fn uses(&self) -> BTreeMap<String, String> {
+    self.requires.contracts.iter().filter(|(contract, _)| contract.starts_with(HOST_CONTRACTS)).map(|(c, r)| (c.clone(), r.clone())).collect()
+  }
+
   /// The name in `lang`, else in English, else in whatever language there is.
   pub fn name_in(&self, lang: &str) -> &str {
     self.name.get(lang).or_else(|| self.name.get("en")).or_else(|| self.name.values().next()).map(String::as_str).unwrap_or(&self.id)
@@ -506,6 +516,11 @@ pub(crate) mod tests {
     let manifest = service(&|_| {}).unwrap();
     assert_eq!((manifest.kind, manifest.script().as_deref()), (Kind::Service, Some("module.js")));
     assert!(service(&|v| v["realm"] = json!("page")).is_err());
+    let page = service(&|v| {
+      v["requires"] = json!({ "core": "^1.3", "contracts": { "girovo.bookings": "^1.0", "documents.read": "^1.0" } });
+    })
+    .unwrap();
+    assert_eq!(page.uses().into_iter().collect::<Vec<_>>(), [("girovo.bookings".to_owned(), "^1.0".to_owned())]);
     assert!(service(&|v| {
       v.as_object_mut().unwrap().remove("realm");
     })

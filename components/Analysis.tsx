@@ -50,6 +50,8 @@ import {
 import { AnalysisAskHead } from './insights/AskThread';
 import { BudgetDialog, BudgetTile } from './insights/Budgets';
 import { TaxYearTile } from './insights/TaxYear';
+import { AnalysisModuleTiles } from './modules/ModuleTiles';
+import { hasModulesBridge } from './settings/modules-store';
 import { CategoryCheckDrawer, CategoryCheckSummary, useCategoryCheck } from './insights/CategoryCheck';
 import { useRecurringModel } from './insights/recurring-model';
 import { LoadHistoryButton, YEAR_SPAN, fmtDayKey, spanDays, useShowInList } from './insights/shared';
@@ -500,8 +502,10 @@ export function Analysis() {
         )}
       </div>
 
-      {/* The year's bookings for the tax return, whatever the period on view. */}
-      <TaxYearTile />
+      {/* The year's bookings for the tax return, whatever the period on view. In the desktop
+          app it is a module with a page of its own, and so is every other module that fills
+          this place; where no module runs (the phone), it is built in. */}
+      {hasModulesBridge() ? <AnalysisModuleTiles /> : <TaxYearTile />}
 
       {/* Overlays render in place (never portalled); this column is no stacking context. */}
       <BudgetDialog

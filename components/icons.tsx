@@ -830,6 +830,17 @@ export function CategoryIcon({ id, ...rest }: IconProps & { id: CategoryId }) {
   return <Glyph {...rest} />;
 }
 
+/**
+ * The name of a category's glyph in the icon face, for a module's page
+ * (lib/kernel/page-kit.ts "g-symbol"): what CategoryIcon draws, as a word.
+ * The pictograms are plain functions of their props, so one can be asked.
+ */
+export function categoryGlyph(id: string): string {
+  const Glyph = CATEGORY_ICONS[id as BuiltinCategoryId] ?? (id.startsWith('c_') ? TagIcon : DotsCircleIcon);
+  const drawn = Glyph({}) as { props?: { ms?: unknown } } | null;
+  return typeof drawn?.props?.ms === 'string' ? drawn.props.ms : 'more_horiz';
+}
+
 export type AccountKind =
   | 'giro' | 'savings' | 'fixed' | 'securities' | 'loan' | 'card' | 'fund' | 'homeSavings' | 'insurance' | 'other';
 

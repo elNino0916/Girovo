@@ -272,7 +272,7 @@ test('a module is asked only for a contract whose data its manifest names, and i
 test('which module in use is asked, and why another is held back', () => {
   const module = (over: Record<string, unknown>) => ({
     id: 'girovo-documents', version: '1.0.1', name: {}, summary: {}, kind: 'service', state: 'ok', problem: null, detail: null, signedBy: 'next', required: false,
-    bytes: 1, files: 1, publisher: 'MT-Media', dir: null, provides: { 'documents.read': '1.0.0' }, script: 'module.js', icon: null, data: ['documents'], withdrawn: null, stopped: false, ...over,
+    bytes: 1, files: 1, publisher: 'MT-Media', dir: null, provides: { 'documents.read': '1.0.0' }, script: 'module.js', uses: {}, icon: null, data: ['documents'], withdrawn: null, stopped: false, ...over,
   });
   const status = (m: unknown) => ({ core: '1.2.0', generation: 1, confirmed: true, previous: null, previousCreated: null, usable: true, modules: [m] }) as never;
   assert.equal(providerOf(status(module({})), 'documents.read', 1)?.id, 'girovo-documents');
@@ -286,4 +286,254 @@ test('which module in use is asked, and why another is held back', () => {
   assert.equal(providerOf(status(module({ withdrawn: 'fault' })), 'documents.read', 1)?.id, 'girovo-documents');
   // A broken copy is neither.
   assert.equal(heldProvider(status(module({ state: 'broken' })), 'documents.read', 1), null);
+});
+
+test('a module that asks Girovo is answered only for what its manifest names, at its version, with its data', async () => {
+  const asked: unknown[] = [];
+  const answers: FromWorker[] = [];
+  const workers: FakeWorker[] = [];
+  // The module asks once it is called: each call's input is the ask to make.
+  const play = (message: ToWorker, say: (answer: FromWorker) => void) => {
+    if (message.t === 'start') say({ t: 'ready', provides: { 'echo.say': '1.0.0' } });
+    if (message.t === 'call') {
+      const ask = message.input as { contract: string; n: number };
+      say({ t: 'ask', n: ask.n, contract: ask.contract, method: 'list', input: { n: ask.n } });
+      say({ t: 'result', n: message.n, output: null });
+    }
+    if (message.t === 'answer') answers.push(message as unknown as FromWorker);
+  };
+  const host = new ModuleHost({
+    workerUrl: '/module-worker.js',
+    core: '1.3.0',
+    idleMs: 0,
+    spawn: () => {
+      const worker = new FakeWorker(play);
+      workers.push(worker);
+      return worker;
+    },
+    offers: {
+      version: (contract) => ({ 'girovo.bookings': '1.2.0', 'girovo.files': '1.0.0', 'girovo.old': '2.0.0', 'girovo.breaks': '1.0.0' })[contract] ?? null,
+      carries: (contract) => ({ 'girovo.bookings': ['bookings', 'accounts'], 'girovo.files': [], 'girovo.old': [], 'girovo.breaks': [] })[contract] ?? null,
+      answer: async (module, contract, method, input) => {
+        asked.push([module.id, contract, method, input]);
+        if (contract === 'girovo.breaks') throw new Error('a secret of Girovo\'s own');
+        return { ok: contract };
+      },
+    },
+  });
+  const module = {
+    ...source(),
+    data: ['bookings'],
+    uses: { 'girovo.bookings': '^1.0', 'girovo.files': '^1.0', 'girovo.old': '^1.0', 'girovo.breaks': '^1' },
+  };
+  const remote = await host.use(module, 'echo.say');
+  const answerTo = async (contract: string, n: number) => {
+    await remote.call('say', { contract, n });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return workers[0].got.find((m) => m.t === 'answer' && m.n === n) as Extract<ToWorker, { t: 'answer' }>;
+  };
+  // Named, offered in range, and it carries nothing: answered.
+  assert.deepEqual((await answerTo('girovo.files', 1)).output, { ok: 'girovo.files' });
+  // Named, but it carries accounts, which the manifest does not ask for.
+  assert.equal((await answerTo('girovo.bookings', 2)).error?.code, 'kernel.not-granted');
+  // Not named in the manifest, not offered by Girovo, and offered at another major.
+  assert.equal((await answerTo('girovo.receipts', 3)).error?.code, 'kernel.not-granted');
+  assert.equal((await answerTo('girovo.nothing', 4)).error?.code, 'kernel.not-granted');
+  assert.equal((await answerTo('girovo.old', 5)).error?.code, 'kernel.not-granted');
+  // A failure inside Girovo's answer does not carry its words to the module.
+  const broke = (await answerTo('girovo.breaks', 6)).error;
+  assert.deepEqual([broke?.code, broke?.message.includes('secret')], ['girovo.breaks.failed', false]);
+  // Only the two that passed reached Girovo's answer at all.
+  assert.deepEqual(asked.map((a) => (a as unknown[])[1]), ['girovo.files', 'girovo.breaks']);
+  host.stopAll();
+
+  // A host that offers nothing refuses every ask.
+  const bare = hostWith(play);
+  const alone = await bare.host.use(module, 'echo.say');
+  await alone.call('say', { contract: 'girovo.files', n: 9 });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal((bare.workers[0].got.find((m) => m.t === 'answer') as Extract<ToWorker, { t: 'answer' }>).error?.code, 'kernel.not-granted');
+  bare.host.stopAll();
+});
+
+test('a module with something open is not ended for being idle until it is let go', async () => {
+  const { host, workers } = hostWith(echo(), { idleMs: 15 });
+  const remote = await host.use(source(), 'echo.say');
+  await remote.call('say', 1);
+  const release = host.hold('test-echo');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(host.active().length, 1, 'held: still running');
+  release();
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(host.active().length, 0, 'let go: ended after a while');
+  assert.ok(workers[0].got.some((m) => m.t === 'stop'));
+});
+
+/** A host whose answers are the test's, for a module that asks what each call tells it to. */
+function askingHost(answer: (contract: string, method: string, input: unknown) => Promise<unknown>, options: { callMs?: number; idleMs?: number } = {}) {
+  const workers: FakeWorker[] = [];
+  const says: ((message: FromWorker) => void)[] = [];
+  const play = (message: ToWorker, say: (answer: FromWorker) => void) => {
+    says[0] = say;
+    if (message.t === 'start') say({ t: 'ready', provides: { 'echo.say': '1.0.0' } });
+    if (message.t === 'call') {
+      const plan = message.input as { asks?: number; then?: 'wait' };
+      for (let i = 0; i < (plan.asks ?? 0); i += 1) say({ t: 'ask', n: 100 + i, contract: 'girovo.files', method: 'save', input: i });
+      if (plan.then !== 'wait') say({ t: 'result', n: message.n, output: null });
+      else pending.push(message.n);
+    }
+    // The module answers its call once Girovo has answered its ask.
+    if (message.t === 'answer' && pending.length) say({ t: 'result', n: pending.shift()!, output: message.output ?? message.error?.code });
+  };
+  const pending: number[] = [];
+  const host = new ModuleHost({
+    workerUrl: '/module-worker.js',
+    core: '1.3.0',
+    idleMs: 0,
+    ...options,
+    spawn: () => {
+      const worker = new FakeWorker(play);
+      workers.push(worker);
+      return worker;
+    },
+    offers: { version: () => '1.0.0', carries: () => [], answer: (_module, contract, method, input) => answer(contract, method, input) },
+  });
+  const module = { ...source(), data: [], uses: { 'girovo.files': '^1.0' } };
+  const answersOf = () => workers[0].got.filter((m): m is Extract<ToWorker, { t: 'answer' }> => m.t === 'answer');
+  return { host, module, workers, answersOf, say: (message: FromWorker) => says[0](message) };
+}
+const soon = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('a module asks Girovo only while Girovo has asked it, or holds it open', async () => {
+  let reached = 0;
+  const m = askingHost(async () => {
+    reached += 1;
+    return 'ok';
+  });
+  const remote = await m.host.use(m.module, 'echo.say');
+  await remote.call('say', {});
+  // Nobody called it and nothing of its is open: an ask out of nowhere is not answered.
+  m.say({ t: 'ask', n: 1, contract: 'girovo.files', method: 'save', input: null });
+  await soon();
+  assert.deepEqual([m.answersOf().at(-1)?.error?.code, reached], ['kernel.not-active', 0]);
+  // Its page is open: it may ask.
+  const release = m.host.hold('test-echo');
+  m.say({ t: 'ask', n: 2, contract: 'girovo.files', method: 'save', input: null });
+  await soon();
+  assert.deepEqual([m.answersOf().at(-1)?.output, reached], ['ok', 1]);
+  release();
+  // What is no message at all is passed over, and the module stays up.
+  m.say(null as never);
+  m.say('ready' as never);
+  m.say({ t: 'ready', provides: { 'echo.other': '1.0.0' } });
+  await soon();
+  assert.equal(m.host.active().length, 1);
+  m.host.stopAll();
+});
+
+test('a module that asks without end is refused past a number, and cannot keep itself running by asking', async () => {
+  let open = 0;
+  const waits: (() => void)[] = [];
+  const m = askingHost(() => {
+    open += 1;
+    return new Promise((resolve) => waits.push(() => resolve('ok')));
+  }, { idleMs: 20 });
+  const remote = await m.host.use(m.module, 'echo.say');
+  await remote.call('say', { asks: 40 });
+  await soon();
+  assert.equal(open, 32);
+  assert.equal(m.answersOf().filter((a) => a.error?.code === 'kernel.too-many').length, 8);
+  // Its call is answered: nothing new is taken from it, however often it asks.
+  m.say({ t: 'ask', n: 500, contract: 'girovo.files', method: 'save', input: null });
+  await soon(60);
+  assert.equal(open, 32);
+  assert.equal(m.answersOf().at(-1)?.error?.code, 'kernel.not-active');
+  // What Girovo still owes it is answered, and then it is ended for being idle like any other.
+  assert.equal(m.host.active().length, 1);
+  for (const done of waits) done();
+  await soon(60);
+  assert.equal(m.host.active().length, 0);
+});
+
+test('a call is not timed out while Girovo itself is still answering the module', async () => {
+  // Girovo's answer waits for the user (a save dialog): longer than a call may take.
+  const m = askingHost(() => new Promise((resolve) => setTimeout(() => resolve('saved'), 80)), { callMs: 25 });
+  const remote = await m.host.use(m.module, 'echo.say');
+  assert.equal(await remote.call('say', { asks: 1, then: 'wait' }), 'saved');
+  // A module that just does not answer is still ended in time.
+  const silent = askingHost(async () => 'ok', { callMs: 25 });
+  const other = await silent.host.use(silent.module, 'echo.say');
+  await assert.rejects(other.call('say', { then: 'wait' }), failure('kernel.timeout'));
+  assert.equal(silent.host.active().length, 0);
+  m.host.stopAll();
+});
+
+test('an ask that names no contract or method is refused and counted nowhere', async () => {
+  const m = askingHost(async () => 'ok', { callMs: 30, idleMs: 20 });
+  const remote = await m.host.use(m.module, 'echo.say');
+  const release = m.host.hold('test-echo');
+  // Something that cannot be made a text: turning it into one would throw.
+  m.say({ t: 'ask', n: 1, contract: 'girovo.files', method: { toString: 1, valueOf: 1 } as never, input: null });
+  m.say({ t: 'ask', n: 2, contract: 7 as never, method: 'save', input: null });
+  m.say({ t: 'log', level: 'info', message: { toString: 1 } as never });
+  m.say({ t: 'failed', message: undefined as never } as never);
+  await soon();
+  assert.deepEqual(m.answersOf().map((a) => a.error?.code), ['kernel.not-granted', 'kernel.not-granted']);
+  m.host.stopAll();
+
+  // Nothing is left counting: a call that is not answered still runs out, and an idle module is still ended.
+  const again = askingHost(async () => 'ok', { callMs: 30, idleMs: 20 });
+  const other = await again.host.use(again.module, 'echo.say');
+  const hold = again.host.hold('test-echo');
+  again.say({ t: 'ask', n: 1, contract: 'girovo.files', method: { toString: 1 } as never, input: null });
+  await soon();
+  await assert.rejects(other.call('say', { then: 'wait' }), failure('kernel.timeout'));
+  hold();
+  release();
+  void remote;
+});
+
+test('a failure a module reports is a failure, whatever it sent in its place', async () => {
+  const shapes: unknown[] = ['x', 7, { code: 9 }, { code: 'own.code', message: 'own words', retry: 'later' }];
+  const { host } = hostWith((message, say) => {
+    if (message.t === 'start') say({ t: 'ready', provides: { 'echo.say': '1.0.0' } });
+    if (message.t === 'call') say({ t: 'result', n: message.n, error: shapes[message.input as number] as never });
+  });
+  const remote = await host.use(source(), 'echo.say');
+  const got: [string, string, string][] = [];
+  for (let i = 0; i < shapes.length; i += 1) {
+    await remote.call('say', i).catch((err: ContractFailure) => got.push([err.code, err.message, err.retry]));
+  }
+  assert.deepEqual(got, [
+    ['module.failed', 'the module failed', 'never'], ['module.failed', 'the module failed', 'never'], ['module.failed', 'the module failed', 'never'],
+    ['own.code', 'own words', 'later'],
+  ]);
+  host.stopAll();
+});
+
+test('a module\'s time starts over when Girovo has answered it', async () => {
+  // Girovo answers after 50 ms of a call that may take 60; the module then needs 30 more of its own.
+  const workers: FakeWorker[] = [];
+  let call = 0;
+  const play = (message: ToWorker, say: (answer: FromWorker) => void) => {
+    if (message.t === 'start') say({ t: 'ready', provides: { 'echo.say': '1.0.0' } });
+    if (message.t === 'call') {
+      call = message.n;
+      say({ t: 'ask', n: 1, contract: 'girovo.files', method: 'save', input: null });
+    }
+    if (message.t === 'answer') setTimeout(() => say({ t: 'result', n: call, output: 'done' }), 30);
+  };
+  const host = new ModuleHost({
+    workerUrl: '/module-worker.js', core: '1.3.0', idleMs: 0, callMs: 60,
+    spawn: () => {
+      const worker = new FakeWorker(play);
+      workers.push(worker);
+      return worker;
+    },
+    offers: { version: () => '1.0.0', carries: () => [], answer: () => new Promise((resolve) => setTimeout(() => resolve('saved'), 50)) },
+  });
+  const remote = await host.use({ ...source(), data: [], uses: { 'girovo.files': '^1.0' } }, 'echo.say');
+  assert.equal(await remote.call('say', null), 'done');
+  host.stopAll();
 });

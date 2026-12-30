@@ -99,6 +99,9 @@ const said = (err: unknown) => (err instanceof Error ? err.message : typeof err 
 const offered = new Map<string, { version: string; methods: Record<string, ContractMethod> }>();
 /** Reads of the module's own files that wait for the page's answer. */
 const reads = new Map<number, { resolve(bytes: ArrayBuffer): void; reject(err: Error): void }>();
+/** What the module asked of Girovo and waits for. */
+const asks = new Map<number, { resolve(output: unknown): void; reject(err: ContractError): void }>();
+let asking = 0;
 let reading = 0;
 let started = false;
 let dispose: (() => void | Promise<void>) | undefined;
@@ -121,6 +124,20 @@ async function start(message: Extract<ToWorker, { t: 'start' }>): Promise<void> 
       // Only what the signed manifest says the module offers.
       if (message.provides[offer.name] !== offer.version) throw new Error(`${offer.name} ${offer.version} is not what this module's manifest offers`);
       offered.set(offer.name, { version: offer.version, methods });
+    },
+    host: {
+      ask<Output>(contract: string, method: string, input?: unknown) {
+        return new Promise<Output>((resolve, reject) => {
+          asking += 1;
+          asks.set(asking, { resolve: resolve as (output: unknown) => void, reject });
+          try {
+            post({ t: 'ask', n: asking, contract: String(contract), method: String(method), input });
+          } catch (err) {
+            asks.delete(asking);
+            reject({ code: 'kernel.not-plain-data', message: said(err), retry: 'never' });
+          }
+        });
+      },
     },
     files: {
       read(path) {
@@ -181,6 +198,11 @@ function heard(message: ToWorker): void {
     start(message).catch((err) => post({ t: 'failed', message: said(err) }));
   } else if (message.t === 'call') {
     void call(message);
+  } else if (message.t === 'answer') {
+    const waiting = asks.get(message.n);
+    asks.delete(message.n);
+    if (message.error) waiting?.reject(message.error);
+    else waiting?.resolve(message.output);
   } else if (message.t === 'file') {
     const waiting = reads.get(message.n);
     reads.delete(message.n);

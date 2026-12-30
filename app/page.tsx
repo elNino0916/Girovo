@@ -6,6 +6,7 @@ import { TanMethodPicker } from '@/components/TanMethodPicker';
 import { TanWaitOverlay } from '@/components/TanWaitOverlay';
 import { Dashboard } from '@/components/Dashboard';
 import { ModuleAsk } from '@/components/modules/ModuleAsk';
+import { ModuleBroker } from '@/components/modules/ModuleBroker';
 import { Toasts } from '@/components/Toasts';
 import { Statement } from '@/components/Statement';
 import { UpdateLayer } from '@/components/updates/UpdateNotices';
@@ -54,6 +55,8 @@ function AppLayers(): ReactNode {
         <Toasts />
         {/* Desktop app only: a module a feature needs, offered. */}
         <ModuleAsk />
+        {/* Desktop app only: what Girovo answers a module that asks for data. */}
+        <ModuleBroker />
         {/* Desktop app only: the page's uncaught errors, reported. */}
         <TelemetryErrors />
         {/* A usage consent that came with the Nightly channel ends when the copy is back on Stabil. */}

@@ -4,6 +4,7 @@
 // the date range, the inbox, the vault's shape. FintsProvider re-exports the
 // public names, so screens keep importing them from there.
 
+import type { SheetAsk } from '@/lib/contracts/host';
 import {
   type DateRange, EMPTY_VAULT, type InboxMessage, type StatementInfo, type TransferTemplate, type VaultData,
 } from '@/lib/app-types';
@@ -187,6 +188,16 @@ export type PrintJob =
       holder: string;
       /** The accounts in scope, as the sheet lists them. */
       accounts: { accountNumber: string; iban: string; label: string; bank: string }[];
+    }
+  | {
+      /** A module's sheet (lib/contracts/host.ts SheetAsk), already held to its form (lib/module-data.ts). */
+      kind: 'sheet';
+      sheet: SheetAsk;
+      /** The module whose sheet it is: the paper says so, since Girovo has not checked its rows. */
+      module: { name: string; version: string };
+      holder: string;
+      /** The sheet's accounts as Girovo knows them, each with the module's line. */
+      accounts: { accountNumber: string; iban: string; label: string; bank: string; note: string }[];
     }
   | {
       /** A Kündigungsschreiben (lib/cancel-letter.ts): the user's own letter, no letterhead, no seal. */

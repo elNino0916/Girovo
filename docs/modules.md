@@ -299,9 +299,15 @@ can compute on it and answer. What a module is handed is the next section.
 
 ### What a module is handed
 
+There are four kinds of data: `documents`, `bookings`, `accounts` and
+`receipts` (the names of the receipts kept with bookings, and their files
+only inside a ZIP Girovo writes).
+
 A contract carries data of certain kinds (`CONTRACT_DATA` in
 `lib/contracts/index.ts`): `documents.read` carries `documents`,
-`bookings.files` carries `bookings` and `accounts`. The kernel asks a
+`bookings.files` carries `bookings` and `accounts`. A page's contract
+carries none by itself; a page module gets data by asking Girovo, which is
+the section "What a module may ask of Girovo". The kernel asks a
 module for a contract only when its manifest names every kind the contract
 carries. Otherwise the call fails with `kernel.not-granted` before a
 worker is started. A contract the table does not know is asked of nobody.
@@ -425,11 +431,204 @@ would then no longer match the one the bank delivers later.
 
 Where there are no modules (Android, a browser) the app's own reader and
 writer serve (`lib/csv-read.ts`, `lib/csv.ts`). The module's sources
-hold a copy of the reader, and a test holds the two to the same result. The
-tax year's CSV is still written by the app.
+hold a copy of the reader, and a test holds the two to the same result.
 
 The installer brings the module, and "Entfernen" takes it out. Import and
 export then offer it again.
+
+## Pages
+
+A module can bring a screen of its own. Steuerjahr is the first: its tile in
+the Analyse and the drawer behind it are the module's.
+
+### The module describes, Girovo draws
+
+A page module is a worker module like any other. Its script never runs in
+the page it shows. It describes the page as data, and Girovo draws that
+description into a frame of its own:
+
+- The module offers a page contract (`page.analysis` 1.0,
+  `lib/contracts/host.ts`): `open({ look })`, `event({ key, type, value,
+  checked })`, `changed(...)` and `close()`.
+- To show something it asks Girovo for `girovo.page` `draw` with a
+  `PageDrawing`: a tree of elements for the body, one for the foot, and a
+  style sheet of its own.
+- Girovo holds the drawing to a list of what a page may contain
+  (`lib/kernel/page-clean.ts`) and hands the rest to its own script
+  (`lib/kernel/page-draw.ts`, built as `module-page.js`), which builds the
+  elements.
+- An element with a `key` and a named event (`click`, `change`, `input`)
+  reports back. Girovo passes the report to the module's `event`, and the
+  module answers with a new drawing. The frame's script changes only what
+  differs, so focus and scroll position stay.
+- A key is 1 to 120 of the characters `A-Z a-z 0-9 _ . : -` and names one
+  element in the whole drawing. An element whose key does not fit, or is
+  taken already, has none and reports nothing. An id that comes from
+  outside (an account's number) does not belong in a key: Steuerjahr gives
+  each account and category a short name of its own (`k1`, `k2`).
+- A field the user types in is ahead of the module. While the module has
+  not answered the field's newest keystroke, no drawing writes over what
+  was typed. Once it has answered, the field takes what a drawing said of
+  it in the meantime. So a module that corrects a field or empties it
+  draws before it answers the event; one that answers without drawing
+  leaves the field as it was typed. Events are answered in the order they
+  were told. A list or a tick takes the module's value at once. A field holds at most 2,000
+  characters, which is what an event carries back.
+- The frame is sent one drawing at a time. Of drawings that come faster
+  only the newest is checked and drawn, and `draw` answers once the
+  drawing has had its turn.
+- A press is a click, a tick or a pick from a list. Typing and leaving a
+  field are none.
+
+A frame in which a module's own script ran could send what it was handed
+out of the window by loading an address. That is why no script of a module
+runs there. The frame (`lib/kernel/page.ts`) is sandboxed without an origin,
+its policy allows one script by a random mark (Girovo's, written into the
+frame's document) and no address at all, and a drawing cannot contain what
+would reach one: no link, image, frame, form, script, `style` attribute or
+event attribute, and no `url()` in an SVG shape. A button is always
+`type="button"`. The module's style sheet is taken as it is; the frame's
+policy keeps it from loading anything.
+
+A drawing has at most 20,000 elements and texts, 40 levels of elements
+(a text in the innermost is no level of its own), 40 attributes
+per element, 2,000,000 characters of text and attribute values in all and
+200,000 characters of style sheet. Checking it looks at no more than
+200,000 list entries and attribute names, counting those it throws away. A
+value that is looked at and then left out counts like one that is kept. A
+drawing past any of these is refused whole (`girovo.page.too-large`) and
+what was on the page stays. A single text longer than 20,000 characters is
+cut.
+
+A module cannot paint freely: no canvas, no script in the page, no pictures
+other than SVG shapes it describes. A chart has to be SVG.
+
+### The kit
+
+None of Girovo's style sheets reach the frame. `lib/kernel/page-kit.ts`
+is put into every page instead: classes that begin with `g-` for text
+(`g-text`, `g-small`, `g-title`, `g-label`), rows (`g-list`, `g-row`),
+amounts (`g-money`), controls (`g-select`, `g-check`, `g-button` with
+`--primary`, `--tertiary`, `--danger`), messages (`g-alert` with `--warn`,
+`--info`, `--error`) and icons (`g-symbol` with a glyph's name from Girovo's
+icon face). `#g-body` scrolls and `#g-foot` stays at the bottom.
+
+Girovo hands the frame its colours as custom properties, its text face and
+its icon face as bytes (`lib/kernel/page-look.ts`). A page so follows light
+and dark and the colour the user picked without knowing either. The look a
+module is told has four things: theme, language, locale, and whether amounts
+are hidden. With amounts hidden a module draws dots; Girovo's rule is that a
+hidden figure is not in the page at all.
+
+### What a module may ask of Girovo
+
+A module names Girovo's own contracts under `requires.contracts` in its
+manifest, and the kernel answers only those, only at the major version
+named, and only when `permissions.data` covers what the contract carries
+(`HOST_DATA`). Everything else is refused with `kernel.not-granted`. The
+version is written `^1`, `^1.0` or `1.0.0`; another form names nothing.
+
+A module asks only while Girovo is asking it something or holds it open
+for a page. An ask at any other time is refused (`kernel.not-active`), and
+so is one past 32 that are not answered yet (`kernel.too-many`). That
+includes the time a module starts up: `activate` asks Girovo nothing. A
+call is not timed out while Girovo is still answering the module, and the
+module's time starts over once Girovo has answered, so a save dialog the
+user leaves open does not end it. A failure a module reports reaches
+Girovo with a code, a message and an advice whatever the module sent;
+without a code of its own it is `module.failed`.
+
+| Contract | What it does | Carries |
+|---|---|---|
+| `girovo.page` | `draw`, `toast`, `close` for the module's open page | nothing |
+| `girovo.bookings` | `accounts`, `categories`, `bookings` in a span of days | `bookings`, `accounts` |
+| `girovo.receipts` | `names` of the receipts at bookings; `zip` writes a ZIP of texts and receipts through the save dialog | `receipts` |
+| `girovo.bank` | `load` asks to read an account's bookings for a span from the bank | `accounts` |
+| `girovo.files` | `save` writes a table as a `.csv` file through the save dialog | nothing |
+| `girovo.print` | `sheet` hands rows to Girovo's own document sheet for a PDF | nothing |
+
+The answers come from `components/modules/ModuleBroker.tsx` and the pure
+part in `lib/module-data.ts`. What it holds to:
+
+- Nothing is answered while no profile is signed in. When a profile signs
+  out, every module's worker is ended, so nothing a module read for one
+  profile is there for the next.
+- A booking reaches a module under a name made for the session (`b4kq2x-1`,
+  `b4kq2x-2`, ...). Girovo's own key contains the bank's reference and
+  stays in Girovo. Two bookings the bank reports alike get two names. A
+  module gets day, amount, currency, name, IBAN, purpose, category, split
+  parts and the note.
+- A module never gets a receipt's file. It names receipts by id and Girovo
+  writes them into the ZIP itself, each with the ending of the file Girovo
+  keeps. A text in the ZIP ends in `.csv` or `.txt`, and the ZIP's own name
+  in `.zip`, whatever the module calls them; a name is cut before its
+  ending, never through it. A ZIP holds at most 100 MiB, texts and
+  receipts as the bytes they are, every entry counted as often as it is
+  named (`girovo.receipts.too-large`). A receipt
+  kept with a booking the bank reports twice alike is listed with both.
+- Whatever puts something of Girovo's in front of the user takes a press:
+  the save dialog, the ZIP, the print and the question before a load are
+  answered only while the module's page is open and the user has pressed
+  or picked something on it within the last minute. Each press stands for
+  one of them, and one is shown at a time. Without a press the answer is
+  `girovo.no-press`, while another is showing `girovo.busy`, and the press
+  that met something showing is spent, also where a load is asked for
+  while another question stands (`lib/kernel/pages.ts`). A ZIP that took a
+  while to read is saved only for the page that asked: one closed and
+  opened again in between gets `girovo.page.not-open`.
+- `girovo.bank` `load` only asks. Girovo shows its own dialog ("Umsätze
+  für Steuerjahr laden?" with the account and the span), and the bank is
+  asked after "Laden". The dialog takes no "Laden" in its first half
+  second and goes when the page does. Only an account with Umsätze can be
+  named. PIN and TAN stay Girovo's as with every load.
+- A file is saved where the user says, through the system's dialog. A
+  module names no path.
+- A sheet is printed by Girovo in its own form, and says whose rows it
+  holds: the foot names the module and its version, the reference begins
+  with `MB-` where Girovo's own documents have `SK-`, and a file name that
+  begins like one of Girovo's own documents gets `Modul_` before it. The
+  module gives title, facts, rows and notes as text, cut to bounded
+  lengths; more than 50,000 rows are refused. The seal covers every text
+  on the sheet.
+- A toast is shown under the module's name ("Steuerjahr: ..."), three in
+  ten seconds at most.
+- Texts of a module for the screen, the paper or a file's name lose
+  control characters, the marks that turn a text's direction and the blank
+  without width. What joins letters or emoji stays.
+
+### Where a page shows
+
+`page.analysis` is a place in the Analyse: one tile per module in use that
+offers it, with the module's name and summary and "Öffnen"
+(`components/modules/ModuleTiles.tsx`). The page opens in Girovo's drawer
+(`components/modules/ModulePage.tsx`), which keeps the title bar, the
+close button and Escape. The title bar says "Modul" beside the name: what
+is under it is the module's, and Girovo asks for a PIN or a TAN only in
+dialogs of its own. A module that is not installed has no tile. The worker
+stays alive while its page is open.
+
+Where there are no modules (Android, a browser) the app's own Steuerjahr
+tile and drawer serve as before (`components/insights/TaxYear.tsx`).
+
+### The Steuerjahr module
+
+`girovo-taxyear` offers `page.analysis` 1.0 and asks for all six of
+Girovo's contracts with `accounts`, `bookings` and `receipts`. It is 19 KB
+of script, installed on request, and its sources are in GirovoModules
+(`modules/girovo-taxyear`). It puts a year's bookings together by
+category, with split parts and the days each account has loaded, and gives
+the result as CSV, as ZIP with receipts, or as PDF.
+
+Someone who had Steuerjahr built in is told once in Mitteilungen
+("Steuerjahr ist jetzt ein Modul" with "Installieren"). The note is for a
+device that had Girovo before: one that has signed in to a bank, or that
+Girovo 6 or 7 left its mark on (`components/settings/modules-store.ts`,
+`MOVED`). It does not wait for a look at the channel's list. Where none
+was made yet, the first "Installieren" only looks and shows what the
+module is handed, and the second installs. The note goes away once the
+module is installed or with "Ausblenden", and is not shown while a look
+found no such module on the channel. The bell marks it until Mitteilungen
+has shown it once; after that it stays in Mitteilungen without a mark.
 
 ## Making a module
 
@@ -733,8 +932,20 @@ out, or when the store's folder cannot be opened.
   build's floor is all that bounds how old a list may be.
 - A module that is handed bookings can keep them in memory while its worker
   lives (three minutes after the last call). It cannot send them anywhere.
-- The CSV export of the tax year and the MT940 and camt import are not in a
-  module.
+- The MT940 and camt import are not in a module.
+- A module's page has run in a headless Chrome only: the frame, the drawing,
+  the events, a hostile drawing, and the Steuerjahr module in the design
+  preview. Not seen yet: the app's own window and WebKitGTK on Linux.
+- A module's page and its toasts are in the module's own words. The
+  drawer's title bar marks the page as a module's and a toast begins with
+  the module's name; nothing checks what the words say.
+- The press that a save, a print or a load takes is any press or pick on
+  the module's page within a minute. Girovo does not know which button it
+  was.
+- A module's frame title keeps the language the page was opened in.
+- A page module's exports are not counted in the usage data.
+- `page.analysis` is a tile and a drawer. A page that is a whole tab or a
+  section of the Analyse needs a second place.
 - A removed module's files stay in the store until the way back no longer
   names them.
 - A module that fails while it reads shows the drop's usual "nothing found"

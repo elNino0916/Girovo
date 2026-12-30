@@ -95,6 +95,8 @@ export type ModuleInUse = {
   provides: Record<string, string>;
   /** The script a code module runs, a path among its files; null for a module without code. */
   script: string | null;
+  /** What it asks of Girovo itself: contract → the range it works with. */
+  uses: Record<string, string>;
   /** Its own icon, an SVG's text; null when it brings none. */
   icon: string | null;
   /** The kinds of the user's data it works with ("documents", "bookings", "accounts"), sorted. */

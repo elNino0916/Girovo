@@ -7,6 +7,7 @@
 
 import type { ModuleAvailable, ModuleInUse, ModulesStatus } from '@/types/electron-window';
 import { CONTRACT_DATA, notGranted } from '../contracts/index.ts';
+import { HOST_DATA, HOST_VERSIONS } from '../contracts/host.ts';
 import { SealedWorker } from './frame.ts';
 import { ModuleHost, type Remote } from './host.ts';
 import { serves } from './protocol.ts';
@@ -15,6 +16,19 @@ import { serves } from './protocol.ts';
 const WORKER_URL = '/module-worker.js';
 
 let host: ModuleHost | null = null;
+
+/**
+ * What Girovo answers a module that asks (lib/contracts/host.ts). The app
+ * sets it once it holds the data (components/modules/ModuleBroker.tsx);
+ * until then, and on a platform without it, a module that asks is told so.
+ */
+export type HostAnswers = (module: { id: string; version: string }, contract: string, method: string, input: unknown) => Promise<unknown>;
+let answers: HostAnswers | null = null;
+export function setHostAnswers(next: HostAnswers | null): void {
+  answers = next;
+}
+
+const own = <T,>(map: Readonly<Record<string, T>>, name: string): T | null => (Object.prototype.hasOwnProperty.call(map, name) ? map[name] : null);
 
 /** Nothing in use offers the contract. */
 export class NoProvider extends Error {
@@ -28,6 +42,11 @@ export class NoProvider extends Error {
 
 const offers = (m: ModuleInUse, contract: string, major: number): boolean =>
   m.state === 'ok' && !!m.version && !!m.script && !!m.provides[contract] && serves(m.provides[contract], major);
+
+/** The modules in use that fill the place `slot` with a page of their own and can be asked. */
+export function pagesFor(status: ModulesStatus | null, slot: string, major: number): ModuleInUse[] {
+  return (status?.modules ?? []).filter((m) => offers(m, slot, major) && !heldBack(m, slot));
+}
 
 /**
  * Why a module in use is not asked for `contract`: its version was taken
@@ -62,14 +81,23 @@ export function availableFor(available: readonly ModuleAvailable[], contract: st
  * it is not running. Throws NoProvider where no module does, and a
  * ContractFailure when the module does not come up.
  */
-export async function openContract(status: ModulesStatus | null, contract: string, major: number): Promise<Remote> {
+export async function openContract(status: ModulesStatus | null, contract: string, major: number, only?: string): Promise<Remote> {
   const bridge = typeof window !== 'undefined' ? window.electronModules : undefined;
-  const module = providerOf(status, contract, major);
+  // `only`: this module's, where several fill the same place (pages).
+  const module = only ? pagesFor(status, contract, major).find((m) => m.id === only) ?? null : providerOf(status, contract, major);
   if (!bridge || !status || !module?.version || !module.script) throw new NoProvider(contract);
   host ??= new ModuleHost({
     workerUrl: WORKER_URL,
     core: status.core,
-    carries: (name) => (Object.prototype.hasOwnProperty.call(CONTRACT_DATA, name) ? CONTRACT_DATA[name] : null),
+    carries: (name) => own(CONTRACT_DATA, name),
+    offers: {
+      version: (name) => own(HOST_VERSIONS, name),
+      carries: (name) => own(HOST_DATA, name),
+      answer: (from, name, method, input) => {
+        if (!answers) throw new Error('Girovo is not ready to answer');
+        return answers(from, name, method, input);
+      },
+    },
     log: (id, level, message) => console[level](`[module ${id}] ${message}`),
     // Behind the wall: a frame of no origin, under a policy with no address in it.
     spawn: (url, name) => new SealedWorker(url, name),
@@ -82,6 +110,7 @@ export async function openContract(status: ModulesStatus | null, contract: strin
       entry: module.script,
       provides: module.provides,
       data: module.data ?? [],
+      uses: module.uses ?? {},
       read: async (path) => {
         const bytes = (await bridge.read(id, path)) as ArrayBuffer | ArrayBufferView;
         // The worker takes the buffer over: a view's own bytes, never a larger buffer it looks into.
@@ -92,7 +121,21 @@ export async function openContract(status: ModulesStatus | null, contract: strin
   );
 }
 
+/** Keeps a running module from the idle end while its page is open; the answer lets it go. */
+export function holdModule(id: string): () => void {
+  return host?.hold(id) ?? (() => {});
+}
+
 /** Ends a module's worker: it was removed, or another version of it is in use. */
 export function stopModule(id: string): void {
   host?.stop(id);
+}
+
+/**
+ * Ends every module's worker. A profile was signed out: what a module read
+ * while it was signed in goes with its worker, and the next profile's asks
+ * are answered to a module that has seen nothing.
+ */
+export function stopModules(): void {
+  host?.stopAll();
 }
