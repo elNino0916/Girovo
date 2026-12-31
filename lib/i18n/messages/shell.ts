@@ -116,7 +116,7 @@ export const de = {
   /** Einstellungen → Über Girovo: the head's update line and the footer. */
   about: {
     upToDate: 'Auf dem neuesten Stand',
-    /** After "© 2026 elNino0916": the publisher's name is a link. */
+    /** After "© 2026 elNino0916" (the years: lib/copyright.ts): the publisher's name is a link. */
     publishedBy: (name: ReactNode) => ['Herausgegeben von ', name],
   },
   /** The hour of day, said the way a counter clerk would say it. */

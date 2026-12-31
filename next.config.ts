@@ -54,6 +54,8 @@ const nextConfig: NextConfig = {
   // the one number that is otherwise only in package.json.
   env: {
     NEXT_PUBLIC_APP_VERSION: pkg.version,
+    // The copyright notice's last year (lib/copyright.ts): the year of this build.
+    NEXT_PUBLIC_BUILD_YEAR: String(new Date().getFullYear()),
     // Whether this is the official Girovo or somebody's own build (lib/edition.ts, docs/source-builds.md).
     NEXT_PUBLIC_GIROVO_OFFICIAL: officialValues() ? '1' : '0',
     NEXT_PUBLIC_GIROVO_PLATFORM: isAndroidBuild ? 'android' : isDesktopBuild ? 'desktop' : '',
