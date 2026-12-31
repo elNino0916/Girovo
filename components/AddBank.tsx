@@ -7,7 +7,17 @@
 // exactly like the first; the Freigabe is the usual approval overlay, which
 // then names the bank. Closing the sheet calls the login off and leaves the
 // dashboard as it was.
+//
+// A login Girovo starts itself after the first one, with a kept PIN
+// (flow.auto), stays out of sight while all goes well: the sheet used to open
+// and close once per further bank at every start, over an overview that was
+// still filling in (owner, 2026-12-29). It comes into view the moment it
+// needs someone: the bank refused, a method has to be picked, or the answer
+// takes long. The form is the same one either way and is never started
+// twice: it lives in a holder of its own that is moved into the sheet.
 
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useT } from '@/lib/i18n/react';
 import { BankPicker } from './auth/BankPicker';
 import { Credentials } from './auth/Credentials';
@@ -22,16 +32,38 @@ export function AddBankSheet() {
   return addBank ? <AddBank /> : null;
 }
 
+/** A quiet login that has not come back by now is shown: something is slow, and the sheet says what is going on. */
+const QUIET_LIMIT_MS = 20_000;
+
 function AddBank() {
   const {
     addBank: flow, popularBanks, logoFiles, meta, closeAddBank, pickAddBank, connectAddBank, cancelConnect,
     chooseAddBankMethod, clearAddBankMedia, addBankBack, forgetLinkedPin, linkedUnlock,
   } = useFints();
   const t = useT();
+  // The form's own home: moved between the hidden holder and the sheet, so showing the sheet never starts the form anew.
+  const [home] = useState(() => document.createElement('div'));
+  const slot = useCallback((el: HTMLElement | null) => { el?.appendChild(home); }, [home]);
+  const [needed, setNeeded] = useState(false);
+  const quiet = !!flow?.auto && !needed && flow.step === 'credentials' && !flow.error;
+  useEffect(() => {
+    if (!quiet) return;
+    const timer = setTimeout(() => setNeeded(true), QUIET_LIMIT_MS);
+    return () => clearTimeout(timer);
+  }, [quiet]);
+  // A login that did not go through needs someone: the form says why.
+  const submit = useCallback<typeof connectAddBank>(async (...args) => {
+    try {
+      return await connectAddBank(...args);
+    } catch (err) {
+      setNeeded(true);
+      throw err;
+    }
+  }, [connectAddBank]);
   if (!flow) return null;
   const { bank } = flow;
 
-  return (
+  const frame = (content: ReactNode) => (quiet ? <div hidden>{content}</div> : (
     <Overlay
       open
       onClose={closeAddBank}
@@ -39,9 +71,16 @@ function AddBank() {
       onBackdrop={() => {}}
       label={t.banks.add}
     >
-      <Sheet size="md" onClose={closeAddBank}>
-        {/* The step's own title heads the sheet, a size below the login
-            page's, where it heads the whole screen. */}
+      <Sheet size="md" onClose={closeAddBank}>{content}</Sheet>
+    </Overlay>
+  ));
+
+  return (
+    <>
+      {frame(<div ref={slot} />)}
+      {createPortal((
+        // The step's own title heads the sheet, a size below the login
+        // page's, where it heads the whole screen.
         <div className="[&_h1]:text-[24px]">
           <p className="pr-10 text-[13px] leading-snug font-semibold text-ink-3">{t.banks.step(STEP_NO[flow.step], 3)}</p>
           <div className="mt-2">
@@ -64,7 +103,7 @@ function AddBank() {
                 onOpenedPinRefused={(blz, userId) => void forgetLinkedPin({ blz, userId })}
                 pinKept={linkedUnlock === true}
                 onChange={() => pickAddBank(null)}
-                onSubmit={connectAddBank}
+                onSubmit={submit}
                 onCancel={cancelConnect}
               />
             ) : (
@@ -81,7 +120,7 @@ function AddBank() {
             )}
           </div>
         </div>
-      </Sheet>
-    </Overlay>
+      ), home)}
+    </>
   );
 }

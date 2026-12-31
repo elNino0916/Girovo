@@ -31,7 +31,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use crate::paths::data_root;
 
@@ -266,7 +266,7 @@ fn read(file: &Path, again: u32) -> Kept {
 /// to prefs.json.damaged-<seconds since 1970> beside it. Answers whether
 /// nothing is left in the way (moved, or gone meanwhile).
 fn set_aside(file: &Path) -> bool {
-  let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+  let now = crate::clock::now_secs();
   let mut name = file.file_name().unwrap_or_default().to_os_string();
   name.push(format!(".damaged-{now}"));
   match crate::files::rename_retrying(file, &file.with_file_name(name)) {

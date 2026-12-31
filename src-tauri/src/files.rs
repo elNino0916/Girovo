@@ -742,7 +742,7 @@ pub async fn folder_put(place: String, name: String, data: String) -> Result<(),
   let name = sync_name(&name)?;
   let bytes = B64.decode(data.as_bytes()).map_err(|e| e.to_string())?;
   // A name of its own for each write, as the shelf's: two at once never share a temporary file.
-  let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+  let stamp = crate::clock::now_nanos();
   let tmp = dir.join(format!("{name}.{}.{stamp}.tmp", std::process::id()));
   fs::write(&tmp, bytes).map_err(|err| {
     let _ = fs::remove_file(&tmp);

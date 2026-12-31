@@ -140,6 +140,11 @@ impl Host for TauriHost {
 
 /// The updater of this app (managed by the plugin).
 #[allow(dead_code)]
+/// How far this computer's clock is off (src/clock.rs), for the update log's times.
+pub fn set_clock_offset(ms: i64) {
+  shared::set_clock_offset(ms);
+}
+
 pub fn get(app: &AppHandle) -> Arc<Updater> {
   app.state::<Shared>().updater.clone()
 }
@@ -324,6 +329,8 @@ fn spawn(file: &Path, args: &[String]) -> std::io::Result<std::process::Child> {
   use std::process::{Command, Stdio};
   let mut command = Command::new(file);
   command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+  // The update program asks no time server: it takes how far the clock is off from here (shared.rs).
+  command.env(shared::CLOCK_OFFSET_ENV, crate::clock::offset_ms().to_string());
   if let Some(dir) = file.parent() {
     command.current_dir(dir);
   }

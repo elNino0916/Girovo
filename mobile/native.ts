@@ -248,6 +248,16 @@ export interface GirovoSyncPlugin {
 export const GirovoSync = registerPlugin<GirovoSyncPlugin>('GirovoSync');
 
 // ---------------------------------------------------------------------------
+// The time by the PTB's servers (ClockPlugin.java, lib/clock.ts).
+
+export interface GirovoClockPlugin {
+  /** How far the phone's clock is off by each server that answered, in milliseconds. */
+  samples(): Promise<{ samples: number[] }>;
+}
+
+export const GirovoClock = registerPlugin<GirovoClockPlugin>('GirovoClock');
+
+// ---------------------------------------------------------------------------
 // "GiroCode scannen": Google's code scanner, from Play services.
 
 export interface GirovoScannerPlugin {

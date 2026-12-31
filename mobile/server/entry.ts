@@ -16,6 +16,13 @@ serve(async () => {
     (globalThis as { __girovoTelemetrySink?: (message: Record<string, unknown>) => void }).__girovoTelemetrySink = (message) =>
       page().send('telemetry', [message]);
   }
+  // The server's own clock, set by the PTB's servers like the page's (lib/clock.ts): in a worker it is
+  // another world. A moment's wait, so the first request is dated right; never longer.
+  if (inWorker) {
+    const { atMost, syncClock } = await import('../../lib/clock');
+    const { GirovoClock } = await import('../native');
+    await atMost(syncClock(() => GirovoClock.samples().then((r) => r.samples)), 700);
+  }
   const server = await import('./index');
   const { refreshNano } = await import('./categories');
   const { loginOf } = await import('./logins');

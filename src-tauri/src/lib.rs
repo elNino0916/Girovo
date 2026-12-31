@@ -17,6 +17,7 @@
 
 mod api;
 mod background;
+mod clock;
 mod closing;
 mod edition;
 mod files;
@@ -104,6 +105,8 @@ pub fn run() {
     .setup(|app| {
       // Before any window: a copy stuck on its way out would freeze this one's page (leftover.rs).
       leftover::end_stuck_copies();
+      // The time by the PTB's servers, for this side too (clock.rs).
+      clock::start();
       // Linux: a SIGTERM quits cleanly, the page's writes first.
       #[cfg(target_os = "linux")]
       leftover::quit_on_sigterm(app.handle().clone());
@@ -296,6 +299,7 @@ pub fn run() {
       security_key::security_key_available,
       security_key::security_key_register,
       security_key::security_key_open,
+      clock::clock_samples,
       secret::linked_unlock_secret,
       secret::migrate_secret,
       secret::secret_state,

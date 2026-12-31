@@ -524,6 +524,12 @@ The desktop app updates itself from this repository's
   shows the next login a changed version (`lib/terms.ts`). The request carries
   nothing about you or the device. Raise the date there, on the page and in
   `lib/terms-version.ts` only for a change people have to agree to.
+- **Time** — the desktop and Android apps ask the PTB's time servers
+  (`ptbtime1.ptb.de` to `ptbtime4.ptb.de`, NTP over UDP port 123) at every
+  launch and every six hours, and go by their time where the device's clock
+  is off (`lib/clock.ts`). The packet holds the moment it was sent, nothing
+  else. Two servers have to agree; without an answer the device's clock stands.
+  A clock more than five minutes off is said in a dialog at the start.
 - **Update-Kanal** — *Einstellungen → Update-Kanal* chooses between "Stabil"
   (the latest release, as above) and "6.0-Vorschau": the app then reads the
   list of releases and offers the highest version above the installed one,

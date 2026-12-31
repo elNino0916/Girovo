@@ -143,11 +143,25 @@ export function PullToRefresh({ scrollRef, overview = false }: {
       setPull((distance = 0));
     };
 
+    // The move handler may hold the page back (preventDefault), so the WebView
+    // has to wait for it before it scrolls. Only at the very top, where a pull
+    // can begin: further down the list scrolls without asking the page first
+    // (owner, 2026-12-29: scrolling with the finger felt off).
+    let listening = false;
+    const sync = () => {
+      const atTop = root.scrollTop <= 0;
+      if (atTop === listening) return;
+      listening = atTop;
+      if (atTop) root.addEventListener('touchmove', onMove, { passive: false });
+      else root.removeEventListener('touchmove', onMove);
+    };
+    sync();
+    root.addEventListener('scroll', sync, { passive: true });
     root.addEventListener('touchstart', onStart, { passive: true });
-    root.addEventListener('touchmove', onMove, { passive: false });
     root.addEventListener('touchend', onEnd);
     root.addEventListener('touchcancel', onEnd);
     return () => {
+      root.removeEventListener('scroll', sync);
       root.removeEventListener('touchstart', onStart);
       root.removeEventListener('touchmove', onMove);
       root.removeEventListener('touchend', onEnd);

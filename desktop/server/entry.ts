@@ -32,6 +32,12 @@ serve(async (boot) => {
   await import('../env');
   // This computer's secret, before any sealed file is read: the PIN's keys take it (lib/machine-key.ts).
   const { shell } = await import('../shell');
+  // The server's own clock, set by the PTB's servers like the page's (lib/clock.ts): in a worker it is
+  // another world. A moment's wait, so the first request is dated right; never longer.
+  if (inWorker) {
+    const { atMost, syncClock } = await import('../../lib/clock');
+    await atMost(syncClock(() => shell().invoke<number[]>('clock_samples')), 700);
+  }
   const { setMachineSecret } = await import('../../lib/machine-key');
   setMachineSecret(await shell().invoke('linked_unlock_secret').catch(() => null));
   const server = await import('./index');

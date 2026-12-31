@@ -2169,6 +2169,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     clearTransients();
     setAddBank({
       step: from ? 'credentials' : 'bank',
+      auto: false,
       bank: from?.bank ?? null,
       prefill: from?.userId ? { blz: from.bank.blz, userId: from.userId } : null,
       tanMethods: [], selectedMethod: null, mediaChoice: null, error: null, openedPin: null,
@@ -3107,7 +3108,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
     bankChecking, staleBank,
     tanMethods, selectedMethod, mediaChoice, tanMethodError,
     accounts, activeAccount, balances, transactions, pendingCache, pendingInfo, loadedTxs, txError, merchants,
-    txErrors, balanceErrors, balanceLoading, loadingAllBalances,
+    txErrors, balanceErrors, balanceLoading, loadingAllBalances, starting: false,
     portfolios, portfolioErrors, portfolioLoading, loadPortfolio,
     docs, docsLocked: false, docsResettable: false, loadDocs: async () => {}, resetDocs: async () => {}, readDoc, openDoc, removeDoc, keepReceipt, receiptsOf, receiptKeys,
     bankStatementsLoading, statementFetches, fetchBankStatements,

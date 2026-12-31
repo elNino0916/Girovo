@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { calendarMonths, daysLabel, filterTransactions, searchReport, txMatcher, type SearchContext } from '@/lib/analytics';
+import { useToday } from '@/components/useToday';
 import { scrollInRoot } from '@/lib/scroll-in-root';
 import { EMPTY_FILTER } from '@/lib/app-types';
 import { isCardAccount } from '@/lib/balances';
@@ -130,7 +131,9 @@ export function Transactions() {
     () => new Set(pending?.length ? filterTransactions(pending, txFilter, searchCtx) : []),
     [pending, txFilter, searchCtx],
   );
-  const groups = useMemo(() => withPending(groupByDay(filtered), [...pendingTxs]), [filtered, pendingTxs, tr]);
+  // The day too: at midnight "Heute" moves on, and what was due tomorrow is due today.
+  const day = useToday();
+  const groups = useMemo(() => withPending(groupByDay(filtered), [...pendingTxs]), [filtered, pendingTxs, tr, day]);
   const onOpen = useCallback((tx: SerializedTransaction) => openTxDetail(tx, pendingTxs.has(tx)), [pendingTxs]);
 
   // "Alle Umsätze mit …", a category bar in the Analyse, a palette hit: bring

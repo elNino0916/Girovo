@@ -30,13 +30,16 @@ import { installTabs } from './bridges/tabs';
 import { startTelemetry } from './bridges/telemetry';
 import { installUpdates, playUpdate } from './bridges/updates';
 import { Buffer } from 'buffer';
-import { GirovoBackground, GirovoDevice, GirovoDocScanner, GirovoGlance, GirovoLaunch, GirovoNano, GirovoScanner, GirovoText, GirovoWidget } from './native';
+import { syncClock } from '../lib/clock.ts';
+import { GirovoBackground, GirovoClock, GirovoDevice, GirovoDocScanner, GirovoGlance, GirovoLaunch, GirovoNano, GirovoScanner, GirovoText, GirovoWidget } from './native';
 
 /** Android AICore in Google Play: Play opens the https link as its own page. */
 const AICORE_IN_PLAY = 'https://play.google.com/store/apps/details?id=com.google.android.aicore';
 
 // First, so a failure in what follows is reported too.
 startTelemetry();
+// The time by the PTB's servers, not the phone's clock alone (lib/clock.ts). Never waited for.
+void syncClock(() => GirovoClock.samples().then((r) => r.samples));
 // The server next: its start reads the saved files while the bridges set up.
 const { ready } = startPhoneServer();
 installFiles();
