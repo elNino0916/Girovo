@@ -1,0 +1,1 @@
+Girovo 7.2.1: Mitteilungen für Überweisungen, vorgemerkte Umsätze und Buchungen, die morgen anstehen. Ein ruhigerer Start mit mehreren Banken. Beim Scrollen sieht es nicht mehr aus, als tippst du die Zeile unter dem Finger an. Girovo holt die Uhrzeit von den amtlichen deutschen Zeitservern und sagt dir, wenn die Uhr deines Geräts falsch geht.
