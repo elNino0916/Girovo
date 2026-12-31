@@ -43,6 +43,7 @@
 import { createElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LOCALE_NAMES } from '@/lib/i18n/locale';
 import { scrollInRoot } from '@/lib/scroll-in-root';
+import { COPYRIGHT_YEARS } from '@/lib/copyright';
 import { rich, useLocale, useT } from '@/lib/i18n/react';
 import { OFFICIAL } from '@/lib/edition';
 import { SPONSOR_URL, SUPPORT_URL, WEBSITE_URL, imprintUrl, privacyUrl, termsUrl } from '@/lib/links';
@@ -788,7 +789,7 @@ function AboutFooter({ legal }: { legal: { label: string; short?: string; href: 
       </ul>
       <p className="text-[14px] leading-5 text-ink-2">
         <span className="whitespace-nowrap">
-          {'© 2026 '}
+          {`© ${COPYRIGHT_YEARS} `}
           <a href={AUTHOR_URL} target="_blank" rel="noopener noreferrer" className={link}>elNino0916{external}</a>
         </span>
         {OFFICIAL && (
