@@ -24,10 +24,10 @@ test('the desktop app: two programs, two identities', () => {
   assert.doesNotMatch(JSON.stringify(source.bundle), /girovo|MT-Media/i);
 });
 
-test('the desktop app: the update and certificate programs come with the official one only', () => {
+test('the desktop app: the update program comes with the official one only', () => {
   assert.deepEqual(source.bundle.externalBin, ['binaries/eigener-build-mcp']);
   assert.equal(source.bundle.fileAssociations, undefined);
-  assert.deepEqual(json('src-tauri/official/windows.conf.json').bundle.externalBin, ['binaries/girovo-update', 'binaries/girovo-cert', 'binaries/girovo-mcp']);
+  assert.deepEqual(json('src-tauri/official/windows.conf.json').bundle.externalBin, ['binaries/girovo-update', 'binaries/girovo-mcp']);
   assert.deepEqual(json('src-tauri/official/linux.conf.json').bundle.externalBin, ['binaries/girovo-mcp']);
   assert.ok(!fs.existsSync(path.join(ROOT, 'src-tauri/tauri.windows.conf.json')), 'Tauri would lay it over every build');
 });

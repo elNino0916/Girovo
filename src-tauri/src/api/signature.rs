@@ -20,7 +20,7 @@ use windows::Win32::Security::Cryptography::Catalog::{
 };
 use windows::Win32::Security::Cryptography::{
   CERT_CONTEXT, CERT_NAME_ATTR_TYPE, CERT_NAME_SIMPLE_DISPLAY_TYPE, CRYPT_ATTRIBUTE, CertGetNameStringW, CryptDecodeObjectEx,
-  PKCS_7_ASN_ENCODING, X509_ASN_ENCODING, szOID_ORGANIZATION_NAME,
+  PKCS_7_ASN_ENCODING, X509_ASN_ENCODING, szOID_COMMON_NAME, szOID_ORGANIZATION_NAME,
 };
 use windows::Win32::Security::WinTrust::*;
 use windows::Win32::Storage::FileSystem::{
@@ -30,7 +30,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::core::{GUID, PCWSTR, w};
 
 use super::identify::{Kind, Publisher};
-use crate::publisher_cert::identity;
+use super::mt_media;
 
 // WinVerifyTrust's answers that matter here (winerror.h).
 const S_OK: i32 = 0;
@@ -58,7 +58,7 @@ fn sound(status: i32) -> bool {
 /// MT-Media by its pinned thumbprint whatever the stores say, but never on
 /// a broken digest, a revoked or an explicitly distrusted certificate.
 pub(crate) fn classify(status: i32, thumbprint: Option<[u8; 20]>) -> Kind {
-  if sound(status) && thumbprint == Some(identity::THUMBPRINT) {
+  if sound(status) && thumbprint == Some(mt_media::THUMBPRINT) {
     Kind::Mtmedia
   } else if trusted(status) && thumbprint.is_some() {
     Kind::Verified
@@ -96,7 +96,7 @@ pub fn publisher_and_name(exe: &Path) -> (Publisher, Option<String>) {
     _ => {
       let s = &outcome.signer;
       let name = [&s.organisation, &s.common_name].into_iter().find(|n| !n.trim().is_empty()).map(|n| n.trim().to_string());
-      Publisher { kind, name, thumbprint: s.thumbprint.map(|t| identity::hex(&t)) }
+      Publisher { kind, name, thumbprint: s.thumbprint.map(|t| mt_media::hex(&t)) }
     }
   };
   // The signature's program name only from a signature that holds; an
@@ -206,7 +206,7 @@ fn verify_in_catalogs(path: &[u16], file: &File, algorithm: PCWSTR) -> Option<Ou
     let found = unsafe { CryptCATCatalogInfoFromContext(catalog, &mut info, 0) };
     let outcome = found.ok().map(|_| {
       // The member tag is the hash in hex, as the catalog lists it.
-      let tag: Vec<u16> = identity::hex(&hash).encode_utf16().chain(Some(0)).collect();
+      let tag: Vec<u16> = mt_media::hex(&hash).encode_utf16().chain(Some(0)).collect();
       let mut member = WINTRUST_CATALOG_INFO {
         cbStruct: std::mem::size_of::<WINTRUST_CATALOG_INFO>() as u32,
         pcwszCatalogFilePath: PCWSTR(info.wszCatalogFile.as_ptr()),
@@ -258,10 +258,10 @@ unsafe fn signer_of(state: HANDLE, read_program: bool) -> Signer {
     let ctx = (*cert).pCert;
     let program = if read_program { program_of(&*sgnr) } else { None };
     Signer {
-      thumbprint: identity::thumbprint_of(ctx),
+      thumbprint: mt_media::thumbprint_of(ctx),
       organisation: name_attr(ctx, szOID_ORGANIZATION_NAME),
       common_name: {
-        let cn = identity::common_name_of(ctx);
+        let cn = name_attr(ctx, szOID_COMMON_NAME);
         if cn.is_empty() { simple_name(ctx) } else { cn }
       },
       program,

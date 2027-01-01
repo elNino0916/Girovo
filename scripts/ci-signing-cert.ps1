@@ -20,7 +20,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Thumbprint = '07995B7408F1482085F8DC239DEC4294F0CAF149'
-$Cer = Join-Path $PSScriptRoot '..\src-tauri\cert-helper\MT-Media-CodeSigning.cer'
+$Cer = Join-Path $PSScriptRoot '..\src-tauri\signing\MT-Media-CodeSigning.cer'
 
 function Forget {
   Get-ChildItem Cert:\CurrentUser\My | Where-Object Thumbprint -eq $Thumbprint | ForEach-Object {

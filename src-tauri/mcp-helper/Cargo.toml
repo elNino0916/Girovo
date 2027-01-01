@@ -5,7 +5,7 @@ edition = "2024"
 description = "Girovo MCP: lets an AI assistant work with Girovo through the Girovo API (docs/girovo-api.md, phase 3)"
 publish = false
 
-# Its own crate, like cert-helper/ and update-helper/: no Tauri, no window, no
+# Its own crate, like update-helper/: no Tauri, no window, no
 # async runtime. The assistant starts it and speaks MCP over stdin and stdout;
 # it is a client of Girovo's pipe or socket. src-tauri/build.rs builds it and
 # hands it to the bundle (official/windows.conf.json and official/linux.conf.json

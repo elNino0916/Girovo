@@ -58,7 +58,7 @@ an app says about itself is trusted for this.
 3. **Windows: its Authenticode signature** (`WinVerifyTrust`, then the
    signer certificate's organisation, else common name). Three outcomes:
    - **MT-Media**: the signer certificate's thumbprint is Girovo's pinned
-     MT-Media certificate (cert-helper/src/identity.rs). Always trusted.
+     MT-Media certificate (src-tauri/src/api/mt_media.rs). Always trusted.
    - **Verified publisher**: Windows trusts the chain. Shown with its name.
    - **Unknown publisher**: unsigned, invalid, revoked or untrusted. Shown as
      Windows does it, a clear warning, the path of the file. The user may still
@@ -243,7 +243,7 @@ starting point, not news. A permission taken back stops its events at once.
 
 ## Phase 3 as built (2026-11-15)
 
-`girovo-mcp` (src-tauri/mcp-helper/, its own crate like cert-helper/: no
+`girovo-mcp` (src-tauri/mcp-helper/, its own crate like update-helper/: no
 Tauri, no async runtime, serde_json and on Windows the windows crate for the
 user's SID). src-tauri/build.rs builds it on Windows and Linux into
 `binaries/`; the bundle puts it beside Girovo.exe (official/windows.conf.json)

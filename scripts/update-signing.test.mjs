@@ -97,7 +97,7 @@ const UPDATER_WORDS = 'girovo-update: --wait-pid is a number';
 
 test('the update program is cut out of the installer, exactly', () => {
   const updater = program(UPDATER_WORDS);
-  const others = [program('Girovo.exe --wait-pid'), Buffer.from('no program MZ'), program('girovo-cert')];
+  const others = [program('Girovo.exe --wait-pid'), Buffer.from('no program MZ'), program('girovo-mcp')];
   assert.deepEqual(updaterIn(installer(others[0], updater, others[1], others[2])), updater);
   assert.equal(updaterIn(installer(...others)), null, 'none in it');
   assert.equal(updaterIn(installer(updater, updater)), null, 'two: which one?');
