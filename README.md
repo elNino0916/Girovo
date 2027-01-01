@@ -549,9 +549,8 @@ The desktop app updates itself from this repository's
   offered on the *Nightly* update channel: the time orders it among the
   nightlies (and after the earlier ones named `-preview.<time>` and the
   hand-made `-preview.N`), before the release itself; the commit names it.
-  Run it by hand from the Actions tab too: the Windows installer is then signed,
-  which takes a commit that is on `main`; without `sign` it is built unsigned
-  (`docs/mt-media-code-signing.md`). There is no Android nightly,
+  Run it by hand from the Actions tab too; with `sign` ticked, the Windows
+  installer is signed (`docs/mt-media-code-signing.md`). There is no Android nightly,
   because the release key is not on GitHub.
 - **Only through the start window** (the installed Windows app): the start
   window adds "Nach Updates suchen" after "Girovo vorbereiten". A newer release

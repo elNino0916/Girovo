@@ -238,7 +238,7 @@ for (const [file, signer] of [['build-development.yml', 'sign-windows'], ['night
     }
     const job = flow.jobs[signer];
     assert.deepEqual(job.permissions, { 'id-token': 'write', contents: 'read' });
-    assert.match(job.steps[0].run, /refs\/heads\/main[\s\S]*compare\/main\.\.\./, 'the commit is checked before any of its code runs');
+    assert.match(job.steps[0].run, /refs\/heads\/main[\s\S]*compare\/(main|\$branch)\.\.\./, 'the commit is checked before any of its code runs');
     for (const step of job.steps.filter((x) => x.uses)) assert.match(step.uses, /@[0-9a-f]{40}$/, step.uses);
     assert.ok(!/MT_MEDIA_PFX|client-secret|continue-on-error/i.test(text));
     const at = (part) => job.steps.findIndex((x) => JSON.stringify(x).includes(part));
@@ -247,6 +247,15 @@ for (const [file, signer] of [['build-development.yml', 'sign-windows'], ['night
     assert.ok(!('pull_request' in flow.on) && !('pull_request_target' in flow.on));
   });
 }
+
+test('signing is a choice, and a nightly only from Girovo’s own branches', () => {
+  const flows = ['build-development.yml', 'nightly.yml'].map((f) => parse(fs.readFileSync(path.join(path.dirname(SCRIPT), '..', '.github', 'workflows', f), 'utf8')));
+  for (const flow of flows) assert.equal(flow.on.workflow_dispatch.inputs.sign.default, false);
+  const [, nightly] = flows;
+  for (const step of [nightly.jobs['windows-signed'].steps[0], nightly.jobs.plan.steps.find((x) => x.id === 'plan')]) {
+    assert.match(step.run, /for branch in main nightly girovo-next; do/);
+  }
+});
 
 test('a nightly meant to be signed is never published without its signature', () => {
   const flow = parse(fs.readFileSync(path.join(path.dirname(SCRIPT), '..', '.github', 'workflows', 'nightly.yml'), 'utf8'));

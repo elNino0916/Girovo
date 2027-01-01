@@ -92,7 +92,8 @@ signature of ours is not signed again. Every file gets one line in
 1. The build job (`npm ci`, cargo) builds the programs only
    (`dist-desktop.mjs --no-bundle`). It cannot sign.
 2. The signing job (`environment: signing`) is the only one with
-   `id-token: write`. It first makes sure that the commit is on `main`, takes
+   `id-token: write`. It first makes sure that the commit is on `main` (for a
+   nightly: on `main`, `nightly` or `girovo-next`), takes
    the programs, and only those (`scripts/take-programs.mjs`), from the build
    job, installs the Tauri CLI alone, signs in with `azure/login`, packs and
    signs, and signs out. Then `scripts/check-installed.mjs` installs the
@@ -110,12 +111,15 @@ IDs, not passwords.
 | `build-development.yml` by hand, `sign` | development version, signed, **published nowhere** |
 | `build-development.yml` by hand, `release` | release version, signed, published nowhere |
 | `nightly.yml`, every night | unsigned, published as a nightly |
-| `nightly.yml` by hand, `sign` (the default) | signed, **published**; the commit must be on `main` |
-| `nightly.yml` by hand, `sign` off | unsigned, published |
+| `nightly.yml` by hand | unsigned, published |
+| `nightly.yml` by hand, `sign` | signed, **published** |
 
-Only what `main` holds is signed. A hand-started nightly of a commit that
-`nightly` is ahead with, or of `girovo-next`, stops at once and says so unless
-`sign` is taken off.
+Nothing is signed unless someone ticks `sign` (or `release`) when starting the
+run. Nightlies and Girovo Next are started from `main` as always, with the
+branch to build in the `branch` field; with `sign`, a commit that is on none of
+`main`, `nightly` and `girovo-next` stops the run at once. Whoever may push to
+these branches can have code signed once the owner approves the run, so look at
+what is built before approving. A branch needs this page's scripts to be signed.
 
 ### A signed test build, published nowhere
 
