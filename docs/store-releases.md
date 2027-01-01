@@ -15,22 +15,22 @@ sein Tag eine reine Versionsnummer, sein Commit auf `main` liegen und seine
 `package.json` dieselbe Version nennen (`scripts/stores/release.mjs`).
 
 Es gibt kein dauerhaftes Passwort und keinen JSON-Schlüssel. GitHub meldet sich
-mit einem Token an, das nur Minuten gilt (OIDC). Der Android-Upload-Schlüssel
-bleibt auf dem PC des Besitzers.
+mit einem Token an, das nur Minuten gilt (OIDC). Die Store-Workflows kommen auch
+nicht an den Android-Schlüssel: Sie nehmen die fertig signierte Datei aus dem
+Release.
 
 ## Ein Release, Schritt für Schritt
 
-1. Version in `package.json` erhöhen und `android/store/whats-new-<version>.txt`
-   anlegen: je ein Block `<de-DE>` und `<en-US>`, jeder höchstens 500 Zeichen.
-   Beides muss im Commit des Releases auf `main` stehen.
-2. Windows: *Build development artifacts* auf `main` mit `release` starten und
-   die Umgebung `signing` freigeben. Die `Setup.exe` **dieses Laufs** gehört ins
-   Release. Eine auf einem PC gebaute, nicht über Azure signierte lehnt der
-   Microsoft-Workflow ab.
-3. Android: `npm run android:release` auf dem PC mit dem Upload-Schlüssel.
-4. Auf GitHub einen **Entwurf** anlegen, **alle** Dateien hochladen, warten, bis
-   sie fertig sind, und erst dann veröffentlichen. Die Workflows starten in dem
-   Moment und suchen die Dateien sofort.
+1. Version in `package.json` erhöhen, `docs/release-notes/<version>.md` schreiben
+   und `android/store/whats-new-<version>.txt` anlegen: je ein Block `<de-DE>`
+   und `<en-US>`, jeder höchstens 500 Zeichen. Alles muss im Commit des Releases
+   auf `main` stehen.
+2. *Build development artifacts* auf `main` mit `release` starten und `signing`
+   und danach `release-signing` freigeben (`docs/release-on-github.md`).
+3. Der Lauf legt den **Entwurf** mit allen neun Dateien an.
+4. Den Entwurf ansehen und veröffentlichen. Die Workflows starten in dem Moment
+   und suchen die Dateien sofort. Eine auf einem PC gebaute, nicht über Azure
+   signierte `Setup.exe` lehnt der Microsoft-Workflow ab.
 5. Beide Workflows prüfen das Release. Danach wartet jeder auf seine Freigabe
    (*Review deployments* im Lauf). Eine Person genügt. Ohne Freigabe verfällt
    der Lauf nach 30 Tagen.

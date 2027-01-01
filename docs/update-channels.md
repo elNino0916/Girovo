@@ -17,7 +17,7 @@ key for Next and two reserve keys are built in now.
 
 | Role | Signs | Secret half |
 | --- | --- | --- |
-| `stable` | releases, the channel list | owner's keys folder, password |
+| `stable` | releases, the channel list | owner's keys folder, password; a copy for releases in the environment `release-signing` (docs/release-on-github.md) |
 | `nightly` | nightlies, hand-made previews | Actions secret `GIROVO_NIGHTLY_SIGNING_KEY` |
 | `next` | Girovo Next builds | owner's keys folder, no password (an Actions secret once Next builds start) |
 | `reserve1`, `reserve2` | a channel added later | owner's keys folder, password |

@@ -10,6 +10,7 @@
 //   node scripts/build-android.mjs --flavor play         … "play" flavour
 //   node scripts/build-android.mjs --flavor fdroid       … "fdroid" flavour: no Google Play services, Tesseract inside
 //   node scripts/build-android.mjs --release             signed release APK (github, fdroid) / AAB (play)
+//   node scripts/build-android.mjs --release --unsigned  … without a signature: GitHub signs it in a job of its own (scripts/sign-android.mjs)
 //   node scripts/build-android.mjs --install             … and install it on the connected device
 //   node scripts/build-android.mjs --web-only            steps 1–3 only (Android Studio builds the rest)
 //   node scripts/build-android.mjs --official            fails without the official values (npm run android:release)
@@ -42,6 +43,7 @@ const arg = (name, fallback) => {
 };
 const FLAVOR = arg('--flavor', 'github');
 const RELEASE = has('--release');
+const UNSIGNED = has('--unsigned');
 const WEB_ONLY = has('--web-only');
 if (!['github', 'play', 'fdroid'].includes(FLAVOR)) {
   console.error(`✗ unknown flavour "${FLAVOR}" — github, play or fdroid`);
@@ -49,7 +51,11 @@ if (!['github', 'play', 'fdroid'].includes(FLAVOR)) {
 }
 const OFFICIAL = officialOrExit() !== null;
 // An unsigned release cannot be installed or uploaded: stop before the long build.
-if (RELEASE && !WEB_ONLY && !fs.existsSync(path.join(ANDROID, 'keystore.properties'))) {
+if (UNSIGNED && (!RELEASE || fs.existsSync(path.join(ANDROID, 'keystore.properties')))) {
+  console.error('✗ --unsigned is for a --release build where there is no android/keystore.properties');
+  process.exit(1);
+}
+if (RELEASE && !UNSIGNED && !WEB_ONLY && !fs.existsSync(path.join(ANDROID, 'keystore.properties'))) {
   console.error('✗ a release build is signed with android/keystore.properties — see android/README.md');
   process.exit(1);
 }
@@ -144,8 +150,9 @@ if (RELEASE) {
     process.exit(1);
   }
   const app = OFFICIAL ? 'Girovo' : 'Eigener-Build';
-  const name = kind === 'bundle' ? `${app}-${version}-play.aab`
-    : FLAVOR === 'fdroid' ? `${app}-${version}-fdroid.apk` : `${app}-${version}-android.apk`;
+  const end = UNSIGNED ? '-unsigned' : '';
+  const name = kind === 'bundle' ? `${app}-${version}-play${end}.aab`
+    : FLAVOR === 'fdroid' ? `${app}-${version}-fdroid${end}.apk` : `${app}-${version}-android${end}.apk`;
   fs.copyFileSync(pick, path.join(dist, name));
   const digest = crypto.createHash('sha256').update(fs.readFileSync(pick)).digest('hex');
   console.log(`› dist/${name}
