@@ -8,7 +8,7 @@ import { PAGE_CLUSTERS, PAGE_OF, PAGE_ORDER, hasUpdateRows, isSettingsPage, page
 // out: a new target without a page fails to compile in PAGE_OF, one missing here fails below.
 const TARGETS: readonly SettingsTarget[] = [
   'language', 'theme', 'color', 'black', 'idle', 'categories', 'logos', 'usage', 'device', 'data', 'keep', 'backup', 'updates',
-  'channel', 'early', 'fromFile', 'loginBalances', 'loginBookings', 'keepBalances', 'alerts', 'ask', 'publisher',
+  'channel', 'early', 'fromFile', 'loginBalances', 'loginBookings', 'keepBalances', 'alerts', 'ask',
   'askTone', 'askLength', 'askName', 'lastBooking', 'glance',
 ];
 

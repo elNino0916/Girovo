@@ -24,10 +24,10 @@ test('the desktop app: two programs, two identities', () => {
   assert.doesNotMatch(JSON.stringify(source.bundle), /girovo|MT-Media/i);
 });
 
-test('the desktop app: the update and certificate programs come with the official one only', () => {
+test('the desktop app: the update program comes with the official one only', () => {
   assert.deepEqual(source.bundle.externalBin, ['binaries/eigener-build-mcp']);
   assert.equal(source.bundle.fileAssociations, undefined);
-  assert.deepEqual(json('src-tauri/official/windows.conf.json').bundle.externalBin, ['binaries/girovo-update', 'binaries/girovo-cert', 'binaries/girovo-mcp']);
+  assert.deepEqual(json('src-tauri/official/windows.conf.json').bundle.externalBin, ['binaries/girovo-update', 'binaries/girovo-mcp']);
   assert.deepEqual(json('src-tauri/official/linux.conf.json').bundle.externalBin, ['binaries/girovo-mcp']);
   assert.ok(!fs.existsSync(path.join(ROOT, 'src-tauri/tauri.windows.conf.json')), 'Tauri would lay it over every build');
 });
@@ -106,7 +106,7 @@ test('every GitHub build step gets the official values', () => {
     const builds = steps.filter((s) => /node scripts\/(dist-desktop|build-android)\.mjs/.test(s) && !s.includes('--bundle-only'));
     assert.ok(builds.length >= 2, file);
     for (const step of builds) assert.match(step, /GIROVO_OFFICIAL_JSON: \$\{\{ secrets\.GIROVO_OFFICIAL_JSON \}\}/, `${file}: ${step.split('\n')[0]}`);
-    // The signing jobs hold the certificate and none of these values.
+    // The signing jobs may sign and get none of these values.
     for (const step of steps.filter((s) => s.includes('--bundle-only'))) assert.doesNotMatch(step, /GIROVO_OFFICIAL_JSON/);
   }
 });
