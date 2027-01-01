@@ -317,7 +317,7 @@ fn mt_media_is_known_by_its_thumbprint_alone() {
   const REVOKED: i32 = 0x800B_010C_u32 as i32;
   const NO_SIGNATURE: i32 = 0x800B_0100_u32 as i32;
   const OFFLINE: i32 = 0x800B_010E_u32 as i32;
-  let mt = Some(crate::publisher_cert::identity::THUMBPRINT);
+  let mt = Some(super::mt_media::THUMBPRINT);
   let other = Some([7u8; 20]);
   // Not installed on this machine: the chain ends in an untrusted root, still MT-Media.
   assert_eq!(classify(UNTRUSTED_ROOT, mt), Kind::Mtmedia);
@@ -332,14 +332,14 @@ fn mt_media_is_known_by_its_thumbprint_alone() {
 }
 
 /// A program Girovo's release signs with MT-Media (GIROVO_SIGNED_EXE, else an
-/// installed Girovo's girovo-cert.exe). Only read, never started; skipped
+/// installed Girovo's girovo-update.exe). Only read, never started; skipped
 /// where there is none.
 #[cfg(windows)]
 #[test]
 fn a_program_signed_by_mt_media_is_mtmedia() {
   let candidate = std::env::var_os("GIROVO_SIGNED_EXE")
     .map(std::path::PathBuf::from)
-    .or_else(|| std::env::var_os("LOCALAPPDATA").map(|d| std::path::Path::new(&d).join(r"Programs\Girovo\girovo-cert.exe")));
+    .or_else(|| std::env::var_os("LOCALAPPDATA").map(|d| std::path::Path::new(&d).join(r"Programs\Girovo\girovo-update.exe")));
   let Some(exe) = candidate.filter(|p| p.is_file()) else {
     eprintln!("no MT-Media-signed program here, skipped");
     return;
@@ -347,7 +347,7 @@ fn a_program_signed_by_mt_media_is_mtmedia() {
   let (publisher, _) = super::signature::publisher_and_name(&exe);
   assert_eq!(publisher.kind, Kind::Mtmedia, "{publisher:?}");
   assert_eq!(publisher.name.as_deref(), Some("MT-Media"));
-  assert_eq!(publisher.thumbprint.as_deref(), Some(crate::publisher_cert::identity::THUMBPRINT_HEX));
+  assert_eq!(publisher.thumbprint, Some(super::mt_media::hex(&super::mt_media::THUMBPRINT)));
 }
 
 #[cfg(windows)]

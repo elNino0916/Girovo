@@ -25,18 +25,15 @@ fn main() {
   // girovo-update.exe (update-helper/, docs/updater-v2.md step 4): built here
   // so it is there before tauri-build looks for it (official/windows.conf.json
   // externalBin), into binaries/ under the name Tauri expects.
-  // girovo-cert.exe (cert-helper/, docs/mt-media-code-signing.md) likewise:
-  // the MT-Media certificate in and out of the machine's trust stores.
   // girovo-mcp (mcp-helper/, docs/girovo-api.md phase 3), on Windows and
   // Linux: the MCP server an AI assistant starts, a client of the Girovo API.
   let os = std::env::var("CARGO_CFG_TARGET_OS");
-  // A source build has neither of the first two (no updates, no MT-Media
-  // certificate), and its MCP helper has a name of its own.
+  // A source build has no update program (no updates), and its MCP helper has
+  // a name of its own.
   if os.as_deref() == Ok("windows") && official.is_some() {
     // The update program takes this one in as its own module.
     println!("cargo:rerun-if-changed=src/updater/shared.rs");
     build_helper("update-helper", "girovo-update", "girovo-update", "official");
-    build_helper("cert-helper", "girovo-cert", "girovo-cert", "official");
   }
   if os.as_deref() == Ok("windows") || os.as_deref() == Ok("linux") {
     let (name, build) = if official.is_some() { ("girovo-mcp", "official") } else { ("eigener-build-mcp", "source") };
@@ -117,15 +114,15 @@ fn merge(into: &mut Value, from: Value) {
   }
 }
 
-/// Builds one of the small helper crates (update-helper/, cert-helper/,
-/// mcp-helper/) in release (its own target folder, so this build's lock is not
-/// in the way) and copies it to binaries/<name>-<target>(.exe), the name Tauri
+/// Builds one of the small helper crates (update-helper/, mcp-helper/) in
+/// release (its own target folder, so this build's lock is not in the way)
+/// and copies it to binaries/<name>-<target>(.exe), the name Tauri
 /// expects. `build` (official or source) is what the helper itself goes by.
 fn build_helper(dir: &str, exe: &str, name: &str, build: &str) {
   let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
   // Only what the helper has: Cargo counts a watched path that does not exist
   // as changed, which reran this script (and rebuilt Girovo) on every build.
-  for watched in ["src", "fonts", "Cargo.toml", "Cargo.lock", "app.manifest", "build.rs", "MT-Media-CodeSigning.cer"] {
+  for watched in ["src", "fonts", "Cargo.toml", "Cargo.lock", "app.manifest", "build.rs"] {
     if root.join(dir).join(watched).exists() {
       println!("cargo:rerun-if-changed={dir}/{watched}");
     }

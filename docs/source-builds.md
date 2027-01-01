@@ -13,7 +13,7 @@ plus a few private values that are not in this repository.
 | Bank and shop logos from Brandfetch | yes | only with your own client ID |
 | Error reports and usage data | as the README's [Telemetry](../README.md#telemetry) says | none, the code never starts |
 | Updates | yes | never looks for any, and no release installs over it |
-| MT-Media certificate, "Neu in Girovo", sponsor link | yes | no |
+| "Neu in Girovo", sponsor link | yes | no |
 | Windows data folder | `%APPDATA%\Girovo` | `%APPDATA%\Eigener Build` |
 | Linux data folder | `~/.config/Girovo` | `~/.config/Eigener Build` |
 | Desktop identifier | `de.elnino0916.sooskasse-fints` | `local.eigenerbuild.fints` |

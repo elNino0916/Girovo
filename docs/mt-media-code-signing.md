@@ -1,9 +1,9 @@
 # MT-Media code signing
 
 Girovo's Windows programs are signed with MT-Media's own code-signing
-certificate. This page covers what that certificate is, what installing it
-on a PC changes, how builds get signed and what to do when it expires or
-leaks.
+certificate. This page covers what that certificate is, how to take it off a
+PC that has it installed, how builds get signed and what to do when it
+expires or leaks.
 
 ## The certificate
 
@@ -18,7 +18,8 @@ leaks.
 | Fingerprint (SHA-256) | `0F12F14D595982FF1B017F860169A51EBD464CEAA60230E04192B7E2E0895AB5` |
 
 The public part is in the repository at
-`src-tauri/cert-helper/MT-Media-CodeSigning.cer` and compiled into Girovo.
+`src-tauri/signing/MT-Media-CodeSigning.cer`. Girovo knows it by its
+thumbprint (`src-tauri/src/api/mt_media.rs`).
 The private key (`MT-Media-CodeSigning.pfx`) exists in two places only: the
 owner's PC (`Cert:\CurrentUser\My`, plus a password-protected backup outside
 the repository) and the `signing` environment on GitHub. It must never be in
@@ -32,78 +33,36 @@ A certificate from a public certification authority would be trusted by
 every Windows PC without any installing, but it needs a verified company
 and costs money every year. MT-Media issued this one itself. Windows
 therefore trusts it only on PCs where someone installed it on purpose. On
-every other PC a signed Girovo shows the signature in the file's
+every other PC, a signed Girovo shows the signature in the file's
 properties, but Windows reports the publisher as unverified.
 
 Because the certificate is an end entity and allows Code Signing only,
 putting it into the trusted root store does not let it vouch for other
 certificates: what it can sign is code, with this one key.
 
-## Installing it (optional)
+## Girovo no longer installs it
 
-In Girovo on Windows: **Einstellungen → Sicherheit → Signatur →
-MT-Media-Zertifikat → Zertifikat installieren.** The dialog explains
-what installing means and shows the fingerprint. After the confirmation
-Windows asks for administrator rights (UAC), and `girovo-cert.exe` adds the
-certificate to:
+Up to 7.2, Einstellungen → Sicherheit → Signatur could put the certificate
+into `LocalMachine\Root` and `LocalMachine\TrustedPublisher` through a small
+program of its own, `girovo-cert.exe`. Both are gone: an antivirus product
+flagged that program (`Gen:Variant.Fugrafa.379584`, 2027-01-01). The installer
+deletes `girovo-cert.exe` from an earlier version's folder
+(`src-tauri/windows/installer-hooks.nsh`).
 
-- `LocalMachine\Root`, so the signature's chain ends in a trusted root;
-- `LocalMachine\TrustedPublisher`, so Windows treats MT-Media as a trusted publisher.
+Girovo works the same with and without the certificate. SmartScreen and
+antivirus products judge by reputation and their own rules, not by a
+self-signed certificate.
 
-Both stores belong to the whole machine, so the certificate applies to every
-user of that PC. Girovo then reads the stores again and reports success only
-when Windows confirms the certificate is there and trusted for code signing.
+### Removing it from a PC
 
-What changes afterwards:
-
-- The file properties of Girovo's programs show a valid MT-Media signature.
-- The download warning ("Open File – Security Warning") names MT-Media as the publisher.
-- A signed program that asks for administrator rights shows "Verified
-  publisher: MT-Media" in its UAC prompt. Girovo itself installs per user
-  and never asks, so the UAC prompt you are most likely to see it in is
-  the one for removing the certificate again.
-
-What does not change: SmartScreen and antivirus products judge by
-reputation and their own rules, not by a self-signed certificate. They may
-still warn about or flag Girovo.
-
-Girovo never installs the certificate by itself, neither during setup nor
-during an update.
-
-### Removing it
-
-The same page: **Zertifikat entfernen.** Windows asks for administrator
-rights, and `girovo-cert.exe` deletes the certificate with exactly this
-thumbprint from both stores. No other certificate is touched. Girovo keeps
-working as before. Windows just stops recognising MT-Media as the publisher.
-
-By hand, in an elevated PowerShell:
+An update to Girovo leaves an installed certificate where it is. To remove it,
+in an elevated PowerShell:
 
 ```powershell
-$t = '07995B7408F1482085F8DC239DEC4294F0CAF149'
-Remove-Item "Cert:\LocalMachine\Root\$t", "Cert:\LocalMachine\TrustedPublisher\$t"
+'Root', 'TrustedPublisher' | ForEach-Object { "Cert:\LocalMachine\$_\07995B7408F1482085F8DC239DEC4294F0CAF149" } | Where-Object { Test-Path $_ } | Remove-Item
 ```
 
-### What the status means
-
-| Status | Meaning |
-|---|---|
-| Optional, damit Windows MT-Media als Herausgeber erkennt | in neither store (the dialog says "Zertifikat nicht installiert") |
-| Installiert, Windows vertraut MT-Media | in both stores, and Windows builds a valid chain for code signing |
-| Installiert, aber Windows vertraut ihm nicht | in only one store, in a Disallowed store, or Windows rejects the chain |
-| Abgelaufen | the certificate's validity has ended |
-| Ein anderes MT-Media-Zertifikat ist installiert | a certificate named MT-Media with another thumbprint is installed and this one is not |
-
-### How the helper is kept small and strict
-
-`girovo-cert.exe` (`src-tauri/cert-helper`) is a separate program of about
-120 KB, with no window and no Tauri. Its manifest asks for administrator
-rights, so Windows always shows UAC before it runs. It takes one word,
-`install` or `remove`, and no path. The certificate bytes are compiled in
-and must pass `identity::check` first: exact thumbprint, exact subject,
-Code Signing as the only extended use, end entity. It never touches a
-private key, never changes a Windows setting and reports only an exit code.
-Girovo then reads the stores itself (`src-tauri/src/publisher_cert.rs`).
+This deletes the certificate with exactly this thumbprint and no other.
 
 ## Signing builds
 
@@ -118,7 +77,7 @@ Every file gets one line in `dist/signing-log.jsonl` with its name, SHA-256,
 thumbprint, publisher, result and timestamp.
 
 What gets signed, in order: `Girovo.exe`, `girovo-update.exe`,
-`girovo-cert.exe` and the uninstaller, before NSIS packs them; then the
+`girovo-mcp.exe` and the uninstaller, before NSIS packs them; then the
 installer `Girovo-<version>-Setup.exe`. Tauri's bundler does this through
 its `signCommand`, which `scripts/dist-desktop.mjs --sign` hands to it in a
 temporary config file. The committed `tauri.conf.json` never signs, so a
@@ -137,7 +96,7 @@ node scripts/sign-windows.mjs --verify dist/release-7.0.0   # check them, sign n
 
 `--sign` and `--verify` accept only Girovo's own file names
 (`Girovo-*-Setup.exe`, `Girovo*.msi`, `Girovo.exe`, `girovo-update.exe`,
-`girovo-cert.exe`) in the folders you give. Everything else in those folders
+`girovo-mcp.exe`) in the folders you give. Everything else in those folders
 is left alone. Tauri's `signCommand` signs only files inside this checkout,
 the temp folder (the uninstaller) and Tauri's own NSIS folder.
 
@@ -227,23 +186,18 @@ stay valid after it, because each carries an RFC 3161 timestamp. Before it
 expires:
 
 1. Make a new certificate (same subject, RSA 3072, Code Signing, end entity).
-2. Put its `.cer` at `src-tauri/cert-helper/MT-Media-CodeSigning.cer` and
-   update `THUMBPRINT`, `THUMBPRINT_HEX` and `SHA256_HEX` in
-   `cert-helper/src/identity.rs`, `THUMBPRINT` in `scripts/sign-windows.mjs`
+2. Put its `.cer` at `src-tauri/signing/MT-Media-CodeSigning.cer` and update
+   `THUMBPRINT` in `src-tauri/src/api/mt_media.rs`, `scripts/sign-windows.mjs`
    and `scripts/ci-signing-cert.ps1`.
-3. Add the old thumbprint to `EARLIER` in `identity.rs`. Installing the new
-   certificate then removes the old one, and only that one.
-4. Replace the two secrets in the `signing` environment and the certificate
+3. Replace the two secrets in the `signing` environment and the certificate
    in `CurrentUser\My`.
-5. PCs with the old certificate see "Ein anderes MT-Media-Zertifikat ist
-   installiert" or "Abgelaufen" and can install the new one from the same page.
 
 ## If the private key leaks
 
 1. Delete the two secrets from the `signing` environment at once, and the
    certificate from `CurrentUser\My` on every machine that has it.
-2. Tell users who installed the certificate to remove it (Einstellungen →
-   Sicherheit, or the PowerShell lines above), say why on girovo.de, and
+2. Tell users who installed the certificate to remove it (the PowerShell
+   line above), say why on girovo.de, and
    ship a release that marks the old certificate as no longer trusted.
 3. Make a new certificate as under renewal, and sign the next release with it.
 4. Anything signed with the old key after the leak must be treated as not
