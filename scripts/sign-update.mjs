@@ -85,7 +85,7 @@ export function openKeyFile(keyFile, password) {
 }
 
 /** Asks for a line on the terminal without showing what is typed. */
-function askHidden(question) {
+export function askHidden(question) {
   return new Promise((resolve, reject) => {
     const stdin = process.stdin;
     if (!stdin.isTTY) {
