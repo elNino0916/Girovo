@@ -177,7 +177,9 @@ on with a partial costs less than the differential download, it goes on.
 - **Nightlies:** `nightly.yml` (on main) builds and signs the manifest in its
   publish job when the branch has `scripts/sign-update.mjs`, then checks the
   signature before the checksums; it uploads both with the other files.
-- **Stable releases:** after the files are collected in `dist/release-X/`:
+- **Stable releases:** GitHub does it (docs/release-on-github.md): the release
+  run signs the manifest with a copy of the stable key and makes the draft. By
+  hand, after the files are collected in `dist/release-X/`:
 
   ```
   node scripts/update-manifest.mjs dist/release-X --version X --notes dist/release-X/release-notes-X.md
