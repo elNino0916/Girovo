@@ -602,7 +602,9 @@ The desktop app updates itself from this repository's
   to download the new file from.
 - After the update the app says so once, with the release notes.
 
-**Publishing a release** the updater picks up needs nothing beyond what
+**Publishing a release:** Girovo's stable releases are made on GitHub
+([docs/release-on-github.md](docs/release-on-github.md)). By hand, a release
+the updater picks up needs nothing beyond what
 `npm run desktop:dist` produces: create a normal GitHub release (not a draft,
 not a pre-release — a pre-release, tagged `X.Y.Z-preview.N`, reaches only the
 copies on the "6.0-Vorschau" channel; android/README.md has its Android

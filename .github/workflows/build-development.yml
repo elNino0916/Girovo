@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Build the version in package.json as it is, without the -dev suffix (release artifacts)
+        description: Make the release of the version in package.json, signed, as a draft (main only; waits for two approvals, publishes nothing)
         type: boolean
         default: false
       sign:
@@ -25,7 +25,8 @@ jobs:
   # programs, sign-windows packs and signs them in the `signing` environment,
   # which waits for the owner's approval. Both only from main. Development
   # builds of every push stay unsigned. This workflow publishes nothing: what
-  # it makes are artifacts of the run.
+  # it makes are artifacts of the run and, with release=true, a draft of the
+  # release with all its files (docs/release-on-github.md).
   build-windows:
     name: Windows installer build
     runs-on: windows-latest
@@ -48,6 +49,11 @@ jobs:
       - name: Is the signing identity filled in?
         if: inputs.release || inputs.sign
         run: node scripts/artifact-signing.mjs identity
+      - name: May this version be released?
+        if: inputs.release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release-draft.mjs plan
 
       - name: Set development version
         id: version
@@ -297,7 +303,7 @@ jobs:
           retention-days: 14
 
   build-android:
-    name: Android APK (GitHub build, debug-signed)
+    name: ${{ inputs.release && 'Android APK and bundle build' || 'Android APK (GitHub build, debug-signed)' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -341,14 +347,135 @@ jobs:
           ONNXRUNTIME_NODE_INSTALL: skip
 
       - name: Build APK
+        if: ${{ !inputs.release }}
         env:
           GIROVO_OFFICIAL_JSON: ${{ secrets.GIROVO_OFFICIAL_JSON }}
         run: node scripts/build-android.mjs --flavor github
 
+      # A release's files leave this job unsigned: npm's and Gradle's packages
+      # run here, so the key is not. sign-release signs them.
+      - name: Build the release's APK and bundle, unsigned
+        if: inputs.release
+        env:
+          GIROVO_OFFICIAL_JSON: ${{ secrets.GIROVO_OFFICIAL_JSON }}
+        run: |
+          node scripts/build-android.mjs --official --release --unsigned --flavor github
+          node scripts/build-android.mjs --official --release --unsigned --flavor play
+      - name: Upload them for signing
+        if: inputs.release
+        uses: actions/upload-artifact@v4
+        with:
+          name: Girovo-${{ steps.version.outputs.version }}-android-unsigned
+          path: |
+            dist/*-android-unsigned.apk
+            dist/*-play-unsigned.aab
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Upload development artifact
+        if: ${{ !inputs.release }}
         uses: actions/upload-artifact@v4
         with:
           name: Girovo-${{ steps.version.outputs.version }}-android
           path: android/app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+  # The Android files and the update manifest of a release, signed with
+  # Girovo's own keys (docs/release-on-github.md). They are secrets of the
+  # environment `release-signing`, which lets in main alone and waits for an
+  # approval. This job builds nothing and may not write to the repository. It
+  # installs the locked packages without running their scripts, before any key
+  # is there, and only the two signing steps see one.
+  sign-release:
+    name: Android and update, signed
+    needs: [build-windows, sign-windows, build-linux, build-android]
+    if: inputs.release
+    runs-on: ubuntu-latest
+    environment: release-signing
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.build-windows.outputs.version }}
+    steps:
+      - name: Only a commit of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::signing runs start from main, not $GITHUB_REF"; exit 1; }
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$SHA?per_page=1" --jq .status)
+          case "$status" in identical|behind) ;; *) echo "::error::$SHA is not on main ($status): not signed"; exit 1 ;; esac
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: The locked packages, none of their scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: 'Girovo-${{ needs.build-windows.outputs.version }}-{windows,linux,android-unsigned}'
+          path: release
+          merge-multiple: true
+      - name: APK and bundle, signed with the app key
+        env:
+          GIROVO_ANDROID_KEYSTORE_BASE64: ${{ secrets.GIROVO_ANDROID_KEYSTORE_BASE64 }}
+          GIROVO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.GIROVO_ANDROID_KEYSTORE_PASSWORD }}
+          GIROVO_ANDROID_KEY_ALIAS: ${{ secrets.GIROVO_ANDROID_KEY_ALIAS }}
+          GIROVO_ANDROID_KEY_PASSWORD: ${{ secrets.GIROVO_ANDROID_KEY_PASSWORD }}
+        run: node scripts/sign-android.mjs release --version "$VERSION"
+      - name: Update manifest
+        run: node scripts/update-manifest.mjs release --version "$VERSION" --notes "docs/release-notes/$VERSION.md"
+      - name: Update manifest, signed with the stable key
+        env:
+          GIROVO_STABLE_SIGNING_KEY: ${{ secrets.GIROVO_STABLE_SIGNING_KEY }}
+        run: node scripts/sign-update.mjs sign release/girovo-update.json --key-env GIROVO_STABLE_SIGNING_KEY
+      - name: All nine files, as the manifest says?
+        run: node scripts/release-draft.mjs files release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Girovo-${{ needs.build-windows.outputs.version }}-signed
+          path: |
+            release/*-android.apk
+            release/*-play.aab
+            release/*-Updater.exe
+            release/girovo-update.json
+            release/girovo-update.json.sig
+          if-no-files-found: error
+          retention-days: 14
+
+  # The draft, in a job that may write to the repository and has no key. A
+  # person publishes it: that starts the stores' workflows.
+  draft-release:
+    name: Draft of the release
+    needs: [build-windows, sign-release]
+    if: inputs.release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: The locked packages, none of their scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: 'Girovo-${{ needs.build-windows.outputs.version }}-{windows,linux,signed}'
+          path: release
+          merge-multiple: true
+      - name: The draft, with all nine files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-draft.mjs create release
