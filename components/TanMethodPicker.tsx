@@ -130,7 +130,7 @@ export function TanMethodChoice({
             {tm.chooseDeviceText}
             <span className="mt-1 block text-ink-3">{tm.method(selectedMethod!.name)}</span>
           </Heading>
-          <ul className="mt-6 flex flex-col gap-1">
+          <ul data-options className="mt-6 flex flex-col gap-1">
             {mediaChoice!.map((name) => (
               <li key={name}>
                 <OptionRow
@@ -182,7 +182,7 @@ export function TanMethodChoice({
           <Heading refEl={headingRef} title={tm.title}>
             {tm.choose}
           </Heading>
-          <ul className="mt-6 flex flex-col gap-1">
+          <ul data-options className="mt-6 flex flex-col gap-1">
             {rows.map((r) => (
               <li key={r.key}>
                 <OptionRow

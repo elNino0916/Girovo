@@ -1,7 +1,7 @@
 <p align="center">
   <img
-    width="1024" height="500"
-    src="https://github.com/user-attachments/assets/d626f5b4-e15e-48a5-86e1-7aeda2681ad0"
+    width="700" height="355"
+    src="https://github.com/user-attachments/assets/c96bb1b4-d2d3-4b9f-8b25-e9a602494943"
     alt="Image"
   />
 </p>
@@ -106,7 +106,12 @@ optisch (flicker code), chipTAN QR, photoTAN, chipTAN manuell and smsTAN.
   approval) and says what is new as the system's notification: "2 neue
   Umsätze bei Sparkasse", with the amounts unless switched off; Android's lock
   screen shows only "Neue Umsätze". The first check of an account only learns
-  what is there; bookings already shown in the app count as seen. For this
+  what is there; bookings already shown in the app count as seen. *Was Girovo
+  meldet* picks what is told: every booking, vorgemerkte ones before they book
+  (asked for only where the bank wants no approval for them), transfers, dearer contracts,
+  regular income, a balance below a limit, and expected bookings of *Verträge
+  & Abos* the day before (on the iPhone planned with iOS for nine in the
+  morning, since iOS may leave a check out for days). For this
   the PINs of the banks it was turned on for are kept in one sealed box whose
   key comes from a secret the system protects — DPAPI or the keyring on the
   desktop, an Android Keystore key on the phone — and from nothing else:
@@ -545,7 +550,8 @@ The desktop app updates itself from this repository's
   offered on the *Nightly* update channel: the time orders it among the
   nightlies (and after the earlier ones named `-preview.<time>` and the
   hand-made `-preview.N`), before the release itself; the commit names it.
-  Run it by hand from the Actions tab too. There is no Android nightly,
+  Run it by hand from the Actions tab too; with `sign` ticked, the Windows
+  installer is signed (`docs/mt-media-code-signing.md`). There is no Android nightly,
   because the release key is not on GitHub.
 - **Only through the start window, and only when asked** (the installed
   Windows app): a version found while the app runs shows up under
@@ -764,6 +770,18 @@ desktop app's rules ([Telemetry](#telemetry); `mobile/bridges/telemetry.ts`).
 How it is built, signed and published —
 and what Google Play asks of an app like this — is in
 [android/README.md](android/README.md).
+
+## iPhone app
+
+The same app for the iPhone (iOS 17 and later), built like the Android one: the
+page in a web view, the route handlers beside it, the bank reached directly.
+Face ID instead of the fingerprint, Apple Intelligence instead of Gemini Nano,
+and iOS decides when the check for new Umsätze runs. What differs, how it is
+built and what the App Store asks is in [ios/README.md](ios/README.md).
+
+```bash
+npm run ios:build    # on a Mac; elsewhere the page alone, then ios/remote.sh <mac>
+```
 
 ## FinTS product registration (important)
 

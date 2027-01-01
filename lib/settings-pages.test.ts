@@ -8,8 +8,8 @@ import { PAGE_CLUSTERS, PAGE_OF, PAGE_ORDER, hasUpdateRows, isSettingsPage, page
 // out: a new target without a page fails to compile in PAGE_OF, one missing here fails below.
 const TARGETS: readonly SettingsTarget[] = [
   'language', 'theme', 'color', 'black', 'idle', 'categories', 'logos', 'usage', 'device', 'data', 'keep', 'backup', 'updates',
-  'channel', 'early', 'fromFile', 'loginBalances', 'loginBookings', 'keepBalances', 'alerts', 'ask', 'publisher',
-  'askTone', 'askLength', 'askName', 'lastBooking',
+  'channel', 'early', 'fromFile', 'loginBalances', 'loginBookings', 'keepBalances', 'alerts', 'ask',
+  'askTone', 'askLength', 'askName', 'lastBooking', 'glance',
 ];
 
 test('every setting the search opens lives on a page that exists', () => {
@@ -20,7 +20,7 @@ test('every setting the search opens lives on a page that exists', () => {
 test('the pages come in four clusters, each page once', () => {
   assert.deepEqual(PAGE_CLUSTERS.map((c) => [...c]), [
     ['ask', 'api'],
-    ['security', 'notifications'],
+    ['security', 'notifications', 'glance'],
     ['accounts', 'devices'],
     ['appearance', 'updates', 'about'],
   ]);

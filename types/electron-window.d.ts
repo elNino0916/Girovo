@@ -160,26 +160,6 @@ export type ModulesStatus = {
   modules: ModuleInUse[];
 };
 
-/** What src-tauri/src/publisher_cert.rs reads from the machine's trust stores. */
-export type PublisherCertStatus = {
-  available: boolean;
-  state: 'notInstalled' | 'trusted' | 'invalid' | 'expired' | 'mismatch';
-  publisher: string;
-  subject: string;
-  thumbprint: string;
-  sha256: string;
-  /** "2028-11-14" (UTC). */
-  validUntil: string;
-  inRoot: boolean;
-  inTrustedPublisher: boolean;
-};
-
-export type PublisherCertAnswer = {
-  result: 'done' | 'canceled' | 'refused' | 'failed' | 'unavailable';
-  status: PublisherCertStatus;
-  code?: number;
-};
-
 declare global {
   /** The desktop app's updater as src-tauri/src/updater reports it. */
   type ElectronUpdatePhase = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'installing';
@@ -549,13 +529,6 @@ declare global {
       remove: (id: string) => Promise<ModulesStatus>;
       /** One file of a module in use, checked against its signed manifest. Rejects with the reason's name ("missing", "content", …). */
       read: (id: string, path: string) => Promise<ArrayBuffer>;
-    };
-    /** MT-Media as the publisher (src-tauri/src/publisher_cert.rs), Windows only. */
-    electronPublisherCert?: {
-      status: () => Promise<PublisherCertStatus>;
-      /** Starts girovo-cert.exe elevated (UAC asks); 'done' only once Windows shows the change. */
-      install: () => Promise<PublisherCertAnswer>;
-      remove: () => Promise<PublisherCertAnswer>;
     };
     electronHello?: {
       available: () => Promise<boolean>;

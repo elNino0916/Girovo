@@ -20,6 +20,7 @@ import * as common from './common.ts';
 import * as depot from './depot.ts';
 import * as docs from './docs.ts';
 import * as format from './format.ts';
+import * as glance from './glance.ts';
 import * as history from './history.ts';
 import * as insights from './insights.ts';
 import * as orders from './orders.ts';
@@ -35,12 +36,13 @@ import * as tax from './tax.ts';
 import * as transactions from './transactions.ts';
 import * as transfer from './transfer.ts';
 import type { Locale } from '../locale.ts';
-import { IS_ANDROID } from '../../platform.ts';
+import { IS_ANDROID, IS_IOS } from '../../platform.ts';
 import { OFFICIAL, SOURCE_NAME } from '../../edition.ts';
+import { forIphone, iphoneWords } from './ios.ts';
 import { onPhone } from './phone.ts';
 import { renamed } from './source-name.ts';
 
-const deTexts = {
+export const deTexts = {
   common: common.de,
   format: format.de,
   categories: categories.de,
@@ -69,11 +71,12 @@ const deTexts = {
   plus: plus.de,
   api: api.de,
   profile: profile.de,
+  glance: glance.de,
 };
 
 type Texts = typeof deTexts;
 
-const enTexts: Texts = {
+export const enTexts: Texts = {
   common: common.en,
   format: format.en,
   categories: categories.en,
@@ -102,16 +105,24 @@ const enTexts: Texts = {
   plus: plus.en,
   api: api.en,
   profile: profile.en,
+  glance: glance.en,
 };
 
+// The iPhone says Face ID where Android says Fingerabdruck (ios.ts).
+const deHere = IS_IOS ? forIphone(deTexts, 'de') : deTexts;
+const enHere = IS_IOS ? forIphone(enTexts, 'en') : enTexts;
+
 /** What a source build says about itself stays as written: it names Girovo to say it is not Girovo. */
-const de = { ...(OFFICIAL ? deTexts : renamed(deTexts, SOURCE_NAME)), source: source.de };
+const de = { ...(OFFICIAL ? deHere : renamed(deHere, SOURCE_NAME)), source: source.de };
 
 export type Messages = typeof de;
 
-const en: Messages = { ...(OFFICIAL ? enTexts : renamed(enTexts, SOURCE_NAME)), source: source.en };
+const en: Messages = { ...(OFFICIAL ? enHere : renamed(enHere, SOURCE_NAME)), source: source.en };
 
-// The Android app says "Telefon" where the desktop says "Rechner" (phone.ts).
+// The Android app says "Telefon" where the desktop says "Rechner" (phone.ts), the iPhone app "iPhone" (ios.ts).
+const phoneWords = IS_IOS
+  ? (m: Messages, locale: Locale) => iphoneWords(onPhone(m, locale))
+  : (m: Messages, locale: Locale) => onPhone(m, locale);
 export const MESSAGES: Record<Locale, Messages> = IS_ANDROID
-  ? { de: onPhone(de, 'de'), en: onPhone(en, 'en') }
+  ? { de: phoneWords(de, 'de'), en: phoneWords(en, 'en') }
   : { de, en };

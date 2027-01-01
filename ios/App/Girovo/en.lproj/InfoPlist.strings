@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Face ID opens your saved PIN, so you do not have to type it every time.";
+"NSCameraUsageDescription" = "To scan GiroCodes, invoices and receipts. The pictures stay on your iPhone.";
+"NSLocalNetworkUsageDescription" = "To sync directly with the app on your computer in the same Wi-Fi.";
+"shortcut.transfer" = "Transfer";
+"shortcut.scan" = "Scan GiroCode";
+"shortcut.request" = "Request money";

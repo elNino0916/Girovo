@@ -21,6 +21,7 @@ import telemetry from '../telemetry/telemetry.cjs';
 import { createTelemetry } from '../telemetry/telemetry-sdk.mjs';
 import { CONFIG as config } from 'girovo:config';
 import { OFFICIAL } from '@/lib/edition';
+import { IS_IOS } from '@/lib/platform';
 import { GirovoDevice } from '../native';
 
 type Hub = ReturnType<typeof telemetry.createTelemetryHub>;
@@ -101,15 +102,15 @@ export function startTelemetry(): void {
         key: block.key,
         release: version,
         environment: info.debug || version.includes('-') ? 'development' : 'production',
-        client: 'Girovo Android',
+        client: IS_IOS ? 'Girovo iOS' : 'Girovo Android',
         clientVersion: version,
         anonymousId: false,
         // The page's errors come through its own capture (components/telemetry), scrubbed by the hub.
         captureErrors: false,
       });
-      client.setContext({ osVersion: `Android API ${info.sdk}`, device: 'phone' });
+      client.setContext({ osVersion: IS_IOS ? `iOS ${info.sdk}` : `Android API ${info.sdk}`, device: 'phone' });
       hub = telemetry.createTelemetryHub({ client, ...prefs });
-      hub.event('app_started', { installKind: info.flavor === 'play' ? 'play' : info.flavor === 'fdroid' ? 'fdroid' : 'apk', locale: info.locale });
+      hub.event('app_started', { installKind: info.flavor === 'github' ? 'apk' : info.flavor, locale: info.locale });
     } catch (err) {
       console.warn('[telemetry] unavailable:', err instanceof Error ? err.message : err);
     }

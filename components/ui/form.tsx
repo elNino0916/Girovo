@@ -21,14 +21,18 @@ import { M3eLinearProgressIndicator } from '@m3e/react/progress-indicator';
 import { M3eSelect } from '@m3e/react/select';
 import { M3eSwitch } from '@m3e/react/switch';
 import { useT } from '@/lib/i18n/react';
+import { IS_IOS } from '@/lib/platform';
 import { EyeIcon, EyeOffIcon } from '../icons';
 import { IconButton } from './button';
+import { IosBox, IosCheck, IosField, IosProgress, IosSelect, IosSwitch } from './ios';
 import { cx } from './shared';
 
 type FieldWiring = {
   id: string;
   invalid: boolean;
   required: boolean;
+  /** iOS: the hint's or the error's id. (M3E links its own subscript.) */
+  noteId?: string;
 };
 const FieldContext = createContext<FieldWiring | null>(null);
 
@@ -37,7 +41,7 @@ function useFieldWiring(props: { id?: string; 'aria-describedby'?: string; 'aria
   const invalid = !!props.invalid || props['aria-invalid'] === true || props['aria-invalid'] === 'true' || !!f?.invalid;
   return {
     id: props.id ?? f?.id,
-    'aria-describedby': props['aria-describedby'] || undefined,
+    'aria-describedby': [props['aria-describedby'], f?.noteId].filter(Boolean).join(' ') || undefined,
     'aria-invalid': invalid || undefined,
     'aria-required': f?.required || undefined,
   };
@@ -91,9 +95,10 @@ export function Field({
   // that also carries something (a counter, a link) keeps the label above
   // the field, and the field goes without one.
   const floating = !labelHidden && !trailing;
+  const noteId = IS_IOS && (error || hint) ? `${id}-note` : undefined;
   const wiring = useMemo<FieldWiring>(
-    () => ({ id, invalid: !!error, required: !!required }),
-    [id, error, required],
+    () => ({ id, invalid: !!error, required: !!required, noteId }),
+    [id, error, required, noteId],
   );
   const labelText = (
     <>
@@ -102,6 +107,22 @@ export function Field({
     </>
   );
 
+  if (IS_IOS) {
+    return (
+      <IosField
+        id={id}
+        label={labelText}
+        note={noteId ? { id: noteId, text: error || hint } : undefined}
+        error={!!error}
+        required={required}
+        trailing={trailing}
+        labelHidden={labelHidden}
+        className={className ?? 'mb-4'}
+      >
+        <FieldContext.Provider value={wiring}>{children}</FieldContext.Provider>
+      </IosField>
+    );
+  }
   return (
     <div className={cx('flex flex-col gap-1.5', className ?? 'mb-4')}>
       {!floating && (
@@ -132,13 +153,21 @@ export function Field({
 
 /**
  * A control inside M3E's form field: on its own a form field of its own, in
- * a Field the Field's. `slots` are the form field's other children (prefix,
- * suffix), handed over as siblings of the control, as M3E reads them.
+ * a Field the Field's. What leads and trails goes in as siblings of the
+ * control (prefix, suffix), as M3E reads them.
  */
 function InFormField({
-  control, slots, invalid, dense, className,
-}: { control: ReactNode; slots?: ReactNode; invalid: boolean; dense?: boolean; className?: string }) {
-  if (useContext(FieldContext)) {
+  control, leading, trailing, invalid, dense, className,
+}: { control: ReactNode; leading?: ReactNode; trailing?: ReactNode; invalid: boolean; dense?: boolean; className?: string }) {
+  const inField = !!useContext(FieldContext);
+  if (IS_IOS) return <IosBox leading={leading} trailing={trailing} invalid={invalid} dense={dense} className={className}>{control}</IosBox>;
+  const slots = (
+    <>
+      {leading && <span slot="prefix" aria-hidden className="flex items-center text-ink-3">{leading}</span>}
+      {trailing && <span slot="suffix" className="flex items-center">{trailing}</span>}
+    </>
+  );
+  if (inField) {
     return (
       <>
         {slots}
@@ -191,9 +220,10 @@ export function focusOnceDrawn(el: HTMLElement | null | undefined, still: () => 
 export function useFocusWhenDrawn(ref: RefObject<HTMLInputElement | null>, when?: unknown) {
   useEffect(() => {
     const frame = ref.current?.closest<HTMLElement & { updateComplete?: Promise<unknown> }>('m3e-form-field');
-    if (!frame) return;
+    // iOS's fields are there as soon as they are on the page.
+    if (!frame && !(IS_IOS && ref.current)) return;
     let live = true;
-    void Promise.resolve(frame.updateComplete).then(() => requestAnimationFrame(() => {
+    void Promise.resolve(frame?.updateComplete).then(() => requestAnimationFrame(() => {
       if (live) ref.current?.focus({ preventScroll: true });
     }));
     return () => {
@@ -226,12 +256,8 @@ export function Input({ className, invalid, leading, trailing, containerClassNam
     <InFormField
       invalid={!!wiring['aria-invalid']}
       className={containerClassName}
-      slots={(
-        <>
-          {leading && <span slot="prefix" aria-hidden className="flex items-center text-ink-3">{leading}</span>}
-          {trailing && <span slot="suffix" className="flex items-center">{trailing}</span>}
-        </>
-      )}
+      leading={leading}
+      trailing={trailing}
       control={<input {...rest} {...wiring} ref={ownRef} className={className} />}
     />
   );
@@ -249,6 +275,13 @@ export function PasswordInput({ concealed, disabled, readOnly, ...rest }: Omit<I
   useEffect(() => {
     if (concealed) setShown(false);
   }, [concealed]);
+  // An iPhone that is put away does not come back with the PIN on the screen.
+  useEffect(() => {
+    if (!IS_IOS || !shown) return;
+    const hide = () => document.hidden && setShown(false);
+    document.addEventListener('visibilitychange', hide);
+    return () => document.removeEventListener('visibilitychange', hide);
+  }, [shown]);
   const visible = shown && !concealed;
   return (
     <Input
@@ -333,6 +366,25 @@ export function Select({
   ref, id, name, value, onChange, disabled, invalid, dense, containerClassName, className, children, ...aria
 }: SelectProps) {
   const wiring = useFieldWiring({ id, 'aria-describedby': aria['aria-describedby'], invalid });
+  if (IS_IOS) {
+    return (
+      <IosSelect
+        {...wiring}
+        ref={ref}
+        name={name}
+        value={value}
+        disabled={disabled}
+        aria-label={aria['aria-label']}
+        invalid={!!wiring['aria-invalid']}
+        dense={dense}
+        boxClassName={containerClassName}
+        className={className}
+        onChange={(e) => onChange?.({ target: { value: e.currentTarget.value }, currentTarget: { value: e.currentTarget.value } })}
+      >
+        {children}
+      </IosSelect>
+    );
+  }
   return (
     <InFormField
       invalid={!!wiring['aria-invalid']}
@@ -415,18 +467,22 @@ export function Checkbox({
   const boxId = id ?? `cb${auto}`;
   const descId = description ? `${boxId}-desc` : undefined;
   return (
-    <span className={cx('inline-flex items-start gap-1 text-[15px] leading-snug text-ink', disabled && 'opacity-55', className)}>
-      {/* The box is 18px in a 40px state layer: pulled up and in, its
-          middle stays on the label's first line and its edge on the text's. */}
-      <M3eCheckbox
-        id={boxId}
-        name={name}
-        checked={checked}
-        disabled={!!disabled}
-        aria-describedby={descId}
-        className="-my-2.5 -ml-2.5 shrink-0"
-        onChange={(e: Event) => onChange?.({ target: { checked: !!(e.currentTarget as unknown as { checked: boolean }).checked } })}
-      />
+    <span className={cx('inline-flex items-start text-[15px] leading-snug text-ink', IS_IOS ? 'gap-3' : 'gap-1', disabled && 'opacity-55', className)}>
+      {IS_IOS ? (
+        <IosCheck id={boxId} name={name} checked={checked} disabled={!!disabled} aria-describedby={descId} onChange={(next) => onChange?.({ target: { checked: next } })} />
+      ) : (
+        // The box is 18px in a 40px state layer: pulled up and in, its
+        // middle stays on the label's first line and its edge on the text's.
+        <M3eCheckbox
+          id={boxId}
+          name={name}
+          checked={checked}
+          disabled={!!disabled}
+          aria-describedby={descId}
+          className="-my-2.5 -ml-2.5 shrink-0"
+          onChange={(e: Event) => onChange?.({ target: { checked: !!(e.currentTarget as unknown as { checked: boolean }).checked } })}
+        />
+      )}
       <span className="min-w-0 py-px">
         <label htmlFor={boxId} className={cx('block', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>{label}</label>
         {description && <span id={descId} className="mt-0.5 block text-[13px] text-ink-3">{description}</span>}
@@ -454,8 +510,18 @@ export function Switch({
   const switchId = id ?? `sw${auto}`;
   const descId = description ? `${switchId}-desc` : describedBy;
   // M3E's switch (@m3e/web switch): the M3 track and handle, the check in
-  // the handle while on, the handle growing while pressed.
-  const control = (
+  // the handle while on, the handle growing while pressed. iOS's on an iPhone.
+  const control = IS_IOS ? (
+    <IosSwitch
+      id={switchId}
+      checked={checked}
+      disabled={!!disabled}
+      aria-label={label ? undefined : ariaLabel}
+      aria-describedby={descId}
+      className={label ? undefined : className}
+      onChange={onChange}
+    />
+  ) : (
     <M3eSwitch
       id={switchId}
       icons="selected"
@@ -490,6 +556,7 @@ export function Switch({
 export function Progress({
   value, label, valueText, className,
 }: { value: number; label: string; valueText?: string; className?: string }) {
+  if (IS_IOS) return <IosProgress value={value} label={label} valueText={valueText} className={className} />;
   return (
     <M3eLinearProgressIndicator
       variant="wavy"

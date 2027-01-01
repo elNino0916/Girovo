@@ -53,6 +53,7 @@ function DemoBanner() {
   const t = useT();
   return (
     <div
+      data-demo-banner
       className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bottombar-h)+12px)] z-40 flex justify-center px-4 print:hidden sm:bottom-6"
       style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
     >

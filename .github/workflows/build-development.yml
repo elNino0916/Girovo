@@ -11,16 +11,21 @@ on:
         description: Build the version in package.json as it is, without the -dev suffix (release artifacts)
         type: boolean
         default: false
+      sign:
+        description: Sign the Windows development build through Azure (a test; main only, waits for the approval, publishes nothing)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  # Release runs (release=true) of a commit with scripts/sign-windows.mjs are
-  # signed with the MT-Media certificate (docs/mt-media-code-signing.md): this
-  # job builds the programs, sign-windows packs and signs them in the
-  # `signing` environment, which waits for the owner's approval. Development
-  # builds of every push stay unsigned.
+  # Runs by hand with release=true or sign=true are signed through Azure
+  # Artifact Signing (docs/mt-media-code-signing.md): this job builds the
+  # programs, sign-windows packs and signs them in the `signing` environment,
+  # which waits for the owner's approval. Both only from main. Development
+  # builds of every push stay unsigned. This workflow publishes nothing: what
+  # it makes are artifacts of the run.
   build-windows:
     name: Windows installer build
     runs-on: windows-latest
@@ -29,8 +34,20 @@ jobs:
       version: ${{ steps.version.outputs.version }}
 
     steps:
+      - name: Signed builds only from main
+        if: (inputs.release || inputs.sign) && github.ref != 'refs/heads/main'
+        shell: bash
+        run: |
+          echo "::error::release and sign need a run from main, not $GITHUB_REF"
+          exit 1
+
       - name: Check out source
         uses: actions/checkout@v4
+
+      # Said now, not after the build and the approval.
+      - name: Is the signing identity filled in?
+        if: inputs.release || inputs.sign
+        run: node scripts/artifact-signing.mjs identity
 
       - name: Set development version
         id: version
@@ -70,8 +87,9 @@ jobs:
         # What makes this the official Girovo (docs/source-builds.md). Without the secret this fails here; a fork makes a source build.
         env:
           GIROVO_OFFICIAL_JSON: ${{ secrets.GIROVO_OFFICIAL_JSON }}
+          SIGN: ${{ inputs.release || inputs.sign }}
         run: |
-          if [ "${{ inputs.release }}" = "true" ] && [ -f scripts/sign-windows.mjs ]; then
+          if [ "$SIGN" = "true" ]; then
             node scripts/dist-desktop.mjs --platform win32 --no-bundle
             echo "sign=true" >> "$GITHUB_OUTPUT"
           else
@@ -95,7 +113,6 @@ jobs:
         with:
           name: Girovo-${{ steps.version.outputs.version }}-windows-programs
           path: |
-            package.json
             src-tauri/target/release/Girovo.exe
             src-tauri/binaries/
             src-tauri/onnxruntime/
@@ -103,46 +120,84 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The installer signed with the MT-Media certificate (docs/mt-media-code-signing.md).
-  # The key lives in the `signing` environment, which waits for the owner's
-  # approval and allows main only. This job runs no npm ci and no cargo build,
-  # so no package from either can reach the key: it takes the programs the job
-  # before built, installs the Tauri CLI alone, and lets Tauri sign Girovo.exe,
-  # its helpers and the uninstaller before NSIS packs them, then the installer.
+  # The installer signed through Azure Artifact Signing (docs/mt-media-code-signing.md).
+  # There is no key: GitHub's OIDC token signs this job in to Azure, which lets
+  # in the `signing` environment of this repository alone. The environment
+  # waits for the owner's approval and allows main only, and this is the only
+  # job that may ask for the token. It runs no npm ci and no cargo build: it
+  # takes the programs the job before built, installs the Tauri CLI alone, and
+  # lets Tauri sign Girovo.exe, its helpers and the uninstaller before NSIS
+  # packs them, then the installer. Its actions are pinned to commits. If a
+  # file can't be signed, the job fails; nothing unsigned takes its place.
   sign-windows:
     name: Windows installer, signed
     needs: build-windows
     if: needs.build-windows.outputs.sign == 'true'
     runs-on: windows-latest
     environment: signing
+    permissions:
+      id-token: write
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      # Before anything of the commit runs: signed is only what main holds.
+      - name: Only a commit of main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::signing runs start from main, not $GITHUB_REF"; exit 1; }
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$SHA?per_page=1" --jq .status)
+          case "$status" in identical|behind) ;; *) echo "::error::$SHA is not on main ($status): not signed"; exit 1 ;; esac
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          name: Girovo-${{ needs.build-windows.outputs.version }}-windows-programs
-          path: .
-      - uses: actions/setup-node@v4
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+      # What Microsoft's signing client runs on.
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Girovo-${{ needs.build-windows.outputs.version }}-windows-programs
+          path: ${{ runner.temp }}/programs
+      - name: The programs, and nothing else, from the build job
+        run: node scripts/take-programs.mjs "${{ runner.temp }}/programs"
       - name: The Tauri CLI alone
         shell: bash
+        env:
+          VERSION: ${{ needs.build-windows.outputs.version }}
         run: |
           v=$(node -p "require('./package.json').devDependencies['@tauri-apps/cli']")
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::no exact Tauri CLI version: $v"; exit 1; }
           npm install --prefix "$RUNNER_TEMP/tauri-cli" --ignore-scripts --no-audit --no-fund "@tauri-apps/cli@$v"
           echo "GIROVO_TAURI_CLI=$RUNNER_TEMP/tauri-cli/node_modules/.bin/tauri.cmd" >> "$GITHUB_ENV"
-      - name: Signing certificate
-        shell: pwsh
-        env:
-          MT_MEDIA_PFX_BASE64: ${{ secrets.MT_MEDIA_PFX_BASE64 }}
-          MT_MEDIA_PFX_PASSWORD: ${{ secrets.MT_MEDIA_PFX_PASSWORD }}
-        run: ./scripts/ci-signing-cert.ps1 import
+          npm version "$VERSION" --no-git-tag-version --allow-same-version --ignore-scripts
+      - name: Microsoft's signing client (its hash is pinned)
+        run: node scripts/artifact-signing.mjs install "${{ runner.temp }}/artifact-signing"
+      - name: Is everything there to sign with?
+        run: node scripts/sign-windows.mjs --check
+      # As late as possible: the sign-in must be fresh when the first file is signed.
+      - name: Azure Login
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Installer, signed and checked
         run: node scripts/dist-desktop.mjs --platform win32 --bundle-only --sign
-      - name: Forget the certificate
+      - name: Sign out of Azure
         if: always()
-        shell: pwsh
-        run: ./scripts/ci-signing-cert.ps1 forget
-      - uses: actions/upload-artifact@v4
+        shell: bash
+        run: |
+          az logout || true
+          az account clear
+      - name: Install it here and check every program, the uninstaller too
+        run: node scripts/check-installed.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Girovo-${{ needs.build-windows.outputs.version }}-windows
           path: |
@@ -150,11 +205,12 @@ jobs:
             dist/*-Setup.exe.blockmap
           if-no-files-found: error
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
         with:
           name: Girovo-${{ needs.build-windows.outputs.version }}-windows-signing-log
           path: dist/signing-log.jsonl
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
   build-linux:

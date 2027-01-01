@@ -2,7 +2,8 @@
 // just happened (components/android/review.ts), this keeps count on the phone
 // and, after a good moment, asks Play through ReviewPlugin. lib/play-review.ts
 // has the rule. The Google Play build only — the GitHub build has no Play
-// library, and nothing is kept there — and only on a phone whose integrity
+// library, and nothing is kept there — and the iPhone's, where the App Store's
+// own card is asked for (StoreKit) — and only on a phone whose integrity
 // check found nothing to warn about.
 
 import { integrityWarning, keepsNothing } from '../../lib/device-integrity.ts';
@@ -19,7 +20,7 @@ const BACK_MS = 60_000;
 /** This version where Play may be asked here, null where it may not. Found once per start. */
 let where: Promise<string | null> | null = null;
 const askable = (): Promise<string | null> => (where ??= Promise.all([GirovoDevice.info().catch(() => null), integrity()]).then(
-  ([info, i]) => (info?.flavor === 'play' && i && !integrityWarning(i) && !keepsNothing(i) ? info.versionName : null),
+  ([info, i]) => ((info?.flavor === 'play' || info?.flavor === 'ios') && i && !integrityWarning(i) && !keepsNothing(i) ? info.versionName : null),
 ));
 
 function load(now: number): ReviewState {

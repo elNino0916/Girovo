@@ -42,7 +42,7 @@ import {
   questionTopic,
   type AskAnswer, type AskPeriod, type AskQuery, type NanoReading,
 } from '@/lib/nano-ask';
-import { IS_ANDROID } from '@/lib/platform';
+import { IS_ANDROID, IS_IOS } from '@/lib/platform';
 import { useFints } from '../FintsProvider';
 import { Money } from '../Money';
 import { ArrowRightIcon, BackIcon, CloseIcon, AiMarkIcon, HistoryIcon, PlusIcon, TrashIcon } from '../icons';
@@ -877,10 +877,12 @@ function Thread({ face, onClose }: { face: 'screen' | 'panel'; onClose: () => vo
   };
   // On a phone the thread steps aside for the list an answer opens; the desktop's panel stays beside it.
   const onShown = face === 'screen' ? onClose : () => undefined;
+  const glass = IS_IOS && face === 'screen';
 
   return (
     <section aria-labelledby={titleId} className="flex min-h-0 flex-1 flex-col">
       <header
+        data-ask-bar={face === 'screen' ? '' : undefined}
         className={cx(
           'flex shrink-0 items-center gap-1',
           face === 'screen' ? 'h-[calc(64px+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] pr-1 pl-1' : 'h-14 pr-2 pl-5',
@@ -895,35 +897,38 @@ function Thread({ face, onClose }: { face: 'screen' | 'panel'; onClose: () => vo
         <h2 id={titleId} className={cx('min-w-0 flex-1 truncate text-ink', face === 'screen' ? 'ml-1 text-[22px] leading-7' : 'text-[16px] leading-6 font-medium')}>
           <AiWordmark />
         </h2>
-        <Menu
-          label={words.conversations}
-          placement="bottom-end"
-          trigger={(p) => (
-            <IconButton {...p} size="md" aria-label={words.conversations}>
-              <HistoryIcon size={22} />
+        {/* One capsule of glass on the iPhone, as in the masthead; elsewhere no box of its own. */}
+        <div data-bar-actions={glass ? '' : undefined} className={glass ? 'flex items-center' : 'contents'}>
+          <Menu
+            label={words.conversations}
+            placement="bottom-end"
+            trigger={(p) => (
+              <IconButton {...p} size="md" aria-label={words.conversations}>
+                <HistoryIcon size={22} />
+              </IconButton>
+            )}
+          >
+            {s.conversations.length === 0
+              ? <MenuItem disabled onSelect={() => undefined}>{words.noConversations}</MenuItem>
+              : s.conversations.map((c) => (
+                <MenuItem key={c.id} onSelect={() => showConversation(c.id)}>
+                  <span className="block max-w-[260px] truncate">{c.title}</span>
+                </MenuItem>
+              ))}
+            {s.conversations.length > 0 && <MenuSeparator />}
+            {s.conversations.length > 0 && (
+              <MenuItem tone="danger" onSelect={deleteAllConversations}>{words.deleteAll}</MenuItem>
+            )}
+          </Menu>
+          {conversation && (
+            <IconButton size="md" aria-label={words.deleteConversation} onClick={() => deleteConversation(conversation.id)}>
+              <TrashIcon size={20} />
             </IconButton>
           )}
-        >
-          {s.conversations.length === 0
-            ? <MenuItem disabled onSelect={() => undefined}>{words.noConversations}</MenuItem>
-            : s.conversations.map((c) => (
-              <MenuItem key={c.id} onSelect={() => showConversation(c.id)}>
-                <span className="block max-w-[260px] truncate">{c.title}</span>
-              </MenuItem>
-            ))}
-          {s.conversations.length > 0 && <MenuSeparator />}
-          {s.conversations.length > 0 && (
-            <MenuItem tone="danger" onSelect={deleteAllConversations}>{words.deleteAll}</MenuItem>
-          )}
-        </Menu>
-        {conversation && (
-          <IconButton size="md" aria-label={words.deleteConversation} onClick={() => deleteConversation(conversation.id)}>
-            <TrashIcon size={20} />
+          <IconButton size="md" aria-label={words.newConversation} onClick={newConversation}>
+            <PlusIcon size={22} />
           </IconButton>
-        )}
-        <IconButton size="md" aria-label={words.newConversation} onClick={newConversation}>
-          <PlusIcon size={22} />
-        </IconButton>
+        </div>
         {face === 'panel' && (
           <IconButton size="md" aria-label={t.common.close} onClick={onClose}>
             <CloseIcon />
@@ -953,6 +958,7 @@ function Thread({ face, onClose }: { face: 'screen' | 'panel'; onClose: () => vo
                 type="button"
                 disabled={busy}
                 onClick={() => ask(q)}
+                data-suggestion
                 className="h-8 shrink-0 rounded-[8px] bg-paper px-3.5 text-[14px] leading-5 font-medium whitespace-nowrap text-ink shadow-[inset_0_0_0_1px_var(--md-outline-variant)] disabled:opacity-50"
               >
                 {q}

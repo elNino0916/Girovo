@@ -10,6 +10,7 @@
 // window.girovoMobile (types/mobile-window.d.ts) is how the page reaches the
 // Android-only parts; lib/client-api.ts waits for it before its first call.
 
+import { IS_IOS } from '../lib/platform.ts';
 import { MOBILE_READY_EVENT } from '../lib/runtime-ready.ts';
 import { startAppearance } from './bridges/appearance';
 import { installBack } from './bridges/back';
@@ -21,14 +22,16 @@ import * as plus from './bridges/plus';
 import * as review from './bridges/review';
 import * as categories from './bridges/categories';
 import { installGemma } from './bridges/gemma';
+import { installPress } from './bridges/press';
 import { installRipple } from './bridges/ripple';
 import { startPhoneServer } from './bridges/server';
 import { installSheetDrag } from './bridges/sheet-drag';
+import { installTabs } from './bridges/tabs';
 import { startTelemetry } from './bridges/telemetry';
 import { installUpdates, playUpdate } from './bridges/updates';
 import { Buffer } from 'buffer';
 import { syncClock } from '../lib/clock.ts';
-import { GirovoBackground, GirovoClock, GirovoDevice, GirovoDocScanner, GirovoLaunch, GirovoNano, GirovoScanner, GirovoText, GirovoWidget } from './native';
+import { GirovoBackground, GirovoClock, GirovoDevice, GirovoDocScanner, GirovoGlance, GirovoLaunch, GirovoNano, GirovoScanner, GirovoText, GirovoWidget } from './native';
 
 /** Android AICore in Google Play: Play opens the https link as its own page. */
 const AICORE_IN_PLAY = 'https://play.google.com/store/apps/details?id=com.google.android.aicore';
@@ -42,7 +45,8 @@ const { ready } = startPhoneServer();
 installFiles();
 installBack();
 installSheetDrag();
-installRipple();
+if (IS_IOS) installPress();
+installRipple(!IS_IOS);
 const updates = installUpdates();
 review.startReview();
 const appearance = startAppearance();
@@ -92,8 +96,8 @@ window.girovoMobile = {
   ask: (system, text, maxTokens) => GirovoNano.prompt({ system, text, maxTokens }).then((r) => r.text, () => null),
   // What the other devices of a sync group call this phone.
   deviceName: () => GirovoDevice.deviceName().then((r) => r.name, () => null),
-  // Where Nano is missing or too old: AICore's page in Google Play, to update it.
-  openAICore: () => GirovoDevice.openExternal({ url: AICORE_IN_PLAY }).catch(() => {}),
+  // Where Nano is missing or too old: AICore's page in Google Play, to update it. On the iPhone, Einstellungen (Apple Intelligence).
+  openAICore: () => (IS_IOS ? GirovoDevice.openSettings() : GirovoDevice.openExternal({ url: AICORE_IN_PLAY })).catch(() => {}),
   approval: {
     hold: (texts) => GirovoDevice.holdForApproval(texts).then((r) => r.held, () => false),
     release: () => GirovoDevice.releaseApproval().catch(() => {}),
@@ -135,12 +139,28 @@ window.girovoMobile = {
     schedule: (on) => GirovoBackground.schedule({ on }).then((r) => r.scheduled, () => false),
     notifications: () => GirovoBackground.notifications().then((r) => r.allowed, () => false),
     requestNotifications: () => GirovoBackground.requestNotifications().then((r) => r.allowed, () => false),
+    // iOS may leave a check out for days: expected bookings are planned with it ahead.
+    plan: IS_IOS ? (channel, notices) => GirovoBackground.plan({ channel, notices }).then(() => {}, () => {}) : undefined,
   },
   // The home screen widget: the Gesamtsaldo, hidden until tapped (BalanceWidget.java).
   widget: {
     update: (amount, stamp, title) => GirovoWidget.update({ amount, stamp, title }).then((r) => r.stored, () => false),
     clear: () => GirovoWidget.clear().catch(() => {}),
   },
+  // Siri and the Apple Watch: the iPhone app's (GlancePlugin.swift).
+  glance: IS_IOS ? {
+    state: () => GirovoGlance.state().catch(() => null),
+    setOn: (on) => GirovoGlance.setOn({ on }).then((r) => r.on === on, () => false),
+    update: (snapshot) => GirovoGlance.update(snapshot).then((r) => r.stored, () => false),
+    clear: () => GirovoGlance.clear().then(() => {}, () => {}),
+  } : undefined,
+  // The iPhone's tab bar is iOS's own (TabBar.swift).
+  tabs: IS_IOS ? installTabs() : undefined,
+  // "Screenshots sperren": the iPhone app's (ScreenGuard.swift). Android leaves screenshots to the user.
+  screenshots: IS_IOS ? {
+    state: () => GirovoDevice.secure().catch(() => ({ supported: false, secure: false })),
+    block: (on) => GirovoDevice.setSecure({ secure: on }).then(() => true, () => false),
+  } : undefined,
   launch: {
     on: (fn) => {
       const handle = GirovoLaunch.addListener('launch', fn);

@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { IS_ANDROID } from '@/lib/platform';
+import { IS_ANDROID, IS_IOS } from '@/lib/platform';
 import { facilitatorShop, fmtDayShort } from '@/lib/analytics';
 import {
   allCategories, categoryLabel, counterpartyKey, counterpartyRuleKey, isCategoryId, ruleKeyFor, txBic, txKey, type CategoryId, type CategorySource,
@@ -25,6 +25,8 @@ import { maskedLabel, Money, usePrivacy } from '../Money';
 import {
   Button, CopyButton, Disclosure, Drawer, Menu, MenuGroup, MenuItem, MenuItemRadio, MenuSeparator, Tag, cx,
 } from '../ui';
+import { useThumb } from '../ui/ios';
+import { haptic } from '../android/haptics';
 import { CounterpartyAvatar } from './Avatar';
 import { BillSplit } from './BillSplit';
 import { CategoryNameDialog, SplitDialog } from './CategoryDialogs';
@@ -314,7 +316,7 @@ export function TxDetail({
           </ul>
         )}
 
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div data-actions className="mt-4 flex flex-wrap gap-2">
           {seeds.repeat && (
             <Button size="sm" variant="secondary" iconLeft={<TransferIcon size={16} />} onClick={() => startTransfer(seeds.repeat!)}>
               {words.repeat}
@@ -427,9 +429,11 @@ function DetailTabs({ label, labels, panels, marked, markedLabel }: {
     setCurrent(n);
     refs.current[n]?.focus();
   };
+  const thumb = useThumb(String(current));
   return (
     <div className="mt-5">
       <div role="tablist" aria-label={label} className="-mx-4 flex shadow-[inset_0_-1px_0_var(--line)] sm:-mx-6">
+        {IS_IOS && thumb}
         {labels.map((label, i) => (
           <button
             key={label}
@@ -440,7 +444,10 @@ function DetailTabs({ label, labels, panels, marked, markedLabel }: {
             aria-selected={current === i}
             aria-controls={`${base}-panel-${i}`}
             tabIndex={current === i ? 0 : -1}
-            onClick={() => setCurrent(i)}
+            onClick={() => {
+              if (IS_IOS && current !== i) haptic('select');
+              setCurrent(i);
+            }}
             onKeyDown={(e) => {
               if (e.key === 'ArrowRight') { e.preventDefault(); go(i + 1); }
               else if (e.key === 'ArrowLeft') { e.preventDefault(); go(i - 1); }

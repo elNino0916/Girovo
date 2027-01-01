@@ -7,6 +7,9 @@
 // An AppImage runs from a mount that has another path each start, so a path
 // into it would be gone tomorrow: there the helper is copied into Girovo's
 // data folder, and again whenever this copy of Girovo carries another one.
+// The Microsoft Store's copy lies in WindowsApps, where Windows lets no other
+// program start it, in a folder named after the version: there it is the
+// alias of the package's manifest (scripts/dist-store.mjs).
 
 #[cfg(target_os = "linux")]
 use std::path::Path;
@@ -45,7 +48,19 @@ fn kept_copy(helper: &Path, dir: &Path) -> Option<PathBuf> {
   Some(to)
 }
 
+/// The Store package's alias for the helper; None while it is switched off in Windows' settings.
+#[cfg(windows)]
+fn store_alias() -> Option<PathBuf> {
+  let alias = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Microsoft").join("WindowsApps").join(NAME);
+  // Not is_file(): an alias is a link only Windows' own start of a program follows.
+  alias.symlink_metadata().is_ok().then_some(alias)
+}
+
 fn path_for(helper: PathBuf) -> Option<PathBuf> {
+  #[cfg(windows)]
+  if crate::store::installed_from_store() {
+    return store_alias();
+  }
   #[cfg(target_os = "linux")]
   if std::env::var_os("APPIMAGE").is_some() {
     return kept_copy(&helper, crate::paths::data_root());

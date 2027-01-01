@@ -18,6 +18,8 @@ import { useId } from 'react';
 import type { ReactNode, SVGProps } from 'react';
 import type { AvatarId } from '@/lib/avatars';
 import type { BuiltinCategoryId, CategoryId } from '@/lib/categories';
+import { BIOMETRY } from '@/lib/i18n/messages/ios';
+import { IS_IOS } from '@/lib/platform';
 
 export type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'> & {
   /** Rendered width and height in px. */
@@ -39,6 +41,8 @@ export function Icon({
         {...data}
         aria-hidden="true"
         data-filled={filled || undefined}
+        // iOS draws its own symbol for it (ios/App/Girovo/Symbols.swift).
+        data-ms={IS_IOS ? ms : undefined}
         className={join('ms-icon shrink-0', className)}
         // The box is the glyph's own em (app/material.css), at any text size.
         style={{ fontSize: size, ...(rest.style as object) }}
@@ -109,8 +113,16 @@ export function GearIcon({ size = 18, ...rest }: IconProps) {
   );
 }
 
-/** A fingertip's ridges: fingerprint login (Android). */
+/** A fingertip's ridges: fingerprint login (Android) — on an iPhone with Face ID, a face in its viewfinder. */
 export function FingerprintIcon({ size = 18, ...rest }: IconProps) {
+  if (IS_IOS && BIOMETRY === 'Face ID') {
+    return (
+      <Icon size={size} {...rest}>
+        <path d="M8 3.5H6A2.5 2.5 0 0 0 3.5 6v2M16 3.5h2A2.5 2.5 0 0 1 20.5 6v2M8 20.5H6A2.5 2.5 0 0 1 3.5 18v-2M16 20.5h2a2.5 2.5 0 0 0 2.5-2.5v-2" />
+        <path d="M8.5 9v1.5M15.5 9v1.5M12.2 9v3.6h-1M9 15.3a4.4 4.4 0 0 0 6 0" />
+      </Icon>
+    );
+  }
   return (
     <Icon ms="fingerprint" size={size} {...rest}>
       <path d="M3.5 9.5a9 9 0 0 1 17 0" />
@@ -504,7 +516,8 @@ export function ResumeIcon(p: IconProps) {
 }
 
 export function BackIcon(p: IconProps) {
-  return <Icon ms="arrow_back" {...p}><path d="M19.5 12h-15M10.5 6l-6 6 6 6" /></Icon>;
+  // iOS points back with a chevron, Material with an arrow.
+  return <Icon ms={IS_IOS ? 'chevron_left' : 'arrow_back'} {...p}><path d="M19.5 12h-15M10.5 6l-6 6 6 6" /></Icon>;
 }
 
 /** Zurücküberweisen — sending something back the way it came. */

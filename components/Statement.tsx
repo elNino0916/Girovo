@@ -39,6 +39,7 @@ import { categoryLabel, txBic } from '@/lib/categories';
 import { dayKey, fmtDate, fmtDecimal, fmtIban, ibanCountry, translateType } from '@/lib/format';
 import { APP_NAME, OFFICIAL } from '@/lib/edition';
 import { intlLocale, msgs } from '@/lib/i18n';
+import { IS_IOS } from '@/lib/platform';
 import { rich, useT } from '@/lib/i18n/react';
 import {
   bankLine, bookingReferences, bookingState, creditLine, cssString, fmtBalance, fmtBlz, fmtMovement, messageLines,
@@ -377,7 +378,9 @@ function PageMarks({ left, right }: { left: string; right: string }) {
   const css =
     `@page { @bottom-left { content: ${cssString(left)}; ${box} }` +
     ` @bottom-right { content: ${cssString(`${right} · `)} ${pageOf}; ${box} } }`;
-  return <style ref={ref}>{css}</style>;
+  // WebKit has no margin boxes: the iPhone app draws the marks itself (mobile/bridges/files.ts).
+  const marks = IS_IOS ? JSON.stringify({ left, right: `${right} · ${tr.transactions.doc.pageOf('{page}', '{pages}').join('')}` }) : undefined;
+  return <style ref={ref} data-page-marks={marks}>{css}</style>;
 }
 
 type Cast = 'text' | 'fig' | 'mono' | 'iban' | 'ref';

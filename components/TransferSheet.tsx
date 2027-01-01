@@ -29,7 +29,7 @@ import { msgs, type Messages } from '@/lib/i18n';
 import { rich, useT } from '@/lib/i18n/react';
 import { haptic } from './android/haptics';
 import { reviewMoment } from './android/review';
-import { IS_ANDROID } from '@/lib/platform';
+import { IS_ANDROID, IS_IOS } from '@/lib/platform';
 import { sepaLength, sepaSanitize } from '@/lib/sepa-text';
 import { scheduleSentence } from '@/lib/order-schedule';
 import type { SentOrder } from '@/lib/sent-orders';
@@ -92,6 +92,9 @@ const TRANSFER_STEPS = ['enter', 'review', 'approve', 'done'] as const;
 // A refusal stops at "Freigabe": the bank cleared nothing, and "Fertig" was
 // never reached.
 const STEP_INDEX: Record<Step, number> = { form: 0, review: 1, vop: 2, awaiting: 2, refused: 2, done: 3, unknown: 3 };
+
+/** How wide a typed amount is, in digits: a comma or a point takes 0.42 of one in iOS's face; the rest is the caret's. */
+const figureWidth = (text: string) => (text ? text.replace(/[^\d]/g, '').length + 0.42 * text.replace(/\d/g, '').length : 1) + 0.08;
 
 /**
  * The sheet's heading on a step. `kind`: a terminierte Überweisung or a
@@ -1056,7 +1059,9 @@ export function TransferSheet() {
           // A hint of the figure's shape, in the hairline's tone — no value.
           placeholder="0"
           // Its width in ch, times the phone's text zoom, which grows the glyphs and not the ch.
-          style={{ width: `calc(${Math.max(1, amount.length) + 0.4}ch * var(--text-zoom, 1))` }}
+          // On the iPhone it hugs the figure, whose separators are less than half as
+          // wide as its digits: the sum stands in the middle there, not beside it.
+          style={{ width: `calc(${IS_IOS ? figureWidth(amount) : Math.max(1, amount.length) + 0.4}ch * var(--text-zoom, 1))` }}
           className="amount min-w-[calc(1.4ch_*_var(--text-zoom,1))] bg-transparent text-right text-[64px] leading-[72px] font-medium text-ink caret-[var(--accent)] outline-none placeholder:text-[var(--line)]"
         />
         <span aria-hidden className="ml-1.5 text-[34px] font-medium text-ink-2">€</span>

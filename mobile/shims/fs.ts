@@ -26,6 +26,7 @@
 
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Buffer } from 'buffer';
+import { IS_IOS } from '../../lib/platform.ts';
 import { process as shimProcess } from './process.ts';
 
 type Entry = { text: string; size: number; mtimeMs: number };
@@ -112,10 +113,11 @@ export function refuseData(): void {
  * The desktop shell's rename puts the part in the file's place itself (Rust's
  * fs::rename replaces the file on Windows and Linux, src-tauri/src/files.rs),
  * so a save there asks for no delete: a delete a held file refused would be
- * owed, and done at the next start. The phone's rename is not known to
- * replace a file, so it deletes first, as it always did.
+ * owed, and done at the next start. So does the iPhone's (rename(2),
+ * ios/App/Girovo/FilesPlugin.swift). Android's is not known to replace a
+ * file, so it deletes first, as it always did.
  */
-const renameReplaces = () => shimProcess.env.GIROVO_DESKTOP === '1';
+const renameReplaces = () => shimProcess.env.GIROVO_DESKTOP === '1' || IS_IOS;
 
 function persistWrite(p: string, text: string): void {
   if (!persisted(p) || refused || unreadable.has(p)) return;

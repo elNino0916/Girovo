@@ -28,6 +28,8 @@
 mod focus;
 mod icon;
 mod identify;
+#[cfg(windows)]
+mod mt_media;
 mod rpc;
 mod server;
 #[cfg(windows)]

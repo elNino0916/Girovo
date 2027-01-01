@@ -14,6 +14,10 @@ Läuft Girovo aus dem MSIX-Paket, erkennt es das an der Paket-Identität
 - Die Oberfläche zeigt keine Updates, keinen Update-Kanal und kein
   „Aus Datei installieren“ (`components/updates/store.ts`, wie bei Play und F-Droid).
 - Telemetrie meldet die Installationsart als `store`.
+- **Girovo MCP** (`girovo-mcp.exe`, für KI-Assistenten) startet ein Assistent über
+  den Ausführungsalias `%LOCALAPPDATA%\Microsoft\WindowsApps\girovo-mcp.exe`, denn
+  im Paketordner selbst darf kein fremdes Programm etwas starten. Einstellungen →
+  Girovo API zeigt diesen Pfad (`src-tauri/src/mcp_path.rs`).
 
 ## Einmalig: Partner Center
 
@@ -40,6 +44,17 @@ Ergebnis: `dist/Girovo-<version>-x64.msix`. Die Version kommt aus `package.json`
 (`6.3.0` wird `6.3.0.0`). Jede Einreichung braucht eine höhere Version als die
 vorige. Nightly- und Next-Versionen (`6.4.0-nightly…`) baut das Skript nicht.
 
+`girovo-mcp.exe` muss die MT-Media-Signatur tragen, sonst erkennt Girovo sie nicht
+als seinen eigenen Helfer. Auf einem PC, der über Azure signieren darf
+(`docs/mt-media-code-signing.md`, „On a PC“), signiert das Skript sie selbst.
+Sonst eine schon signierte angeben: die aus der installierten, über Azure
+signierten Setup.exe derselben Version. Eine mit dem alten Zertifikat (bis 7.2)
+lehnt das Skript ab:
+
+```
+npm run store:dist -- --mcp "%LOCALAPPDATA%\Programs\Sooskasse-FinTS\girovo-mcp.exe"
+```
+
 ### Vorher hier testen
 
 ```
@@ -55,7 +70,10 @@ auch angenommen, aber das ist unnötig.
 
 ## Einreichung
 
-In Partner Center → Girovo → **Neue Übermittlung starten**:
+Die erste Übermittlung wird von Hand gemacht. Danach reicht GitHub jedes stabile
+Release selbst ein (`docs/store-releases.md`). Von Hand, in Partner Center:
+
+Girovo → **Neue Übermittlung starten**:
 
 | Bereich | Was |
 |---|---|

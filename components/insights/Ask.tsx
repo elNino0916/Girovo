@@ -29,7 +29,7 @@ import {
   parseAskAnswer, periodDays, questionTopic, readQuestion, RANK_ROWS,
   type AskAnswer, type AskPeriod, type AskQuery, type NanoReading,
 } from '@/lib/nano-ask';
-import { IS_ANDROID } from '@/lib/platform';
+import { IS_ANDROID, IS_IOS } from '@/lib/platform';
 import { askAllowed } from '@/lib/plus';
 import { useFints } from '../FintsProvider';
 import { Money } from '../Money';
@@ -207,7 +207,8 @@ function AskUnsupported({ status }: { status: GirovoNanoStatus }) {
       />
       <div className="px-4 pb-4 sm:px-5">
         <p className="text-[14px] leading-snug text-ink">{why}</p>
-        {status.state !== 'downloading' && (
+        {/* On the iPhone there is something to do only while Apple Intelligence is switched off. */}
+        {status.state !== 'downloading' && (!IS_IOS || status.reason === 'aicore') && (
           <>
             <p className="mt-1 text-[13px] leading-snug text-ink-2">{words.hint}</p>
             <Button variant="secondary" size="sm" className="mt-3" onClick={() => void window.girovoMobile?.openAICore()}>

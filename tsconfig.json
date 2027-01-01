@@ -38,7 +38,9 @@
     ".next-android/types/**/*.ts",
     ".next-android/dev/types/**/*.ts",
     ".next-android-dev/types/**/*.ts",
-    ".next-android-dev/dev/types/**/*.ts"
+    ".next-android-dev/dev/types/**/*.ts",
+    ".next-ios-dev/types/**/*.ts",
+    ".next-ios-dev/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

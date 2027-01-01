@@ -1,0 +1,11 @@
+"amount.show" = "Beträge zeigen";
+"amount.hide" = "Beträge verbergen";
+"amount.hidden" = "Betrag verborgen";
+"empty.off.title" = "Noch nicht eingeschaltet";
+"empty.off.text %@" = "Schalte die Apple Watch auf dem iPhone ein: %@ → Einstellungen → Siri & Apple Watch.";
+"empty.waiting.title" = "Noch kein Kontostand";
+"empty.waiting.text %@" = "Öffne %@ einmal auf dem iPhone, dann steht dein Saldo hier.";
+"intent.balance.title" = "Kontostand";
+"intent.balance.description" = "Sagt deinen Gesamtsaldo, wie ihn die App auf dem iPhone zuletzt gezeigt hat.";
+"intent.balance.off" = "Das ist noch nicht eingeschaltet. Du findest es in der App auf dem iPhone, in den Einstellungen unter Siri & Apple Watch.";
+"intent.balance.waiting" = "Öffne die App einmal auf dem iPhone, dann kann ich dir deinen Kontostand sagen.";

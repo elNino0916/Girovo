@@ -849,7 +849,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
   // The desktop's Windows Hello: a switch, nothing kept.
   const [windowsHello, setWindowsHelloState] = useState<boolean | null>(opts.windowsHello ?? null);
   // Girovo 7's profile: how it stands, nothing kept, any password opens it.
-  const [profile, setProfile] = useState<ProfileInfo>(() => (opts.profile === undefined ? NO_PROFILE : {
+  const [profile, setProfile] = useState<ProfileInfo>(() => (opts.profile === undefined ? { ...NO_PROFILE, checked: true } : {
     served: true,
     exists: opts.profile !== 'none' && opts.profile !== 'create',
     name: opts.profile === 'none' || opts.profile === 'create' ? '' : 'Max',
@@ -867,7 +867,7 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
   );
   const [backgroundAsk, setBackgroundAsk] = useState(opts.backgroundChecks === 'ask');
   // What the checks' notices are about, and the limits: in memory.
-  const [alerts, setAlerts] = useState<AlertsView>({ prefs: { every: true, dearer: true, income: true }, amounts: true, accounts: {} });
+  const [alerts, setAlerts] = useState<AlertsView>({ prefs: { every: true, dearer: true, income: true, transfers: true, upcoming: true, pending: true }, amounts: true, accounts: {} });
   // Sync between devices: a state to show, nothing synced.
   const [sync, setSync] = useState<SyncInfo>(() => (opts.sync
     ? {
@@ -3250,6 +3250,8 @@ function useMockFintsState(preset: MockPreset, opts: MockOptions) {
       return { ...next, accounts: Object.fromEntries(keys.map((k) => [k, next.accounts[k] ?? { checked: true, cents: null }])) };
     },
     sendAlertWatch: async () => backgroundChecks === true,
+    // Made-up figures never go to Siri or the watch, as they never go to the widget.
+    glanceTotal: null,
     askCategory: async () => null,
     sync, syncOpen,
     openSync: () => setSyncOpen(true),

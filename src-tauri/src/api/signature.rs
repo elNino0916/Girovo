@@ -20,7 +20,7 @@ use windows::Win32::Security::Cryptography::Catalog::{
 };
 use windows::Win32::Security::Cryptography::{
   CERT_CONTEXT, CERT_NAME_ATTR_TYPE, CERT_NAME_SIMPLE_DISPLAY_TYPE, CRYPT_ATTRIBUTE, CertGetNameStringW, CryptDecodeObjectEx,
-  PKCS_7_ASN_ENCODING, X509_ASN_ENCODING, szOID_ORGANIZATION_NAME,
+  PKCS_7_ASN_ENCODING, X509_ASN_ENCODING, szOID_COMMON_NAME, szOID_ORGANIZATION_NAME,
 };
 use windows::Win32::Security::WinTrust::*;
 use windows::Win32::Storage::FileSystem::{
@@ -30,7 +30,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::core::{GUID, PCWSTR, w};
 
 use super::identify::{Kind, Publisher};
-use crate::publisher_cert::identity;
+use super::mt_media::{self, Identity};
 
 // WinVerifyTrust's answers that matter here (winerror.h).
 const S_OK: i32 = 0;
@@ -47,34 +47,45 @@ fn trusted(status: i32) -> bool {
   matches!(status, S_OK | CERT_E_REVOCATION_FAILURE | CRYPT_E_NO_REVOCATION_CHECK | CRYPT_E_REVOCATION_OFFLINE)
 }
 
-/// The signature itself is sound (the file is what was signed); only the
-/// chain did not end in a root this machine trusts. That is how a file
-/// signed with MT-Media's own certificate looks where it isn't installed.
-fn sound(status: i32) -> bool {
-  trusted(status) || matches!(status, CERT_E_UNTRUSTEDROOT | CERT_E_CHAINING)
+/// No chain to a root this machine trusts.
+fn no_root(status: i32) -> bool {
+  matches!(status, CERT_E_UNTRUSTEDROOT | CERT_E_CHAINING)
 }
 
-/// The publisher's kind from WinVerifyTrust's answer and the signer's thumbprint.
-/// MT-Media by its pinned thumbprint whatever the stores say, but never on
-/// a broken digest, a revoked or an explicitly distrusted certificate.
-pub(crate) fn classify(status: i32, thumbprint: Option<[u8; 20]>) -> Kind {
-  if sound(status) && thumbprint == Some(identity::THUMBPRINT) {
-    Kind::Mtmedia
-  } else if trusted(status) && thumbprint.is_some() {
-    Kind::Verified
-  } else {
+/// The publisher's kind from WinVerifyTrust's answer and the signer. MT-Media
+/// only when Windows trusts the signature and the certificate carries the
+/// publisher and the exact durable identity of MT-Media's Azure profile, with
+/// a valid RFC 3161 timestamp. The certificate itself lives 72 hours: once it
+/// has expired, Windows holds the signature valid by that timestamp alone.
+/// Without a known identity (mt_media::identity) nothing is MT-Media's.
+pub(crate) fn classify(status: i32, signer: &Signer, mt_media: Option<&Identity>) -> Kind {
+  if !trusted(status) || signer.thumbprint.is_none() {
     Kind::Unknown
+  } else if signer.timestamped && claims(signer, mt_media) {
+    Kind::Mtmedia
+  } else {
+    Kind::Verified
   }
 }
 
+/// Whether the certificate names MT-Media's profile. It proves nothing until Windows trusts the chain.
+fn claims(signer: &Signer, mt_media: Option<&Identity>) -> bool {
+  mt_media.is_some_and(|id| signer.common_name == id.publisher && signer.ekus.contains(&id.eku))
+}
+
 /// What a check found out about the signer.
-#[derive(Debug, Default)]
-struct Signer {
-  thumbprint: Option<[u8; 20]>,
-  organisation: String,
-  common_name: String,
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Signer {
+  /// For the dialog only: Azure's certificates change every few days.
+  pub(crate) thumbprint: Option<[u8; 20]>,
+  pub(crate) organisation: String,
+  pub(crate) common_name: String,
+  /// The certificate's extended key usages (OIDs).
+  pub(crate) ekus: Vec<String>,
+  /// Carries an RFC 3161 timestamp that Windows found valid.
+  pub(crate) timestamped: bool,
   /// The program's name the signature carries (SpcSpOpusInfo), if any.
-  program: Option<String>,
+  pub(crate) program: Option<String>,
 }
 
 struct Outcome {
@@ -84,19 +95,30 @@ struct Outcome {
 
 /// The publisher, and the name the dialog should use where the signature gives one.
 pub fn publisher_and_name(exe: &Path) -> (Publisher, Option<String>) {
+  publisher_and_name_for(exe, mt_media::identity())
+}
+
+pub(crate) fn publisher_and_name_for(exe: &Path, mt_media: Option<&Identity>) -> (Publisher, Option<String>) {
   let wide: Vec<u16> = exe.as_os_str().encode_wide_z();
-  let outcome = match verify_file(&wide) {
+  let first = match verify_file(&wide, true) {
+    // Windows fetches a root it knows of but never needed before. For our own
+    // programs that is worth waiting for once: without it a fresh PC would
+    // not know Girovo's helper.
+    Some(o) if no_root(o.status) && claims(&o.signer, mt_media) => verify_file(&wide, false).or(Some(o)),
+    other => other,
+  };
+  let outcome = match first {
     Some(o) if o.status == TRUST_E_NOSIGNATURE || o.status == TRUST_E_SUBJECT_FORM_UNKNOWN => verify_catalog(&wide).unwrap_or(o),
     Some(o) => o,
     None => return (Publisher::unknown(), file_description(&wide)),
   };
-  let kind = classify(outcome.status, outcome.signer.thumbprint);
+  let kind = classify(outcome.status, &outcome.signer, mt_media);
   let publisher = match kind {
     Kind::Unknown => Publisher::unknown(),
     _ => {
       let s = &outcome.signer;
       let name = [&s.organisation, &s.common_name].into_iter().find(|n| !n.trim().is_empty()).map(|n| n.trim().to_string());
-      Publisher { kind, name, thumbprint: s.thumbprint.map(|t| identity::hex(&t)) }
+      Publisher { kind, name, thumbprint: s.thumbprint.map(|t| mt_media::hex(&t)) }
     }
   };
   // The signature's program name only from a signature that holds; an
@@ -104,6 +126,11 @@ pub fn publisher_and_name(exe: &Path) -> (Publisher, Option<String>) {
   let program = if kind == Kind::Unknown { None } else { outcome.signer.program.clone() };
   let name = program.filter(|p| !p.trim().is_empty()).or_else(|| file_description(&wide));
   (publisher, name)
+}
+
+#[cfg(test)]
+pub(crate) fn signer_of_file(exe: &Path) -> Option<Signer> {
+  verify_file(&exe.as_os_str().encode_wide_z(), true).map(|o| o.signer)
 }
 
 trait WideZ {
@@ -117,13 +144,15 @@ impl WideZ for std::ffi::OsStr {
   }
 }
 
-fn base_data() -> WINTRUST_DATA {
+/// `cached`: ask no server, only what Windows has.
+fn base_data(cached: bool) -> WINTRUST_DATA {
+  let network = if cached { WTD_CACHE_ONLY_URL_RETRIEVAL } else { WINTRUST_DATA_PROVIDER_FLAGS(0) };
   WINTRUST_DATA {
     cbStruct: std::mem::size_of::<WINTRUST_DATA>() as u32,
     dwUIChoice: WTD_UI_NONE,
     fdwRevocationChecks: WTD_REVOKE_WHOLECHAIN,
     dwStateAction: WTD_STATEACTION_VERIFY,
-    dwProvFlags: WTD_CACHE_ONLY_URL_RETRIEVAL | WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT,
+    dwProvFlags: network | WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT,
     ..Default::default()
   }
 }
@@ -142,13 +171,13 @@ fn run(data: &mut WINTRUST_DATA, read_program: bool) -> Outcome {
   Outcome { status, signer }
 }
 
-fn verify_file(path: &[u16]) -> Option<Outcome> {
+fn verify_file(path: &[u16], cached: bool) -> Option<Outcome> {
   let mut file = WINTRUST_FILE_INFO {
     cbStruct: std::mem::size_of::<WINTRUST_FILE_INFO>() as u32,
     pcwszFilePath: PCWSTR(path.as_ptr()),
     ..Default::default()
   };
-  let mut data = base_data();
+  let mut data = base_data(cached);
   data.dwUnionChoice = WTD_CHOICE_FILE;
   data.Anonymous = WINTRUST_DATA_0 { pFile: &mut file };
   Some(run(&mut data, true))
@@ -206,7 +235,7 @@ fn verify_in_catalogs(path: &[u16], file: &File, algorithm: PCWSTR) -> Option<Ou
     let found = unsafe { CryptCATCatalogInfoFromContext(catalog, &mut info, 0) };
     let outcome = found.ok().map(|_| {
       // The member tag is the hash in hex, as the catalog lists it.
-      let tag: Vec<u16> = identity::hex(&hash).encode_utf16().chain(Some(0)).collect();
+      let tag: Vec<u16> = mt_media::hex(&hash).encode_utf16().chain(Some(0)).collect();
       let mut member = WINTRUST_CATALOG_INFO {
         cbStruct: std::mem::size_of::<WINTRUST_CATALOG_INFO>() as u32,
         pcwszCatalogFilePath: PCWSTR(info.wszCatalogFile.as_ptr()),
@@ -218,7 +247,7 @@ fn verify_in_catalogs(path: &[u16], file: &File, algorithm: PCWSTR) -> Option<Ou
         hCatAdmin: admin,
         ..Default::default()
       };
-      let mut data = base_data();
+      let mut data = base_data(true);
       data.dwUnionChoice = WTD_CHOICE_CATALOG;
       data.Anonymous = WINTRUST_DATA_0 { pCatalog: &mut member };
       // The catalog's own program name would name the catalog, not this file.
@@ -236,8 +265,8 @@ fn verify_in_catalogs(path: &[u16], file: &File, algorithm: PCWSTR) -> Option<Ou
 }
 
 /// The first signer and its certificate, from WinVerifyTrust's kept state.
-/// Read even when the chain is not trusted: an MT-Media signature on a
-/// machine without the certificate looks just like that.
+/// Read even when the chain is not trusted: publisher_and_name_for looks
+/// again with the network when our own name is on it.
 unsafe fn signer_of(state: HANDLE, read_program: bool) -> Signer {
   unsafe {
     if state.is_invalid() || state.0.is_null() {
@@ -258,14 +287,36 @@ unsafe fn signer_of(state: HANDLE, read_program: bool) -> Signer {
     let ctx = (*cert).pCert;
     let program = if read_program { program_of(&*sgnr) } else { None };
     Signer {
-      thumbprint: identity::thumbprint_of(ctx),
+      thumbprint: mt_media::thumbprint_of(ctx),
       organisation: name_attr(ctx, szOID_ORGANIZATION_NAME),
       common_name: {
-        let cn = identity::common_name_of(ctx);
+        let cn = name_attr(ctx, szOID_COMMON_NAME);
         if cn.is_empty() { simple_name(ctx) } else { cn }
       },
+      ekus: mt_media::ekus_of(ctx),
+      timestamped: timestamped(&*sgnr),
       program,
     }
+  }
+}
+
+/// Whether the signature carries an RFC 3161 timestamp that Windows' check
+/// found valid: the token sits in an unsigned attribute of its own kind, and
+/// WinVerifyTrust keeps its signer, with what was wrong about it, as the
+/// signature's counter-signer.
+unsafe fn timestamped(sgnr: &CRYPT_PROVIDER_SGNR) -> bool {
+  const RFC3161_COUNTER_SIGN: &str = "1.3.6.1.4.1.311.3.3.1";
+  unsafe {
+    if sgnr.psSigner.is_null() || sgnr.csCounterSigners == 0 || sgnr.pasCounterSigners.is_null() {
+      return false;
+    }
+    let attrs = &(*sgnr.psSigner).UnauthAttrs;
+    if attrs.rgAttr.is_null() {
+      return false;
+    }
+    let all: &[CRYPT_ATTRIBUTE] = std::slice::from_raw_parts(attrs.rgAttr, attrs.cAttr as usize);
+    let rfc3161 = all.iter().any(|a| a.pszObjId.to_string().is_ok_and(|oid| oid == RFC3161_COUNTER_SIGN));
+    rfc3161 && (*sgnr.pasCounterSigners).dwError == 0
   }
 }
 

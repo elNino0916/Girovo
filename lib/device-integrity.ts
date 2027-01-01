@@ -66,6 +66,13 @@ export type SystemFacts = {
 
 /** The facts as DeviceIntegrity.java reports them; any may be missing where the phone could not say. */
 export type IntegrityFacts = {
+  /**
+   * An iPhone (ios/App/Girovo/DeviceIntegrity.swift). Its boot cannot be
+   * unlocked and it attests nothing an app could check alone (App Attest is
+   * read on a server, and Girovo has none), so only `runtime` speaks: signs
+   * of a jailbreak, or none seen.
+   */
+  os?: 'ios';
   runtime?: RuntimeCheck[];
   system?: SystemFacts;
   attestation?: 'hardware' | 'software' | 'unavailable' | 'error';
@@ -89,11 +96,12 @@ export type IntegrityFacts = {
   signers?: string[];
   installer?: string | null;
   debug?: boolean;
-  flavor?: 'play' | 'github';
+  flavor?: 'play' | 'github' | 'ios';
 };
 
 /**
  *   trusted       the maker's system, bootloader locked — attested by the hardware
+ *                 (on an iPhone: no sign of a jailbreak seen)
  *   custom        another system signed by its own key, bootloader locked
  *   modified      positive runtime evidence, two weak signs, a system that
  *                 contradicts its attestation, bootloader unlocked, or unverified boot
@@ -257,6 +265,10 @@ export function deviceVerdict(f: IntegrityFacts): DeviceVerdict {
   // A weak sign is kept as a finding to show and is never a modification;
   // two of different kinds are, where one is a root tool's.
   if (modifiedByPair(f)) return 'modified';
+  // An iPhone starts Apple's signed system or none, and says so to no app.
+  // What changes a running one is a jailbreak, and none was seen. That is less
+  // than an attested boot, and the page words it that way (messages/ios.ts).
+  if (f.os === 'ios') return 'trusted';
   // Only hardware that signs for itself, up to Google's roots, for this very
   // request: anything less can be imitated by the system it is meant to judge.
   if (f.attestation !== 'hardware' || f.chain !== 'google' || f.challengeOk !== true) return 'unknown';
@@ -274,6 +286,8 @@ export function deviceVerdict(f: IntegrityFacts): DeviceVerdict {
 
 export function copyVerdict(f: IntegrityFacts): CopyVerdict {
   if (f.debug) return 'development';
+  // iOS starts nothing Apple has not let through, and shows an app no signer.
+  if (f.os === 'ios') return f.installer === 'appstore' || f.installer === 'testflight' ? 'official' : 'unknown';
   const signers = (f.signers ?? []).map((s) => s.toLowerCase());
   if (!signers.length) return 'unknown';
   if (signers.some((s) => RELEASE_SIGNERS.includes(s))) return 'official';

@@ -2,10 +2,9 @@
 /gen/schemas/
 # ONNX Runtime for the category model, staged by scripts/build-desktop.mjs
 /onnxruntime/
-# girovo-update.exe and girovo-cert.exe, built by build.rs from update-helper/ and cert-helper/
+# girovo-update.exe and girovo-mcp, built by build.rs from update-helper/ and mcp-helper/
 /binaries/
 /update-helper/target/
-/cert-helper/target/
 /mcp-helper/target/
 /core/target/
 # The packages the installer brings, built by scripts/build-modules.mjs

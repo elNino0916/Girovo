@@ -5,6 +5,7 @@
 // which layer is topmost, the page behind made inert, and its scroll locked.
 
 import type { RefObject } from 'react';
+import { IS_IOS } from '@/lib/platform';
 import { setCaptionDim } from '@/lib/theme';
 
 const FOCUSABLE =
@@ -58,7 +59,10 @@ export function safeFocusTarget(root: HTMLElement, named?: HTMLElement | null): 
     if (marked.dataset.autofocus === 'fine' && coarsePointer()) return root;
     return marked;
   }
-  const field = focusablesIn(root).find((el) => el.matches(TEXT_FIELD) && !el.matches(':disabled'));
+  // An iPhone opens its keyboard for any field that takes the focus: over a
+  // sheet somebody opened to look at, that is half of it gone. The field waits
+  // for a tap there, unless the layer names it (rule 1).
+  const field = !IS_IOS && focusablesIn(root).find((el) => el.matches(TEXT_FIELD) && !el.matches(':disabled'));
   if (field) return field;
   const close = root.querySelector<HTMLElement>('[data-dialog-close]');
   if (usable(close)) return close;
