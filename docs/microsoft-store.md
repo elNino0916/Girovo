@@ -70,7 +70,10 @@ auch angenommen, aber das ist unnötig.
 
 ## Einreichung
 
-In Partner Center → Girovo → **Neue Übermittlung starten**:
+Die erste Übermittlung wird von Hand gemacht. Danach reicht GitHub jedes stabile
+Release selbst ein (`docs/store-releases.md`). Von Hand, in Partner Center:
+
+Girovo → **Neue Übermittlung starten**:
 
 | Bereich | Was |
 |---|---|

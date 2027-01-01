@@ -294,7 +294,7 @@ the releases to `dist/`:
 |------|---------------|
 | `Girovo-<version>-android.apk` | GitHub release, beside `Setup.exe`. arm64-v8a, every current phone. The name is what the app's updater looks for. |
 | `Girovo-<version>-fdroid.apk` | Girovo's F-Droid repository (`npm run android:fdroid-repo`, below); not the release page, where Obtainium would have to choose between two APKs. The F-Droid build, arm64-v8a. |
-| `Girovo-<version>-play.aab` | The Play Console. Play serves each device its own ABI. |
+| `Girovo-<version>-play.aab` | GitHub release. From there `google-play.yml` brings a stable release to Google Play once it is approved (docs/store-releases.md); previews go to the Play Console by hand. Play serves each device its own ABI. |
 
 The version is `package.json`'s; the version code counts it as `MMmmpp × 10`
 (5.2.2 → 502020), so every release is higher than the last.
@@ -417,6 +417,11 @@ stay in it, older ones go to an archive that is never published.
 Play installs the updates; this build has no updater of its own (Play does not
 allow one) and offers Play's in-app update in the Sitzung panel when Play has
 a newer version.
+
+A stable release on GitHub goes to production by itself, after an approval:
+`.github/workflows/google-play.yml`, described in docs/store-releases.md. Its
+notes are `android/store/whats-new-<version>.txt`, which has to be in the
+release's commit.
 
 Before the first upload:
 
