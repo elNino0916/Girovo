@@ -45,9 +45,11 @@ Ergebnis: `dist/Girovo-<version>-x64.msix`. Die Version kommt aus `package.json`
 vorige. Nightly- und Next-Versionen (`6.4.0-nightly…`) baut das Skript nicht.
 
 `girovo-mcp.exe` muss die MT-Media-Signatur tragen, sonst erkennt Girovo sie nicht
-als seinen eigenen Helfer. Mit dem Zertifikat auf dem PC
-(`docs/mt-media-code-signing.md`) signiert das Skript sie selbst. Ohne Zertifikat
-eine schon signierte angeben, zum Beispiel die aus der installierten Setup.exe-Version:
+als seinen eigenen Helfer. Auf einem PC, der über Azure signieren darf
+(`docs/mt-media-code-signing.md`, „On a PC“), signiert das Skript sie selbst.
+Sonst eine schon signierte angeben: die aus der installierten, über Azure
+signierten Setup.exe derselben Version. Eine mit dem alten Zertifikat (bis 7.2)
+lehnt das Skript ab:
 
 ```
 npm run store:dist -- --mcp "%LOCALAPPDATA%\Programs\Sooskasse-FinTS\girovo-mcp.exe"
@@ -68,7 +70,10 @@ auch angenommen, aber das ist unnötig.
 
 ## Einreichung
 
-In Partner Center → Girovo → **Neue Übermittlung starten**:
+Die erste Übermittlung wird von Hand gemacht. Danach reicht GitHub jedes stabile
+Release selbst ein (`docs/store-releases.md`). Von Hand, in Partner Center:
+
+Girovo → **Neue Übermittlung starten**:
 
 | Bereich | Was |
 |---|---|

@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
-  /// Signed with Girovo's pinned MT-Media certificate, whatever the machine's stores hold.
+  /// A valid, timestamped signature of MT-Media's own Azure signing profile (mt_media.rs).
   Mtmedia,
   /// A valid signature whose chain Windows trusts.
   Verified,

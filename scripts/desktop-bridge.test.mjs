@@ -42,11 +42,11 @@ test('a channel of girovo.de’s list reaches the updater as it is (Girovo Next 
   assert.deepEqual(sent, ['next', 'preview', 'stable', 'stable']);
 });
 
-test('a source build gets no bridge to updates, reports or the certificate, and every other one', () => {
+test('a source build gets no bridge to updates or reports, and every other one', () => {
   const names = ({ window }) => Object.getOwnPropertyNames(window).filter((n) => /^electron/.test(n));
   const kept = names(load({ official: false }));
   const gone = names(load()).filter((n) => !kept.includes(n));
-  assert.deepEqual(gone.sort(), ['electronPublisherCert', 'electronTelemetry', 'electronUpdater']);
+  assert.deepEqual(gone.sort(), ['electronTelemetry', 'electronUpdater']);
 });
 
 test('the Girovo API: a reply goes to api_reply as a result or an error, never both', async () => {

@@ -13,7 +13,7 @@
 /** What the shell read from the executable's code signature. */
 export type ApiPublisher = {
   /**
-   * mtmedia: signed with Girovo's pinned MT-Media certificate, always trusted.
+   * mtmedia: signed by MT-Media's own Azure signing profile, always trusted.
    * verified: Windows trusts the chain. unknown: unsigned, invalid, revoked,
    * untrusted, and every program on Linux.
    */

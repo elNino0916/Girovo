@@ -75,7 +75,7 @@ test('through Girovo MCP the grant is the parent\'s; a parent beside any other c
   assert.equal(findGrant(grants, forged), null);
   assert.equal(clientKey(forged), grantKey(identityOf(unknownApp)));
   // Nor can Girovo's other MT-Media programs: only girovo-mcp speaks for its parent.
-  for (const exe of ['C:\\Program Files\\Girovo\\Girovo.exe', 'C:\\Program Files\\Girovo\\girovo-cert.exe', 'C:\\Temp\\girovo-mcp.exe.bak']) {
+  for (const exe of ['C:\\Program Files\\Girovo\\Girovo.exe', 'C:\\Program Files\\Girovo\\girovo-update.exe', 'C:\\Temp\\girovo-mcp.exe.bak']) {
     const other: ApiClient = { ...helper, exe };
     assert.equal(findGrant(grants, other), null, exe);
     assert.equal(grantSubject(other).viaMcp, false, exe);

@@ -20,7 +20,6 @@
 //                  &unclear=1                 this session's log holds a "Status unklar" transfer
 //                  &second=linked|loggedOut|remembered   a second bank in the view (Weitere Bank anmelden)
 //                  &update=available|ready|…  a fake desktop updater (./updater.ts)
-//                  &publisher=notInstalled|trusted|invalid|expired|mismatch  MT-Media als Herausgeber (./publisher.ts)
 //                  &gemma=absent|partial|downloading|ready|error|nano  Girovo AI's model (./gemma.ts)
 //                  &api=consent|consent-unknown|consent-mcp|apps  the Girovo API's dialog or its apps (./api.ts);
 //                       with view=settings&page=api, Einstellungen → Girovo API
@@ -72,7 +71,6 @@ import {
 } from './nano';
 import type { PlusState } from '@/lib/plus';
 import { installFakeUpdater, isUpdateScenario, type UpdateScenario } from './updater';
-import { installFakePublisherCert, isPublisherState, type PublisherState } from './publisher';
 import { installFakeGemma, isGemmaState, type GemmaPreviewState } from './gemma';
 import { apiVault, installFakeApi, isApiScenario, type ApiScenario } from './api';
 import { USAGE_SCENARIOS, installFakeTelemetry } from './telemetry';
@@ -1729,14 +1727,6 @@ function prepareUpdater(key: string, scenario: UpdateScenario | null, dialog: bo
   installFakeUpdater(scenario, { dialog, kind });
 }
 
-/** Likewise the fake MT-Media certificate state (?publisher=…). */
-let publisherKey: string | null = null;
-function preparePublisher(key: string, state: PublisherState | null) {
-  if (publisherKey === key) return;
-  publisherKey = key;
-  installFakePublisherCert(state);
-}
-
 /** Likewise the fake model of Girovo AI (?gemma=…); on Android only when asked for. */
 let gemmaKey: string | null = null;
 function prepareGemma(key: string, state: GemmaPreviewState | null) {
@@ -1789,8 +1779,6 @@ export default function DesignPreview({ searchParams }: { searchParams: Promise<
     def.update?.dialog || one(params.updateDialog) === '1',
     def.update?.kind,
   );
-  const publisherParam = one(params.publisher);
-  preparePublisher(JSON.stringify(params), isPublisherState(publisherParam) ? publisherParam : null);
   const gemmaParam = one(params.gemma);
   prepareGemma(JSON.stringify(params), isGemmaState(gemmaParam) ? gemmaParam : null);
   const apiParam = one(params.api);
