@@ -1,0 +1,6 @@
+"widget.title" = "Total balance";
+"widget.description" = "Your total balance, covered until you tap";
+"widget.empty %@" = "Log in to %@ and your total balance shows here.";
+"widget.show" = "Show amount";
+"widget.hide" = "Hide amount";
+"widget.hidden" = "Amount hidden";

@@ -20,7 +20,6 @@
 //                  &unclear=1                 this session's log holds a "Status unklar" transfer
 //                  &second=linked|loggedOut|remembered   a second bank in the view (Weitere Bank anmelden)
 //                  &update=available|ready|…  a fake desktop updater (./updater.ts)
-//                  &publisher=notInstalled|trusted|invalid|expired|mismatch  MT-Media als Herausgeber (./publisher.ts)
 //                  &modules=ok|broken|missing|stuck|unreadable|update|more|documents|held|stopped|fault|new-access|files-missing|taxyear|taxyear-more  Core's modules for Einstellungen → Updates (./modules.ts)
 //                  &gemma=absent|partial|downloading|ready|error|nano  Girovo AI's model (./gemma.ts)
 //                  &api=consent|consent-unknown|consent-mcp|apps  the Girovo API's dialog or its apps (./api.ts);
@@ -77,7 +76,6 @@ import {
 } from './nano';
 import type { PlusState } from '@/lib/plus';
 import { installFakeUpdater, isUpdateScenario, type UpdateScenario } from './updater';
-import { installFakePublisherCert, isPublisherState, type PublisherState } from './publisher';
 import { installFakeModules, isModulesState, type ModulesPreviewState } from './modules';
 import { installFakeGemma, isGemmaState, type GemmaPreviewState } from './gemma';
 import { apiVault, installFakeApi, isApiScenario, type ApiScenario } from './api';
@@ -1488,7 +1486,7 @@ const VIEWS: Record<string, ViewDef> = {
     async script(c) {
       // A choice of a group is a radio: findButton leaves it out.
       const instant = await c.poll(
-        () => [...document.querySelectorAll<HTMLElement>('[role="dialog"] m3e-button[role="radio"]')].find((s) => /Echtzeit/.test(s.textContent ?? '')) ?? null, 3000,
+        () => [...document.querySelectorAll<HTMLElement>('[role="dialog"] :is(m3e-button, button)[role="radio"]')].find((s) => /Echtzeit/.test(s.textContent ?? '')) ?? null, 3000,
       );
       instant?.click();
       await c.sleep(200);
@@ -1754,14 +1752,6 @@ function prepareUpdater(key: string, scenario: UpdateScenario | null, dialog: bo
   installFakeUpdater(scenario, { dialog, kind });
 }
 
-/** Likewise the fake MT-Media certificate state (?publisher=…). */
-let publisherKey: string | null = null;
-function preparePublisher(key: string, state: PublisherState | null) {
-  if (publisherKey === key) return;
-  publisherKey = key;
-  installFakePublisherCert(state);
-}
-
 /** Likewise Core's modules (?modules=…): none without it, as on a phone. */
 let modulesKey: string | null = null;
 function prepareModules(key: string, state: ModulesPreviewState | null) {
@@ -1824,8 +1814,6 @@ export default function DesignPreview({ searchParams }: { searchParams: Promise<
     def.update?.dialog || one(params.updateDialog) === '1',
     def.update?.kind,
   );
-  const publisherParam = one(params.publisher);
-  preparePublisher(JSON.stringify(params), isPublisherState(publisherParam) ? publisherParam : null);
   const modulesParam = one(params.modules);
   prepareModules(JSON.stringify(params), isModulesState(modulesParam) ? modulesParam : null);
   const gemmaParam = one(params.gemma);

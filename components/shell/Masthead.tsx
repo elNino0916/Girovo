@@ -214,7 +214,7 @@ export function Masthead() {
 
         <div className="min-w-2 flex-1" />
 
-        <div className={cx('flex shrink-0 items-center gap-1', subPage && 'max-sm:hidden')} style={NO_DRAG}>
+        <div data-bar-actions className={cx('flex shrink-0 items-center gap-1', subPage && 'max-sm:hidden')} style={NO_DRAG}>
           {/* Search: a pill, as Material's search bar sits in a wide top app
               bar — on a phone it is "Mehr" in the navigation bar. Android has
               no Darstellung either: the phone's light and dark. */}

@@ -6,7 +6,7 @@ import { APP_NAME, EDITION, OFFICIAL, plateOf } from '@/lib/edition';
 import { DEFAULT_LOCALE, LOCALE_COOKIE, resolveLocale, type Locale } from '@/lib/i18n/locale';
 import { MESSAGES } from '@/lib/i18n/messages';
 import { LocaleProvider } from '@/lib/i18n/react';
-import { IN_PAGE_SERVER, IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
+import { IN_PAGE_SERVER, IS_ANDROID, IS_DESKTOP_APP, IS_IOS } from '@/lib/platform';
 import { COLOR_KEY, THEME_COLORS } from '@/lib/theme-color';
 import { CaptionButtons } from '@/components/shell/CaptionButtons';
 import { DragRegions } from '@/components/shell/DragRegions';
@@ -18,6 +18,9 @@ import './material.css';
 import './colors.css';
 // What only a phone adds to it, scoped to <html data-platform="android">.
 import './android.css';
+// What the iPhone has differently, scoped to <html data-os="ios">.
+import './ios.css';
+import './ios-controls.css';
 // "Neu in Girovo 7" (components/NewInSeven.tsx).
 import './seven.css';
 
@@ -102,6 +105,9 @@ export const viewport: Viewport = {
   ],
   // Lets the phone bottom bar sit above the home indicator (safe-area insets).
   viewportFit: 'cover',
+  // WKWebView zooms the page in on a field set smaller than 16 px and stays
+  // there. The text size follows iOS instead (ios/App/Girovo/TextSize.swift).
+  ...(IS_IOS ? { maximumScale: 1, userScalable: false } : {}),
 };
 
 // Runs before first paint so the app never flashes the wrong theme.
@@ -129,13 +135,20 @@ const THEME_SCRIPT = `(function(){var d=document.documentElement,g=function(k){v
 // and so runs it again.
 const TEXT_ZOOM_SCRIPT = `(function(){var d=document.documentElement,p=document.createElement('i');p.style.cssText='position:absolute;visibility:hidden;font-size:100px';d.appendChild(p);var z=parseFloat(getComputedStyle(p).fontSize)/100;p.remove();if(z>0&&z!==1)d.style.setProperty('--text-zoom',String(z));})();`;
 
+// iOS has no such zoom for a web view: the app hands over the scale of the
+// text size chosen in Einstellungen (ios/App/Girovo/TextSize.swift), before
+// the page loads and again whenever it changes. WebKit multiplies every font
+// size by text-size-adjust; --text-zoom is the same for the icons, as above. It
+// goes on <body> (app/ios.css): on the root it would grow every rem length too.
+const IOS_TEXT_ZOOM_SCRIPT = `(function(){var d=document.documentElement,set=function(z){z=Number(z);if(!(z>=0.5&&z<=3))z=1;d.style.setProperty('--text-adjust',Math.round(z*100)+'%');if(z!==1)d.style.setProperty('--text-zoom',String(z));else d.style.removeProperty('--text-zoom');};window.__girovoSetTextZoom=set;set(window.__girovoTextZoom||1);})();`;
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await requestLocale();
   return (
-    <html lang={locale} data-look="material" data-platform={IS_ANDROID ? 'android' : undefined} suppressHydrationWarning>
+    <html lang={locale} data-look="material" data-platform={IS_ANDROID ? 'android' : undefined} data-os={IS_IOS ? 'ios' : undefined} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-        {IS_ANDROID && <script dangerouslySetInnerHTML={{ __html: TEXT_ZOOM_SCRIPT }} />}
+        {IS_ANDROID && <script dangerouslySetInnerHTML={{ __html: IS_IOS ? IOS_TEXT_ZOOM_SCRIPT : TEXT_ZOOM_SCRIPT }} />}
         {/* The phone runtime: the route handlers and the Android bridges
             (mobile/runtime.ts). Loaded and run before the app's own scripts,
             so its first fetch('/api/…') already has someone to answer it. */}

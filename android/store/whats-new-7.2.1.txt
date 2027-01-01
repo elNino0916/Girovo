@@ -1,0 +1,12 @@
+<en-US>
+• Notices for transfers, pending payments and bookings expected tomorrow
+• A calmer start with several banks: no row of messages, the overview holds still
+• Scrolling no longer looks like a tap on the row under your finger
+• Girovo takes the time from Germany's official time servers and tells you if your device's clock is wrong
+</en-US>
+<de-DE>
+• Mitteilungen für Überweisungen, vorgemerkte Umsätze und Buchungen, die morgen anstehen
+• Ein ruhigerer Start mit mehreren Banken: keine Reihe von Meldungen, die Übersicht steht still
+• Beim Scrollen sieht es nicht mehr aus, als tippst du die Zeile unter dem Finger an
+• Girovo holt die Uhrzeit von den amtlichen deutschen Zeitservern und sagt dir, wenn die Uhr deines Geräts falsch geht
+</de-DE>

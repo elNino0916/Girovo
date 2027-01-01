@@ -9,7 +9,10 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useRef } from 'react';
 import { M3eButton } from '@m3e/react/button';
 import { M3eButtonGroup } from '@m3e/react/button-group';
+import { IS_IOS } from '@/lib/platform';
 import { CountBadge } from './chips';
+import { haptic } from '../android/haptics';
+import { IosSegmented, useThumb } from './ios';
 import { cx } from './shared';
 
 function rovingKey(e: ReactKeyboardEvent, count: number, current: number, vertical = false): number | null {
@@ -42,6 +45,7 @@ export function Tabs<T extends string>({
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const current = Math.max(0, items.findIndex((t) => t.id === value));
+  const thumb = useThumb(value);
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     const n = rovingKey(e, items.length, current);
@@ -65,6 +69,7 @@ export function Tabs<T extends string>({
         className,
       )}
     >
+      {IS_IOS && thumb}
       {items.map((t, i) => {
         const selected = t.id === value;
         return (
@@ -77,7 +82,10 @@ export function Tabs<T extends string>({
             aria-selected={selected}
             aria-controls={tabPanelDomId(idBase, t.id)}
             tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(t.id)}
+            onClick={() => {
+              if (IS_IOS && !selected) haptic('select');
+              onChange(t.id);
+            }}
             className={cx(
               'relative inline-flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap transition-colors duration-150',
               variant === 'underline'
@@ -124,9 +132,7 @@ export function TabPanel({
   );
 }
 
-export function Segmented<T extends string>({
-  options, value, onChange, size = 'md', block, className, 'aria-label': ariaLabel,
-}: {
+type SegmentedProps<T extends string> = {
   options: { value: T; label: ReactNode; icon?: ReactNode; disabled?: boolean }[];
   value: T;
   onChange: (v: T) => void;
@@ -134,7 +140,15 @@ export function Segmented<T extends string>({
   block?: boolean;
   className?: string;
   'aria-label': string;
-}) {
+};
+
+export function Segmented<T extends string>(props: SegmentedProps<T>) {
+  return IS_IOS ? <IosSegmented {...props} /> : <MaterialSegmented {...props} />;
+}
+
+function MaterialSegmented<T extends string>({
+  options, value, onChange, size = 'md', block, className, 'aria-label': ariaLabel,
+}: SegmentedProps<T>) {
   // M3 Expressive's single-select choice: a connected button group of toggle
   // buttons (@m3e/web button-group, variant "connected"). The chosen one is
   // filled in the primary and round all over; the others keep the group's

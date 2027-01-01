@@ -1,0 +1,1 @@
+Girovo 7.2.1: Notices for transfers, pending payments and bookings expected tomorrow. A calmer start with several banks. Scrolling no longer looks like a tap on the row under your finger. Girovo takes the time from Germany's official time servers and tells you if your device's clock is wrong.

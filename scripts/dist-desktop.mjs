@@ -23,16 +23,16 @@
 //   node scripts/dist-desktop.mjs --debug             a debug program, no installer
 //   node scripts/dist-desktop.mjs --official          fails without the official values
 //
-// Windows, signed with the MT-Media certificate (docs/mt-media-code-signing.md,
+// Windows, signed through Azure Artifact Signing (docs/mt-media-code-signing.md,
 // scripts/sign-windows.mjs):
-//   --sign          Tauri signs Girovo.exe, girovo-update.exe, girovo-cert.exe,
+//   --sign          Tauri signs Girovo.exe, girovo-update.exe,
 //                   girovo-mcp.exe and the uninstaller before NSIS packs them, then the
 //                   installer; every one is checked afterwards and an unsigned
 //                   one fails the build. Also GIROVO_SIGN=1. The committed
 //                   config never signs: the command reaches Tauri through a
 //                   --config file made here, so builds without it stay as
 //                   they were.
-//   --no-bundle     the programs only (GitHub's build job, which never sees the key)
+//   --no-bundle     the programs only (GitHub's build job, which cannot sign)
 //   --bundle-only   the installer from programs built before (GitHub's signing
 //                   job: no npm ci, no cargo build; GIROVO_TAURI_CLI names the
 //                   Tauri CLI it installed on its own)
@@ -175,7 +175,7 @@ if (SIGN) {
   fs.writeFileSync(file, JSON.stringify({ bundle: { windows: { signCommand: command } } }));
   process.on('exit', () => fs.rmSync(file, { force: true }));
   signConfig.push('--config', file);
-  console.log('✓ signing with the MT-Media certificate');
+  console.log('✓ signing with MT-Media\'s Azure profile');
 }
 
 // Girovo's identity over the source build's in tauri.conf.json.
@@ -266,6 +266,9 @@ if (SIGN) {
     ['the installer', (n) => /-setup\.exe$/.test(n)],
   ];
   let failed = 0;
+  const times = new Map();
+  for (const e of signed) if (e.result === 'ok' && !e.already) times.set(e.path, (times.get(e.path) ?? 0) + 1);
+  for (const [file, n] of times) if (n > 1) console.log(`· ${path.basename(file)} was signed ${n} times`);
   for (const bad of signed.filter((e) => e.result !== 'ok')) {
     console.error(`✗ ${bad.file} was not signed: ${bad.error}`);
     failed++;
@@ -278,7 +281,6 @@ if (SIGN) {
   }
   const files = [
     path.join(ROOT, 'src-tauri', 'binaries', `girovo-update-${triple}.exe`),
-    path.join(ROOT, 'src-tauri', 'binaries', `girovo-cert-${triple}.exe`),
     path.join(ROOT, 'src-tauri', 'binaries', `girovo-mcp-${triple}.exe`),
     setup,
   ];
@@ -296,7 +298,7 @@ if (SIGN) {
     const inside = fs.readdirSync(unpacked, { recursive: true })
       .map((f) => path.join(unpacked, f))
       .filter((f) => /\.exe$/i.test(f) && fs.statSync(f).isFile());
-    for (const name of ['girovo.exe', 'girovo-update.exe', 'girovo-cert.exe', 'girovo-mcp.exe']) {
+    for (const name of ['girovo.exe', 'girovo-update.exe', 'girovo-mcp.exe']) {
       if (!inside.some((f) => path.basename(f).toLowerCase() === name)) {
         console.error(`✗ the installer holds no ${name}`);
         failed++;

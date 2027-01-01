@@ -1,11 +1,13 @@
 // The app's own native plugins (android/app/src/main/java/de/elnino0916/android/girovo/),
-// as the WebView sees them. Each is small and does one thing the WebView
+// as the WebView sees them; on the iPhone the same plugins in Swift
+// (ios/App/Girovo/), under the same names. Each is small and does one thing the WebView
 // cannot: talk to a bank without CORS, run the category model, read the
 // wallpaper's colours, print, keep a PIN behind the fingerprint, install an
 // update.
 
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { IntegrityFacts } from '../lib/device-integrity.ts';
+import type { GlanceSnapshot } from '../lib/glance.ts';
 
 // ---------------------------------------------------------------------------
 // Bank and web requests outside the WebView's origin rules.
@@ -113,24 +115,34 @@ export type DynamicPalette = Record<'primary' | 'secondary' | 'tertiary' | 'neut
 /** Material You's colour roles as Android 14+ publishes them, per theme: "surface-container-high" → #rrggbb. */
 export type DynamicRoles = Record<'light' | 'dark', Record<string, string>>;
 
+/** The text in every page's bottom margin; "{page}" and "{pages}" stand for the numbers. */
+export type PageMarks = { left: string; right: string };
+
 export interface GirovoDevicePlugin {
   /** The wallpaper's tonal palettes (Android 12+) and, from Android 14, the finished roles. */
   palette(): Promise<{ available: boolean; palette?: DynamicPalette; roles?: DynamicRoles }>;
-  /** Hands the page as it would print (@media print) to Android's print dialog, where "Save as PDF" is one of the printers. */
-  print(opts: { name: string }): Promise<{ result: 'queued' | 'canceled' | 'failed' }>;
+  /**
+   * Hands the page as it would print (@media print) to Android's print dialog, where "Save as PDF" is one of the
+   * printers — on the iPhone as a PDF to the share sheet, with `marks` drawn into its bottom margin.
+   */
+  print(opts: { name: string; marks?: PageMarks }): Promise<{ result: 'queued' | 'canceled' | 'failed' }>;
   /** Asks where to save, through the system's file picker. */
   saveFile(opts: { name: string; mime: string; data: string }): Promise<{ result: 'saved' | 'canceled' }>;
   /** Hands a file to another app through the share sheet. */
   shareFile(opts: { name: string; mime: string; data: string; title?: string }): Promise<void>;
-  /** FLAG_SECURE: no screenshots, no screen recording. */
+  /** FLAG_SECURE: no screenshots, no screen recording. The iPhone keeps the choice (ScreenGuard.swift). */
   setSecure(opts: { secure: boolean }): Promise<void>;
-  info(): Promise<{ versionName: string; versionCode: number; flavor: 'play' | 'github' | 'fdroid'; debug: boolean; sdk: number; locale: string }>;
+  /** The iPhone only: whether it is on, and whether this iOS can do it. */
+  secure(): Promise<{ supported: boolean; secure: boolean }>;
+  info(): Promise<{ versionName: string; versionCode: number; flavor: 'play' | 'github' | 'fdroid' | 'ios'; debug: boolean; sdk: number; locale: string }>;
   /** The name the phone goes by in its settings, else its model. */
   deviceName(): Promise<{ name: string }>;
   /** Key attestation's boot state and the app's signer (DeviceIntegrity.java; lib/device-integrity.ts reads them). */
   integrity(): Promise<IntegrityFacts>;
   /** Opens an https page in the phone's browser. */
   openExternal(opts: { url: string }): Promise<void>;
+  /** The app's page in the iPhone's Einstellungen (iOS only). */
+  openSettings(): Promise<void>;
   /**
    * Keeps the app's network while the user approves in their bank's app
    * (ApprovalService, a short foreground service with a quiet notification).
@@ -146,11 +158,14 @@ export interface GirovoDevicePlugin {
   haptic(opts: { kind: HapticKind }): Promise<void>;
   /** While a layer is open the back gesture is the page's, with its progress (mobile/bridges/back.ts). */
   setBackLayer(opts: { open: boolean }): Promise<void>;
+  /** The iPhone's own tab bar over the page (mobile/bridges/tabs.ts); no labels, no bar. */
+  setTabs(opts: { labels: string[]; current: number; tint: string }): Promise<void>;
+  addListener(event: 'tabPicked', fn: (e: { index: number }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'backProgress', fn: (e: { progress: number; edge: 'left' | 'right' }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'backCancelled' | 'backInvoked', fn: () => void): Promise<PluginListenerHandle>;
 }
 
-export type HapticKind = 'confirm' | 'reject' | 'threshold';
+export type HapticKind = 'confirm' | 'reject' | 'threshold' | 'select' | 'tap';
 
 export const GirovoDevice = registerPlugin<GirovoDevicePlugin>('GirovoDevice');
 
@@ -186,6 +201,25 @@ export interface GirovoWidgetPlugin {
 export const GirovoWidget = registerPlugin<GirovoWidgetPlugin>('GirovoWidget');
 
 // ---------------------------------------------------------------------------
+// The iPhone's only (GlancePlugin.swift): the Gesamtsaldo and the next expected
+// bookings for Siri and the Apple Watch, kept only while it is on.
+
+/** `watch`: an Apple Watch is paired. */
+export type GlanceState = { on: boolean; watch: boolean };
+
+export interface GirovoGlancePlugin {
+  state(): Promise<GlanceState>;
+  /** Off deletes what was kept. */
+  setOn(opts: { on: boolean }): Promise<{ on: boolean }>;
+  /** Everything worded and formatted (lib/glance.ts); `stored` is false while it is off. */
+  update(opts: GlanceSnapshot): Promise<{ stored: boolean }>;
+  /** Deletes the figures; the switch stays. */
+  clear(): Promise<void>;
+}
+
+export const GirovoGlance = registerPlugin<GirovoGlancePlugin>('GirovoGlance');
+
+// ---------------------------------------------------------------------------
 // "Neue Umsätze melden" (BackgroundPlugin.java, lib/background-check.ts): the
 // secret its box is sealed with, the box, the six-hourly job, the permission.
 
@@ -197,6 +231,8 @@ export interface GirovoBackgroundPlugin {
   schedule(opts: { on: boolean }): Promise<{ scheduled: boolean }>;
   notifications(): Promise<{ allowed: boolean }>;
   requestNotifications(): Promise<{ allowed: boolean }>;
+  /** The iPhone's only (BackgroundPlugin.swift): the notifications to show at their moment (`at`, ms), instead of those planned before. */
+  plan(opts: { channel: string; notices: { key: string; title: string; text: string; lines: string[]; at: number }[] }): Promise<{ planned: number }>;
 }
 
 export const GirovoBackground = registerPlugin<GirovoBackgroundPlugin>('GirovoBackground');

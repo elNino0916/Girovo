@@ -22,6 +22,8 @@
 //     things that can leave the machine besides the bank's traffic: the shop
 //     names for company logos, and usage data;
 //   Benachrichtigungen — "Neue Umsätze melden" and what it says;
+//   Siri & Apple Watch — the iPhone app's only: the balance for Siri
+//     and the watch (./Glance.tsx);
 //   Umsätze & Kategorien — the balances and Umsätze read at the login, those
 //     kept here, the import, the categories (on Android first the guess with
 //     Gemini Nano);
@@ -50,7 +52,7 @@ import { SPONSOR_URL, SUPPORT_URL, WEBSITE_URL, imprintUrl, privacyUrl, termsUrl
 import { IS_ANDROID, IS_DESKTOP_APP } from '@/lib/platform';
 import { PAGE_CLUSTERS, PAGE_ORDER, hasUpdateRows, type SettingsPage } from '@/lib/settings-pages';
 import { setBlack, setThemePref } from '@/lib/theme';
-import { FingerprintSwitch, IntegrityRow, NanoRow, usePlayUpdate } from '../android/AndroidSettings';
+import { FingerprintSwitch, IntegrityRow, NanoRow, ScreenshotSwitch, usePlayUpdate } from '../android/AndroidSettings';
 import { PlusRow } from '../android/Plus';
 import { IDLE_MINUTE_CHOICES, useFints, type IdleMinutes } from '../FintsProvider';
 import { LanguageSegmented } from '../LanguageToggle';
@@ -79,13 +81,14 @@ import { BackupRows } from './BackupDialogs';
 import { ImportRow } from './ImportDialog';
 import { CategorySettings } from './CategorySettings';
 import { LinkedUnlockSwitch } from './LinkedUnlock';
-import { PublisherCertGroup } from './PublisherCert';
 import { hasModulesBridge, openOffers, passes, useModules } from './modules-store';
 import { SecurityKeysRow } from './SecurityKeys';
 import { WindowsHelloSwitch } from './WindowsHello';
 import { ProfileGroup } from './ProfileSettings';
 import { BackgroundSwitch } from './BackgroundChecks';
 import { BackgroundAlertsRow } from './BackgroundAlerts';
+import { GlancePage, VoiceIcon } from './Glance';
+import { useGlance } from './glance-store';
 import { SyncRow } from './Sync';
 import { UpdatesPage } from './Updates';
 import {
@@ -109,6 +112,7 @@ const ICONS: Record<SettingsPage, IconComponent> = {
   api: ApiMarkIcon,
   security: LockIcon,
   notifications: BellIcon,
+  glance: VoiceIcon,
   accounts: WalletIcon,
   devices: IS_ANDROID ? PhoneIcon : MonitorIcon,
   appearance: GlobeIcon,
@@ -163,6 +167,7 @@ export function useSettingsPages(): PageEntry[] {
   const withModules = hasModulesBridge();
   const modulesBad = modules.unreadable || (!!modules.status && !passes(modules.status));
   const modulesOffered = openOffers(modules).length;
+  const glance = useGlance();
   const words = t.settings;
   return useMemo(() => {
     const kept = vaultStatus === 'ready' || vaultStatus === 'error' || vaultStatus === 'unavailable';
@@ -172,6 +177,8 @@ export function useSettingsPages(): PageEntry[] {
       api: !IS_ANDROID,
       security: true,
       notifications: backgroundChecks !== null && !!bank,
+      // Answered in the iPhone app alone.
+      glance: !!glance,
       accounts: true,
       devices: kept || !!sync || IS_DESKTOP_APP,
       appearance: true,
@@ -188,6 +195,7 @@ export function useSettingsPages(): PageEntry[] {
         ? line([words.summary.fingerprint, words.summary.idle])
         : windowsHello !== null ? line([words.summary.windowsHello, words.summary.idleShort]) : line([words.summary.idle]),
       notifications: backgroundChecks ? words.summary.alertsOn : words.summary.alertsOff,
+      glance: glance?.on ? t.glance.summaryOn : t.glance.summaryOff,
       accounts: words.summary.accounts,
       devices: vaultStatus === 'error'
         ? t.session.vaultUnreadable
@@ -217,7 +225,7 @@ export function useSettingsPages(): PageEntry[] {
       brand: id === 'api' ? <ApiWordmark /> : id === 'ask' ? <AiWordmark /> : undefined,
       Icon: ICONS[id],
     }));
-  }, [t, locale, bank, backgroundChecks, windowsHello, sync, vaultStatus, theme, askPage, askOff, apiBridge, apiOn, apiApps, update, playUpdate, withModules, modulesBad, modulesOffered, words]);
+  }, [t, locale, bank, backgroundChecks, windowsHello, sync, vaultStatus, theme, askPage, askOff, apiBridge, apiOn, apiApps, update, playUpdate, withModules, modulesBad, modulesOffered, glance, words]);
 }
 
 export function Settings() {
@@ -226,6 +234,8 @@ export function Settings() {
   const pages = useSettingsPages();
   // Google Play asked again each time Einstellungen opens: a newer version brings the Updates page.
   usePlayUpdate(true);
+  // And the iPhone: a watch may be paired since.
+  useGlance(true);
   // A page that is not offered (any more) falls back: the list on a phone, the first on the desktop.
   const page = pages.find((p) => p.id === settingsPage) ?? (frame ? pages[0] : null);
   const [dialog, setDialog] = useState<DataDialog | null>(null);
@@ -303,6 +313,7 @@ function SettingsHome({ pages, onOpen }: { pages: PageEntry[]; onOpen: (page: Se
           {cluster.map((p) => (
             <PageItem
               key={p.id}
+              page={p.id}
               icon={createElement(p.Icon, { size: 22 })}
               title={p.brand ?? p.title}
               summary={p.summary}
@@ -332,6 +343,7 @@ function PageContent({ page, onDialog }: { page: SettingsPage; onDialog: (d: Dat
     case 'api': return <ApiPage />;
     case 'security': return <SecurityPage />;
     case 'notifications': return <NotificationsPage />;
+    case 'glance': return <GlancePage />;
     case 'accounts': return <AccountsPage onDialog={onDialog} />;
     case 'devices': return <DevicesPage onDialog={onDialog} />;
     case 'appearance': return <AppearancePage />;
@@ -380,6 +392,8 @@ function SecurityPage() {
       </SettingsGroup>
 
       <SettingsGroup title={t.settings.groups.thisDevice}>
+        {/* The iPhone app only: whether screenshots show Girovo empty. */}
+        <ScreenshotSwitch />
         {/* The Android app only: what the integrity check found. */}
         <IntegrityRow />
         {deviceRemembered ? (
@@ -401,9 +415,6 @@ function SecurityPage() {
           />
         )}
       </SettingsGroup>
-
-      {/* The Windows desktop app only: MT-Media as the publisher (docs/mt-media-code-signing.md). */}
-      <PublisherCertGroup />
 
       <LeavesDeviceGroup />
     </>

@@ -20,6 +20,9 @@
 //   node scripts/dist-store.mjs --test-sign      also sign it with a self-made
 //                                                certificate, to install it here first
 //   node scripts/dist-store.mjs --identity <file> another identity.json (a test one)
+//   node scripts/dist-store.mjs --mcp <file>      a girovo-mcp.exe signed before, on a PC
+//                                                that cannot sign (the one from the
+//                                                same version's signed Setup.exe)
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -27,6 +30,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { officialOrExit } from './official.ts';
+import { readiness, sign, verify } from './sign-windows.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TAURI = path.join(ROOT, 'src-tauri');
@@ -105,6 +109,29 @@ for (const [from, to] of Object.entries(conf.bundle.resources || {})) {
   fs.cpSync(src, path.join(STAGE, to), { recursive: true });
 }
 
+// Girovo MCP, for AI assistants (docs/girovo-api.md phase 3). Girovo knows it
+// on Windows by its MT-Media signature alone (src-tauri/src/api/identify.rs),
+// and the Store signs only the package, not the programs in it: an unsigned
+// one is signed here, or one signed before is given with --mcp. Either must
+// carry a valid, timestamped signature of MT-Media's own Azure profile
+// (docs/mt-media-code-signing.md); one signed with the certificate Girovo used
+// up to 7.2 is refused, as Girovo itself no longer knows it.
+const MCP = 'girovo-mcp.exe';
+const mcpAt = process.argv.indexOf('--mcp');
+const mcpFrom = mcpAt === -1 ? path.join(TAURI, 'binaries', 'girovo-mcp-x86_64-pc-windows-msvc.exe') : path.resolve(process.argv[mcpAt + 1] ?? '');
+if (!fs.existsSync(mcpFrom) || !fs.statSync(mcpFrom).isFile()) fail(`no ${MCP} at ${mcpFrom}`);
+const mcp = path.join(STAGE, MCP);
+fs.copyFileSync(mcpFrom, mcp);
+let mcpSignature = verify(mcp);
+if (!mcpSignature.thumbprint) {
+  const problem = readiness();
+  if (problem) fail(`${MCP} is not signed: ${problem} Or give one signed before with --mcp <file>.`);
+  sign(mcp);
+  mcpSignature = verify(mcp);
+}
+if (mcpSignature.result !== 'ok') fail(`${MCP} carries no good MT-Media signature: ${mcpSignature.error}`);
+console.log(`✓ ${MCP}  signed by ${mcpSignature.publisher}, ${mcpSignature.timestamp}`);
+
 // ---- the logos -------------------------------------------------------------------
 
 // From build/icon.png (scripts/build-brand-assets.mjs), the sizes an MSIX
@@ -139,8 +166,10 @@ const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap rescap">
+  IgnorableNamespaces="uap uap3 desktop rescap">
   <Identity Name="${xml(identity.name)}" Publisher="${xml(identity.publisher)}" Version="${MSIX_VERSION}" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>${xml(identity.displayName)}</DisplayName>
@@ -164,6 +193,15 @@ const manifest = `<?xml version="1.0" encoding="utf-8"?>
         Square44x44Logo="Assets\\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\\Wide310x150Logo.png" Square310x310Logo="Assets\\Square310x310Logo.png" />
       </uap:VisualElements>
+      <!-- Nobody outside may start a program in the package's folder; an assistant
+           starts Girovo MCP by this alias (src-tauri/src/mcp_path.rs). -->
+      <Extensions>
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="${MCP}" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="${MCP}" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities>

@@ -17,6 +17,7 @@ import { categoryLabel, type CategoryId, type CustomCategoryId } from '@/lib/cat
 import type { SerializedTransaction } from '@/lib/fints-types';
 import { fmtAmountInput, parseAmount } from '@/lib/format';
 import { rich, useT } from '@/lib/i18n/react';
+import { IS_IOS } from '@/lib/platform';
 import { CUSTOM_LIMITS, SPLIT_LIMITS, remainderCents, type SplitPart } from '@/lib/splits';
 import { useFints } from '../FintsProvider';
 import { AlertTriangleIcon, CategoryIcon, MinusIcon, PlusIcon } from '../icons';
@@ -162,7 +163,7 @@ function SplitForm({ tx, onClose, onSaved }: { tx: SerializedTransaction; onClos
                   {options}
                 </Select>
               </div>
-              <div className="w-[8.5rem] shrink-0 sm:w-[9.5rem]">
+              <div className={cx('shrink-0 sm:w-[9.5rem]', IS_IOS ? 'w-[7.5rem]' : 'w-[8.5rem]')}>
                 {i === 0 ? (
                   // The rest is worked out, never typed: what the others leave.
                   <div className="flex h-12 flex-col items-end justify-center pr-1" aria-live="polite">
@@ -203,7 +204,7 @@ function SplitForm({ tx, onClose, onSaved }: { tx: SerializedTransaction; onClos
                 <IconButton aria-label={words.removePart(categoryLabel(r.id))} onClick={() => removeRow(r.key)}>
                   <MinusIcon size={18} />
                 </IconButton>
-              ) : (
+              ) : (!IS_IOS || rows.length > 2) && (
                 <span aria-hidden className="size-8 shrink-0" />
               )}
             </li>

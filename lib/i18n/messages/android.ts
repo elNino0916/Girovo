@@ -3,6 +3,11 @@
 // (components/android, mobile/bridges).
 
 export const de = {
+  /** The iPhone app's switch (ios/App/Girovo/ScreenGuard.swift). */
+  screenshots: {
+    label: 'Screenshots sperren',
+    hint: 'Auf Screenshots, Bildschirmaufnahmen und gespiegelten Bildschirmen bleibt Girovo leer.',
+  },
   biometric: {
     /** The switch on the Einstellungen page. */
     label: 'Mit Fingerabdruck anmelden',
@@ -180,6 +185,10 @@ export const de = {
 };
 
 export const en: typeof de = {
+  screenshots: {
+    label: 'Block screenshots',
+    hint: 'Screenshots, screen recordings and mirrored screens show Girovo empty.',
+  },
   biometric: {
     label: 'Log in with fingerprint',
     hint: 'Your PINs stay protected on the phone. Only your fingerprint opens them.',

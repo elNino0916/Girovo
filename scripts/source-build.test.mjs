@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { SOURCE_NAME } from '../lib/edition.ts';
+import { buildNumber, iosEdition } from './ios-edition.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -23,10 +24,10 @@ test('the desktop app: two programs, two identities', () => {
   assert.doesNotMatch(JSON.stringify(source.bundle), /girovo|MT-Media/i);
 });
 
-test('the desktop app: the update and certificate programs come with the official one only', () => {
+test('the desktop app: the update program comes with the official one only', () => {
   assert.deepEqual(source.bundle.externalBin, ['binaries/eigener-build-mcp']);
   assert.equal(source.bundle.fileAssociations, undefined);
-  assert.deepEqual(json('src-tauri/official/windows.conf.json').bundle.externalBin, ['binaries/girovo-update', 'binaries/girovo-cert', 'binaries/girovo-mcp']);
+  assert.deepEqual(json('src-tauri/official/windows.conf.json').bundle.externalBin, ['binaries/girovo-update', 'binaries/girovo-mcp']);
   assert.deepEqual(json('src-tauri/official/linux.conf.json').bundle.externalBin, ['binaries/girovo-mcp']);
   assert.ok(!fs.existsSync(path.join(ROOT, 'src-tauri/tauri.windows.conf.json')), 'Tauri would lay it over every build');
 });
@@ -66,13 +67,46 @@ test('the Android app: an application ID, a name and shortcuts of its own', () =
   }
 });
 
+test('the iPhone app: a bundle ID, a name, an icon and an app group of its own', () => {
+  const girovo = iosEdition(true, '7.2.0');
+  const own = iosEdition(false, '7.2.0');
+  assert.equal(girovo.bundleId, 'de.mtmedia.apple.girovo', 'every installed Girovo goes by it');
+  assert.equal(girovo.name, 'Girovo');
+  assert.notEqual(own.bundleId, girovo.bundleId);
+  assert.equal(own.name, SOURCE_NAME);
+  const values = (e) => Object.fromEntries([...e.xcconfig.matchAll(/^(\w+) = (.*)$/gm)].map((m) => [m[1], m[2]]));
+  for (const key of ['GIROVO_BUNDLE_ID', 'GIROVO_NAME', 'GIROVO_APP_GROUP', 'ASSETCATALOG_COMPILER_APPICON_NAME', 'GIROVO_LAUNCH_SCREEN']) assert.notEqual(values(own)[key], values(girovo)[key], key);
+  assert.doesNotMatch(JSON.stringify(Object.values(values(own))), /girovo/i);
+  // The texts say the app's name through the project, never by themselves.
+  for (const dir of ['App/Girovo', 'App/GirovoWidget']) {
+    for (const lang of ['de', 'en']) {
+      for (const file of ['Localizable.strings', 'InfoPlist.strings']) {
+        const rel = `ios/${dir}/${lang}.lproj/${file}`;
+        if (fs.existsSync(path.join(ROOT, rel))) assert.doesNotMatch(read(rel).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '').replace(/^"[^"]*"\s*=/gm, ''), /girovo/i, rel);
+      }
+    }
+  }
+});
+
+test('the iPhone app and its widget are for the iPhone alone, or App Store Connect asks for every iPad orientation', () => {
+  const targets = read('ios/project.yml').replace(/\r\n/g, '\n').split(/^targets:\n/m)[1].split(/^  (?=\w+:\n)/m);
+  for (const name of ['Girovo', 'GirovoWidget']) {
+    assert.match(targets.find((s) => s.startsWith(`${name}:\n`)) ?? '', /^        TARGETED_DEVICE_FAMILY: "1"$/m, name);
+  }
+});
+
+test('the iPhone app counts its builds as the Android app does', () => {
+  assert.equal(buildNumber('7.2.0'), 70200);
+  assert.equal(buildNumber('7.10.3-nightly.4'), 71003);
+});
+
 test('every GitHub build step gets the official values', () => {
   for (const file of ['build-development.yml', 'nightly.yml']) {
     const steps = read(`.github/workflows/${file}`).split(/\n {6}- /);
     const builds = steps.filter((s) => /node scripts\/(dist-desktop|build-android)\.mjs/.test(s) && !s.includes('--bundle-only'));
     assert.ok(builds.length >= 2, file);
     for (const step of builds) assert.match(step, /GIROVO_OFFICIAL_JSON: \$\{\{ secrets\.GIROVO_OFFICIAL_JSON \}\}/, `${file}: ${step.split('\n')[0]}`);
-    // The signing jobs hold the certificate and none of these values.
+    // The signing jobs may sign and get none of these values.
     for (const step of steps.filter((s) => s.includes('--bundle-only'))) assert.doesNotMatch(step, /GIROVO_OFFICIAL_JSON/);
   }
 });

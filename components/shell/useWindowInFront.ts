@@ -6,6 +6,7 @@
 // or in the background while the user is in another app.
 
 import { useSyncExternalStore } from 'react';
+import { IS_IOS } from '@/lib/platform';
 
 const subscribe = (onChange: () => void) => {
   window.addEventListener('focus', onChange);
@@ -23,8 +24,10 @@ const subscribe = (onChange: () => void) => {
 // The desktop shell also says whether the window is on screen at all:
 // WebView2 reports a page in a hidden window as visible, and focused for a
 // moment as it loads — behind the start window, through a whole update.
+// An iPhone has one window, and its page no focus before the first touch: on
+// the screen is in front there, or Face ID would wait for a tap.
 const inFront = () =>
-  document.visibilityState === 'visible' && document.hasFocus() && (window.electronWindow?.shown?.() ?? true);
+  document.visibilityState === 'visible' && (IS_IOS || document.hasFocus()) && (window.electronWindow?.shown?.() ?? true);
 
 export function useWindowInFront(): boolean {
   return useSyncExternalStore(subscribe, inFront, () => false);

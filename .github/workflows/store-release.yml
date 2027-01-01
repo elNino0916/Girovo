@@ -1,0 +1,182 @@
+name: Microsoft Store
+
+# A stable release on GitHub goes to the Microsoft Store (docs/store-releases.md).
+#
+# Three jobs. `release` checks the release. `package` builds the MSIX
+# (npm run store:dist) without any access to the store or to Azure; the signed
+# girovo-mcp.exe in it comes out of the release's own Setup.exe. `store` alone
+# may ask for an OIDC token; the `microsoft-store` environment makes it wait
+# for an approval and lets in version tags only. It takes the finished package
+# and runs this repository's own scripts and Microsoft's Store CLI (its hash is
+# pinned), no npm packages.
+#
+# By hand, from the release's tag ("Use workflow from" → Tags):
+#   check     builds the package and checks all a publish checks, with the sign-in; reads only
+#   status    how far the last submission is, with the Store's errors; reads only
+#   publish   the same as a published release, to try one again
+# From main only "check" with the field "tag": the release and the signature of
+# its Setup.exe, no package and no store.
+
+run-name: "Microsoft Store: ${{ github.event_name == 'release' && format('{0} (publish)', github.ref_name) || format('{0} ({1})', inputs.tag || github.ref_name, inputs.mode) }}"
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check and status change nothing; publish submits the release for everybody
+        type: choice
+        options:
+          - check
+          - status
+          - publish
+        default: check
+      tag:
+        description: Only for a check started from main - the release's tag, e.g. 7.2.1
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# One publish at a time, and never cut off in the middle. Whatever publishes nothing (check, status, a
+# pre-release, which ends at once) has a group of its own: a publish waiting for its approval does not hold it up.
+concurrency:
+  group: microsoft-store-${{ (github.event.release.prerelease || (github.event_name != 'release' && inputs.mode != 'publish')) && github.run_id || 'publish' }}
+  cancel-in-progress: false
+
+env:
+  MODE: ${{ inputs.mode }}
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  release:
+    name: Release
+    if: github.event_name != 'release' || (!github.event.release.prerelease && !github.event.release.draft)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      access: ${{ steps.plan.outputs.access }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Is this a stable release on main?
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/stores/release.mjs plan
+
+  package:
+    name: Store package
+    needs: release
+    if: needs.release.outputs.mode != 'status'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    outputs:
+      sha256: ${{ steps.check.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      # Said now, not after the build.
+      - name: Is the signing identity filled in?
+        run: node scripts/artifact-signing.mjs identity
+      - name: The release's Setup.exe
+        id: setup
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/stores/release.mjs download setup "${{ runner.temp }}/setup"
+      - name: Its signed girovo-mcp.exe
+        id: mcp
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SETUP: ${{ steps.setup.outputs.file }}
+        shell: bash
+        run: node scripts/stores/msix.mjs mcp "$SETUP" "${{ runner.temp }}/mcp"
+      # No caches from here on: another run could have put something into them.
+      - name: Install dependencies
+        if: needs.release.outputs.access == 'true'
+        run: npm ci
+      - name: Set up Rust
+        if: needs.release.outputs.access == 'true'
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - name: Build the package
+        if: needs.release.outputs.access == 'true'
+        shell: bash
+        # What makes this the official Girovo (docs/source-builds.md).
+        env:
+          GIROVO_OFFICIAL_JSON: ${{ secrets.GIROVO_OFFICIAL_JSON }}
+          MCP: ${{ steps.mcp.outputs.file }}
+        run: npm run store:dist -- --mcp "$MCP"
+      - name: Is it the package the Store expects?
+        id: check
+        if: needs.release.outputs.access == 'true'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: node scripts/stores/msix.mjs check "dist/Girovo-$VERSION-x64.msix"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: needs.release.outputs.access == 'true'
+        with:
+          name: Girovo-${{ needs.release.outputs.version }}-msix
+          path: dist/Girovo-${{ needs.release.outputs.version }}-x64.msix
+          if-no-files-found: error
+          # As long as GitHub lets a job wait for its approval.
+          retention-days: 30
+          compression-level: 0
+
+  store:
+    name: Microsoft Store (${{ needs.release.outputs.mode }})
+    needs: [release, package]
+    if: >-
+      !cancelled() && needs.release.result == 'success' && needs.release.outputs.access == 'true'
+      && (needs.package.result == 'success' || (needs.release.outputs.mode == 'status' && needs.package.result == 'skipped'))
+    runs-on: windows-latest
+    timeout-minutes: 180
+    environment: microsoft-store
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.release.outputs.mode != 'status'
+        with:
+          name: Girovo-${{ needs.release.outputs.version }}-msix
+          path: ${{ runner.temp }}/package
+      - name: Microsoft's Store CLI (its hash is pinned)
+        run: node scripts/stores/microsoft-store.mjs install "${{ runner.temp }}/msstore"
+      - name: Microsoft Store
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_MODE: ${{ needs.release.outputs.mode }}
+          PACKAGE: ${{ needs.release.outputs.mode != 'status' && format('{0}/package/Girovo-{1}-x64.msix', runner.temp, needs.release.outputs.version) || '' }}
+          EXPECTED_SHA256: ${{ needs.package.outputs.sha256 }}
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_PRODUCT_ID: ${{ secrets.MSSTORE_PRODUCT_ID }}
+          WATCH_MINUTES: 45
+        run: node scripts/stores/microsoft-store.mjs "$RELEASE_MODE" ${PACKAGE:+"$PACKAGE"}

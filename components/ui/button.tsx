@@ -16,7 +16,9 @@ import { M3eLoadingIndicator } from '@m3e/react/loading-indicator';
 import { M3eCircularProgressIndicator } from '@m3e/react/progress-indicator';
 import { copyText } from '@/lib/clipboard';
 import { useT } from '@/lib/i18n/react';
+import { IS_IOS } from '@/lib/platform';
 import { CheckIcon, CopyIcon, XCircleIcon } from '../icons';
+import { IosButton, IosIconButton, IosSpinner } from './ios';
 import { cx } from './shared';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'quiet' | 'danger';
@@ -44,7 +46,11 @@ const M3E_BUTTON_SIZES = {
   lg: 'medium', md: 'small', sm: 'small', xs: 'extra-small',
 } as const satisfies Record<ButtonSize, string>;
 
-export function Button({
+export function Button(props: ButtonProps) {
+  return IS_IOS ? <IosButton {...props} /> : <MaterialButton {...props} />;
+}
+
+function MaterialButton({
   variant = 'secondary', size = 'md', block, busy, iconLeft, iconRight, className, children, disabled, type = 'button', ...rest
 }: ButtonProps) {
   const lead = busy ? <Spinner size={size === 'lg' ? 20 : 18} /> : iconLeft;
@@ -85,7 +91,7 @@ const LOADING_INDICATOR_MIN = 24;
  * shrinks and turns, as Material puts a wait inside a control.
  */
 export function Spinner({ className, size = 15, label }: { className?: string; size?: number; label?: string }) {
-  const ring = size < LOADING_INDICATOR_MIN ? (
+  const ring = IS_IOS ? <IosSpinner size={size} className={className} /> : size < LOADING_INDICATOR_MIN ? (
     <M3eCircularProgressIndicator
       indeterminate
       aria-hidden="true"
@@ -141,7 +147,11 @@ export type IconButtonProps = Omit<ComponentProps<'button'>, 'ref' | 'onClick'> 
  * a band sized for the desktop title bar (--band-ctl,
  * app/material.css sizes them by it).
  */
-export function IconButton({
+export function IconButton(props: IconButtonProps) {
+  return IS_IOS ? <IosIconButton {...props} /> : <MaterialIconButton {...props} />;
+}
+
+function MaterialIconButton({
   className, tone = 'page', size = 'sm', type = 'button', title, children, 'aria-pressed': pressed, ...rest
 }: IconButtonProps) {
   const toggle = pressed !== undefined;

@@ -17,7 +17,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ComponentProps, ReactNode, Ref } from 'react';
 import { useT } from '@/lib/i18n/react';
-import { IS_ANDROID } from '@/lib/platform';
+import { IS_ANDROID, IS_IOS } from '@/lib/platform';
 import { CloseIcon } from '../icons';
 import { IconButton, cx, useScrollEdges, useUnpinned } from '../ui';
 
@@ -61,6 +61,8 @@ export function Panel({
    */
   scrollKey?: string | number;
 }) {
+  // An iPhone's title keeps its line to itself: with the keyboard up there is still room for both.
+  const beside = compactExtra && !IS_IOS;
   // The thin scrollbar a tall form gets takes its width from the body's
   // right gutter, not from the fields: the content's right padding gives it
   // back (--sbw, see below), so the fields end where the header and footer
@@ -96,10 +98,10 @@ export function Panel({
           <div
             className={cx(
               'flex flex-wrap items-center gap-x-5 gap-y-4 short:gap-y-3',
-              onClose && compactExtra && 'short:pr-9',
+              onClose && beside && 'short:pr-9',
             )}
           >
-            <div className={cx('min-w-0 max-w-full', onClose && 'pr-9', onClose && compactExtra && 'short:pr-0')}>
+            <div className={cx('min-w-0 max-w-full', onClose && 'pr-9', onClose && beside && 'short:pr-0')}>
               {eyebrow && <p className="mb-0.5 text-[13px] font-semibold text-ink-3">{eyebrow}</p>}
               <h2
                 id={titleId}
@@ -111,7 +113,7 @@ export function Panel({
               </h2>
             </div>
             {headerExtra && (
-              <div className={cx('min-w-0 basis-full', compactExtra && 'short:grow short:basis-40')}>{headerExtra}</div>
+              <div className={cx('min-w-0 basis-full', beside && 'short:grow short:basis-40')}>{headerExtra}</div>
             )}
           </div>
           {onClose && (

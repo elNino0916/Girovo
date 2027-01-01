@@ -22,6 +22,19 @@
         "3100"
       ],
       "port": 3100
+    },
+    {
+      "name": "ios-preview",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "cross-env",
+        "GIROVO_TARGET=ios",
+        "next",
+        "dev",
+        "-p",
+        "3101"
+      ],
+      "port": 3101
     }
   ]
 }

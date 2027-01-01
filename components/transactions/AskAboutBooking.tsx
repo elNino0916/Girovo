@@ -67,6 +67,7 @@ export function AskAboutBooking({ tx, name, credit, onClose }: {
             <button
               type="button"
               onClick={() => ask(s)}
+              data-suggestion
               className="relative min-h-8 max-w-full rounded-[8px] bg-paper px-3.5 py-1.5 text-left text-[14px] leading-5 font-medium text-ink shadow-[inset_0_0_0_1px_var(--md-outline-variant)] [overflow-wrap:anywhere] before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] hover:bg-[color-mix(in_srgb,var(--ink)_6%,var(--paper))]"
             >
               {s}

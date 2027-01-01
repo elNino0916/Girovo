@@ -136,12 +136,12 @@ test('the last n days or months may be said with their number; seven days are no
   const over = (period: unknown, lang: 'de' | 'en' = 'de') =>
     writerInput('?', { ...answer, query: { ...answer.query, search: null, period } } as unknown as AskAnswer, { ...ctx, lang });
   const days30 = over({ kind: 'days', days: 30 });
-  assert.match(days30.prompt, /die letzten 30 Tage/);
+  assert.match(days30.prompt, /Zeitraum: in den letzten 30 Tagen/);
   assert.equal(usable('In den letzten 30 Tagen hast du 112,35 € ausgegeben.', days30), true);
   assert.equal(usable('In den letzten 3 Monaten hast du 112,35 € ausgegeben.', over({ kind: 'months', months: 3 })), true);
   assert.equal(usable('In the last 3 months you spent €112.35.', over({ kind: 'months', months: 3 }, 'en')), true);
   const week = over({ kind: 'days', days: 7 });
-  assert.match(week.prompt, /die letzten 7 Tage/);
+  assert.match(week.prompt, /Zeitraum: in den letzten 7 Tagen/);
   assert.equal(usable('In den letzten 7 Tagen hast du 112,35 € ausgegeben.', week), true);
   assert.equal(usable('Letzte Woche hast du 112,35 € ausgegeben.', week), false);
   assert.match(over({ kind: 'days', days: 7 }, 'en').prompt, /the last 7 days/);
@@ -165,4 +165,20 @@ test('a count or an amount said in a joined word or with a sign is caught', () =
   // A one-off payment is no count.
   assert.equal(usable('Im Oktober eine einmalige Zahlung an Lieferando, 5-mal bestellt, 112,35 €.', de), true);
   assert.equal(usable('Du bestellst etwa einmal im Monat, im Oktober 5-mal für 112,35 €.', de), true);
+});
+
+test('last month in the form a sentence takes it, and the nominative the model once made of it is not said', () => {
+  const tx = { entryDate: '2026-11-12', valueDate: '2026-11-12', amount: -78.61, currency: 'EUR' };
+  const largest = { ...answer, query: { ...answer.query, kind: 'largest', search: null, period: { kind: 'lastMonth' } }, tx } as unknown as AskAnswer;
+  const input = writerInput('Größte Ausgabe letzten Monat', largest, { ...ctx, payeeOf: () => 'DB Vertrieb GmbH', lang: 'de' });
+  assert.match(input.prompt, /Zeitraum: im letzten Monat/);
+  assert.equal(usable('Deine größte Ausgabe letzter Monat: 78,61 €.', input), false);
+  assert.equal(usable('Deine größte Ausgabe letzter Monat waren 78,61 € bei DB Vertrieb.', input), false);
+  assert.equal(usable('Deine größte Ausgabe im letzten Monat waren 78,61 € bei DB Vertrieb.', input), true);
+  assert.equal(usable('Letzten Monat war deine größte Ausgabe DB Vertrieb mit 78,61 €.', input), true);
+  // Whose it was belongs to the answer.
+  assert.equal(usable('Deine größte Ausgabe im letzten Monat waren 78,61 €.', input), false);
+  const now = writerInput('?', { ...largest, query: { ...largest.query, period: { kind: 'thisMonth' } } } as AskAnswer, { ...ctx, payeeOf: () => 'Rewe', lang: 'de' });
+  assert.match(now.prompt, /Zeitraum: in diesem Monat/);
+  assert.equal(usable('Dieser Monat: größte Ausgabe Rewe, 78,61 €.', now), false);
 });

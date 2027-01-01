@@ -15,6 +15,10 @@
 // the way Material's sheets do — it shrinks towards its anchored edge as the
 // finger moves, springs back if the gesture is let go, and closes when it
 // completes. Before Android 14 the gesture comes only as its end.
+//
+// The iPhone has no system back gesture for a web page: the app's own swipe
+// from the left edge (ios/App/Girovo/EdgeSwipe.swift) sends the same three
+// events, with or without a layer open.
 
 import { App } from '@capacitor/app';
 import { BACK_EVENT } from '../../lib/client-api.ts';
@@ -23,7 +27,7 @@ import { GirovoDevice } from '../native';
 /** Something the back gesture should close: a modal layer, a menu, a listbox. */
 const LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
-function openLayers(): HTMLElement[] {
+export function openLayers(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>(LAYER)).filter((el) => el.getClientRects().length > 0);
 }
 
@@ -49,7 +53,8 @@ function back(): void {
   if (sendEscape() || open) return;
   const event = new Event(BACK_EVENT, { cancelable: true });
   if (!window.dispatchEvent(event)) return; // the page went somewhere
-  void App.minimizeApp();
+  // iOS has no such thing: there the swipe just ends.
+  void App.minimizeApp().catch(() => {});
 }
 
 /**

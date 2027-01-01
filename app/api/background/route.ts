@@ -6,13 +6,17 @@
 //   state  {secret}                      → { on, amounts, logins }   the kept logins, without PINs
 //   enroll {secret, sessionIds, amounts} → { on, count, skipped }    keeps the PINs of those sessions
 //                                          the bank took and that have a remembered device
-//   touch  {secret, sessionId, accountNumber?, keys?} → { kept }     a kept login takes the PIN the
-//                                          bank just took, resumes, and counts these bookings as seen
+//   touch  {secret, sessionId, accountNumber?, keys?, pending?, pendingFree?} → { kept }   a kept login
+//                                          takes the PIN the bank just took, resumes, and counts these
+//                                          bookings and Vorgemerkte as seen (`pendingFree`: they came
+//                                          without an approval)
 //   forget {secret, login}               → { on }        one login's PIN
 //   alerts {secret, accounts, set?}      → { on, prefs, amounts, accounts }  what the notices are about
 //                                          and each account's limit (lib/payment-alerts.ts); `accounts`
 //                                          names the page's accounts by session, `set` changes them
-//   watch  {secret, contracts, income, drop} → { on }    Verträge & Abos' watch list
+//   watch  {secret, contracts, income, next, drop} → { on }    Verträge & Abos' watch list
+//   planned {secret}                     → { notices }   the announcements of expected bookings with their
+//                                          moments, for a shell that plans them itself (the iPhone's)
 //   off                                  → { on: false } every PIN
 //   check  {secret}                      → { checked, notices }       the desktop shell's six-hourly call;
 //                                          the phone's job calls lib/background-check.ts itself
@@ -26,11 +30,12 @@ import { boundedBody, fail, json, sessionExpired, wrap } from '@/lib/api';
 import { bankSide } from '@/lib/background-bank';
 import { localKey } from '@/lib/account-key';
 import {
-  alertSettings, disable, enroll, enrolled, forget, isOn, limitsKey, parseSecret, runCheck, setAlerts, setWatch, touch,
+  alertSettings, disable, enroll, enrolled, forget, isOn, limitsKey, parseSecret, plannedNotices, runCheck, setAlerts, setWatch, touch,
   type CheckedLogin, type LimitChange,
 } from '@/lib/background-check';
 import { REMINDERS_MAX } from '@/lib/contract-watch';
-import { readCents, readReminder, readWatch } from '@/lib/payment-alerts';
+import { readKnown } from '@/lib/pending';
+import { PREF_KEYS, readCents, readReminder, readWatch } from '@/lib/payment-alerts';
 import { backgroundServed, backgroundStore } from '@/lib/background-store';
 import { msgs } from '@/lib/i18n';
 import { LINKED_BANK_LIMITS } from '@/lib/linked-banks';
@@ -43,7 +48,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 type BackgroundBody = {
-  op?: 'status' | 'state' | 'enroll' | 'touch' | 'forget' | 'off' | 'check' | 'alerts' | 'watch';
+  op?: 'status' | 'state' | 'enroll' | 'touch' | 'forget' | 'off' | 'check' | 'alerts' | 'watch' | 'planned';
   secret?: string;
   sessionId?: string;
   sessionIds?: unknown;
@@ -51,10 +56,13 @@ type BackgroundBody = {
   login?: unknown;
   accountNumber?: unknown;
   keys?: unknown;
+  pending?: unknown;
+  pendingFree?: unknown;
   accounts?: unknown;
   set?: unknown;
   contracts?: unknown;
   income?: unknown;
+  next?: unknown;
   drop?: unknown;
   reminders?: unknown;
 };
@@ -76,6 +84,8 @@ function accountOf(v: unknown): { key: string; login: { blz: string; userId: str
 /** A statement's worth of booking keys at most. */
 const REQUEST_MAX_BYTES = 256 * 1024;
 const KEYS_MAX = 600;
+/** An account's Vorgemerkte at most. */
+const PENDING_ITEMS_MAX = 200;
 
 export const POST = wrap(async (req: Request) => {
   const said = msgs().background.api;
@@ -128,7 +138,8 @@ export const POST = wrap(async (req: Request) => {
       const keys = Array.isArray(b.keys)
         ? b.keys.filter((k): k is string => typeof k === 'string' && k.length <= 300).slice(0, KEYS_MAX)
         : undefined;
-      return json({ kept: await touch(store, secret, login, account, keys) });
+      const pending = Array.isArray(b.pending) ? b.pending.slice(0, PENDING_ITEMS_MAX).map(readKnown).filter((k) => !!k) : undefined;
+      return json({ kept: await touch(store, secret, login, account, keys, undefined, { pending, pendingFree: b.pendingFree === true }) });
     }
     case 'forget': {
       const login = readLoginName(b.login);
@@ -141,7 +152,7 @@ export const POST = wrap(async (req: Request) => {
       const set = (b.set && typeof b.set === 'object' ? b.set : null) as Record<string, unknown> | null;
       if (set) {
         const prefs: Record<string, boolean> = {};
-        for (const k of ['every', 'dearer', 'income'] as const) if (typeof set[k] === 'boolean') prefs[k] = set[k] as boolean;
+        for (const k of PREF_KEYS) if (typeof set[k] === 'boolean') prefs[k] = set[k] as boolean;
         const limits: LimitChange[] = [];
         for (const raw of (Array.isArray(set.limits) ? set.limits : []).slice(0, ACCOUNTS_MAX)) {
           const a = accountOf(raw);
@@ -165,7 +176,7 @@ export const POST = wrap(async (req: Request) => {
       return json({ on: true, prefs: found.prefs, amounts: found.amounts, accounts: byAccount });
     }
     case 'watch': {
-      const next = readWatch({ contracts: b.contracts, income: b.income });
+      const next = readWatch({ contracts: b.contracts, income: b.income, next: b.next });
       const drop = (Array.isArray(b.drop) ? b.drop : []).filter((k): k is string => typeof k === 'string' && k.length <= 300).slice(0, 400);
       // The cancellation reminders are the vault's, so its login owns them: the page's session says whose.
       const owner = Array.isArray(b.reminders) ? loginOfSession(getSession(b.sessionId ?? '')) : null;
@@ -178,6 +189,8 @@ export const POST = wrap(async (req: Request) => {
         }),
       });
     }
+    case 'planned':
+      return json({ notices: await plannedNotices(store, secret) });
     case 'check':
       // `on: false` tells the shell to stop planning checks (src-tauri/src/background.rs).
       return json(await runCheck(store, secret, bankSide));

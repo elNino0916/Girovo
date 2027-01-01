@@ -73,6 +73,9 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; Up to 7.2 a helper put the MT-Media certificate into Windows' trust stores.
+  ; The template only replaces files, so an update takes the old one away here.
+  Delete "$INSTDIR\girovo-cert.exe"
   ; The Electron app's updater asked for the new version to start
   ; (`--force-run`). The Tauri one passes /R as well, which the template's own
   ; .onInstSuccess answers: started once, not twice.

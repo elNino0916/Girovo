@@ -13,11 +13,12 @@ plus a few private values that are not in this repository.
 | Bank and shop logos from Brandfetch | yes | only with your own client ID |
 | Error reports and usage data | as the README's [Telemetry](../README.md#telemetry) says | none, the code never starts |
 | Updates | yes | never looks for any, and no release installs over it |
-| MT-Media certificate, "Neu in Girovo", sponsor link | yes | no |
+| "Neu in Girovo", sponsor link | yes | no |
 | Windows data folder | `%APPDATA%\Girovo` | `%APPDATA%\Eigener Build` |
 | Linux data folder | `~/.config/Girovo` | `~/.config/Eigener Build` |
 | Desktop identifier | `de.elnino0916.sooskasse-fints` | `local.eigenerbuild.fints` |
 | Android application ID | `de.elnino0916.android.girovo` | `local.eigenerbuild.android` |
+| iPhone bundle ID | `de.mtmedia.apple.girovo` | `local.eigenerbuild.ios` |
 | Files in `dist/` | `Girovo-<version>-…` | `Eigener-Build-<version>-…` |
 
 Both install side by side and never see each other's data. The app still
@@ -32,7 +33,7 @@ The name and the logo are not part of the licence: [TRADEMARK.md](../TRADEMARK.m
    <https://www.fints.org/de/hersteller/produktregistrierung>.
 2. Put it into `config.json`: `"productId": "YOURID"`. For logos, put your own
    Brandfetch client ID into `"brandfetchClientId"`.
-3. Build: `npm run desktop:dist` or `npm run android:build`.
+3. Build: `npm run desktop:dist`, `npm run android:build` or `npm run ios:build`.
 
 Step 1 and 2 can wait: without an ID the app opens the demo.
 
@@ -84,6 +85,7 @@ refuses to sign a source build.
 | `src-tauri/tauri.conf.json` | the source build's identity; `src-tauri/official/*.conf.json` lays Girovo's over it |
 | `src-tauri/src/edition.rs`, `paths.rs` | names, data folder and secrets of the shell |
 | `android/app/build.gradle`, `android/app/src/source/res` | application ID, name and icon on Android |
+| `scripts/ios-edition.mjs` | bundle ID, name and icon on the iPhone |
 | `scripts/source-build.test.mjs`, `scripts/official.test.mjs` | that all of these agree |
 
 `npx tauri build` by itself makes no official Girovo: only
