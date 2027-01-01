@@ -1,0 +1,8 @@
+{
+  "endpoint": "https://neu.codesigning.azure.net/",
+  "account": "MT-Media",
+  "profile": "MT-Media",
+  "timestamp": "http://timestamp.acs.microsoft.com",
+  "publisher": null,
+  "identityEku": null
+}

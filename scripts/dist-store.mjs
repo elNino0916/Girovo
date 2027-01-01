@@ -20,8 +20,9 @@
 //   node scripts/dist-store.mjs --test-sign      also sign it with a self-made
 //                                                certificate, to install it here first
 //   node scripts/dist-store.mjs --identity <file> another identity.json (a test one)
-//   node scripts/dist-store.mjs --mcp <file>      a girovo-mcp.exe signed before, on a
-//                                                PC without the MT-Media certificate
+//   node scripts/dist-store.mjs --mcp <file>      a girovo-mcp.exe signed before, on a PC
+//                                                that cannot sign (the one from the
+//                                                same version's signed Setup.exe)
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -29,7 +30,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { officialOrExit } from './official.ts';
-import { THUMBPRINT, readiness, sign, verify } from './sign-windows.mjs';
+import { readiness, sign, verify } from './sign-windows.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TAURI = path.join(ROOT, 'src-tauri');
@@ -111,16 +112,16 @@ for (const [from, to] of Object.entries(conf.bundle.resources || {})) {
 // Girovo MCP, for AI assistants (docs/girovo-api.md phase 3). Girovo knows it
 // on Windows by its MT-Media signature alone (src-tauri/src/api/identify.rs),
 // and the Store signs only the package, not the programs in it: an unsigned
-// one is signed here, or one signed before is given with --mcp. A PC without
-// the certificate in its trusted roots calls a good signature UnknownError
-// (docs/mt-media-code-signing.md); a changed file is a HashMismatch.
+// one is signed here, or one signed before is given with --mcp. Either must
+// carry a valid, timestamped signature of MT-Media's own Azure profile
+// (docs/mt-media-code-signing.md); one signed with the certificate Girovo used
+// up to 7.2 is refused, as Girovo itself no longer knows it.
 const MCP = 'girovo-mcp.exe';
 const mcpAt = process.argv.indexOf('--mcp');
 const mcpFrom = mcpAt === -1 ? path.join(TAURI, 'binaries', 'girovo-mcp-x86_64-pc-windows-msvc.exe') : path.resolve(process.argv[mcpAt + 1] ?? '');
 if (!fs.existsSync(mcpFrom) || !fs.statSync(mcpFrom).isFile()) fail(`no ${MCP} at ${mcpFrom}`);
 const mcp = path.join(STAGE, MCP);
 fs.copyFileSync(mcpFrom, mcp);
-const signedByUs = (entry) => entry.thumbprint?.toUpperCase() === THUMBPRINT && Boolean(entry.timestamp) && ['Valid', 'UnknownError'].includes(entry.status);
 let mcpSignature = verify(mcp);
 if (!mcpSignature.thumbprint) {
   const problem = readiness();
@@ -128,7 +129,7 @@ if (!mcpSignature.thumbprint) {
   sign(mcp);
   mcpSignature = verify(mcp);
 }
-if (!signedByUs(mcpSignature)) fail(`${MCP} carries no good MT-Media signature: ${mcpSignature.error}`);
+if (mcpSignature.result !== 'ok') fail(`${MCP} carries no good MT-Media signature: ${mcpSignature.error}`);
 console.log(`✓ ${MCP}  signed by ${mcpSignature.publisher}, ${mcpSignature.timestamp}`);
 
 // ---- the logos -------------------------------------------------------------------

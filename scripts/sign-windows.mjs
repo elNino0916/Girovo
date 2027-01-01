@@ -1,30 +1,29 @@
-// Authenticode signing for Girovo's Windows programs with the MT-Media
-// code-signing certificate (docs/mt-media-code-signing.md).
+// Authenticode signing for Girovo's Windows programs with MT-Media's
+// certificate profile in Azure Artifact Signing (docs/mt-media-code-signing.md,
+// scripts/artifact-signing.mjs).
 //
-// The certificate and its private key come from the Windows certificate
-// store (CurrentUser\My, found by thumbprint), never from a file: on the
-// owner's PC it is installed there; on GitHub's signing job the workflow
-// imports it from the `signing` environment's secrets first. No password is
-// ever read here.
+// No key and no certificate is on this machine: SignTool hands each file's
+// digest to Azure through Microsoft's client, as whoever the Azure CLI is
+// signed in as — azure/login's session in GitHub's signing job, `az login` on
+// a PC. There is no other way to sign and no build that goes on unsigned: a
+// file that fails fails the build.
 //
-// Every file is signed with SignTool (SHA-256 file digest, RFC 3161
-// timestamp with a SHA-256 digest) and then checked twice, by
-// `signtool verify /pa` and by PowerShell's Get-AuthenticodeSignature: the
-// signer must be exactly this certificate and the timestamp must be there.
-// A timestamp server that fails is retried, then the next one is asked;
-// when none answers the file counts as failed (GIROVO_SIGN_ALLOW_NO_TIMESTAMP=1
-// signs without one and says so in the log, for local test builds only).
-// Each file gets one line in the log (dist/signing-log.jsonl): name, SHA-256,
-// thumbprint, publisher, result, timestamp.
+// Every file is signed with SignTool (SHA-256 file digest, RFC 3161 timestamp
+// with a SHA-256 digest) and then checked by `signtool verify /pa` and by
+// PowerShell's Get-AuthenticodeSignature: a valid signature from a chain
+// Windows trusts, the expected publisher, the durable identity EKU of
+// MT-Media's own profile, and the timestamp, without which the signature
+// would end with its 72-hour certificate. The certificate's thumbprint is
+// logged and never compared: it changes every few days.
+// Each file gets one line in the log (dist/signing-log.jsonl).
 //
 // Usage:
 //   node scripts/sign-windows.mjs <file>              sign one program (Tauri's signCommand, `%1`)
 //   node scripts/sign-windows.mjs --sign <paths…>     sign Girovo's release files in these folders/files
 //   node scripts/sign-windows.mjs --verify <paths…>   check them, sign nothing
-//   node scripts/sign-windows.mjs --check             is SignTool there, and the certificate with its key?
+//   node scripts/sign-windows.mjs --check             are the tools and the profile's identity there?
 //
-// Environment: GIROVO_SIGN_THUMBPRINT, GIROVO_SIGN_TIMESTAMP (one server),
-// GIROVO_SIGN_LOG, SIGNTOOL (its path).
+// Environment: ARTIFACT_SIGNING_DLIB, SIGNTOOL (paths), GIROVO_SIGN_LOG.
 
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -32,15 +31,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { CONFIG, findDlib, findSigntool, identityProblem, metadata, signArgs, toolchainProblem } from './artifact-signing.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-export const THUMBPRINT = (process.env.GIROVO_SIGN_THUMBPRINT || '07995B7408F1482085F8DC239DEC4294F0CAF149').replace(/\s/g, '').toUpperCase();
-export const PUBLISHER = 'MT-Media';
-export const TIMESTAMP_SERVERS = process.env.GIROVO_SIGN_TIMESTAMP
-  ? [process.env.GIROVO_SIGN_TIMESTAMP]
-  : ['http://timestamp.digicert.com', 'http://timestamp.sectigo.com'];
-const ALLOW_NO_TIMESTAMP = process.env.GIROVO_SIGN_ALLOW_NO_TIMESTAMP === '1';
+/** Times a file is tried: Azure and its timestamp server are one address each. */
+const ATTEMPTS = 3;
+const CODE_SIGNING = '1.3.6.1.5.5.7.3.3';
+/** The unsigned attribute an RFC 3161 timestamp sits in (szOID_RFC3161_counterSign). */
+const RFC3161 = '1.3.6.1.4.1.311.3.3.1';
 export const LOG = process.env.GIROVO_SIGN_LOG || path.join(ROOT, 'dist', 'signing-log.jsonl');
 
 /**
@@ -82,26 +81,6 @@ export function isPortableExecutable(file) {
   }
 }
 
-/** The newest x64 SignTool of an installed Windows SDK, or SIGNTOOL. */
-export function findSigntool() {
-  if (process.env.SIGNTOOL) return fs.existsSync(process.env.SIGNTOOL) ? process.env.SIGNTOOL : null;
-  const kits = path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Windows Kits', '10', 'bin');
-  if (!fs.existsSync(kits)) return null;
-  const versions = fs.readdirSync(kits)
-    .filter((v) => /^\d+\.\d+\.\d+\.\d+$/.test(v))
-    .sort((a, b) => {
-      const pa = a.split('.').map(Number);
-      const pb = b.split('.').map(Number);
-      for (let i = 0; i < 4; i++) if (pa[i] !== pb[i]) return pb[i] - pa[i];
-      return 0;
-    });
-  for (const v of versions) {
-    const exe = path.join(kits, v, 'x64', 'signtool.exe');
-    if (fs.existsSync(exe)) return exe;
-  }
-  return null;
-}
-
 function sha256(file) {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
@@ -119,29 +98,9 @@ function powershell(script) {
   return { status: r.status, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() };
 }
 
-/** Is the certificate in CurrentUser\My, with its private key and still valid? 'ok' | 'missing' | 'nokey' | 'expired'. */
-export function keyState(thumbprint = THUMBPRINT) {
-  const r = powershell(
-    // Only "not there" counts as missing; a store that cannot be read says why.
-    `try { $c = Get-Item -LiteralPath 'Cert:\\CurrentUser\\My\\${thumbprint}' -ErrorAction Stop; ` +
-      `if (-not $c.HasPrivateKey) { 'nokey' } elseif ($c.NotAfter -lt (Get-Date)) { 'expired' } else { 'ok' } } ` +
-      `catch [System.Management.Automation.ItemNotFoundException] { 'missing' } catch { 'error: ' + $_.Exception.Message }`,
-  );
-  return r.out || `error: no answer from PowerShell${r.err ? ` (${r.err})` : ''}`;
-}
-
-const KEY_PROBLEM = {
-  missing: `The MT-Media certificate (${THUMBPRINT}) is not in Cert:\\CurrentUser\\My on this machine. Import MT-Media-CodeSigning.pfx there (docs/mt-media-code-signing.md).`,
-  nokey: `The MT-Media certificate is in Cert:\\CurrentUser\\My, but without its private key. Import it from the .pfx again (docs/mt-media-code-signing.md).`,
-  expired: 'The MT-Media certificate has expired. Renew it (docs/mt-media-code-signing.md) before signing.',
-};
-
-/** What a missing key or SignTool means, in one sentence; null when signing can go ahead. */
+/** What is missing for signing, in one sentence; null when it can go ahead. Whether Azure lets us in shows at the first file. */
 export function readiness() {
-  if (process.platform !== 'win32') return 'Signing needs Windows (SignTool).';
-  if (!findSigntool()) return 'SignTool was not found. Install the Windows SDK, or set SIGNTOOL to signtool.exe.';
-  const state = keyState();
-  return state === 'ok' ? null : KEY_PROBLEM[state] || `The certificate store could not be read: ${state.replace(/^error: /, '')}`;
+  return toolchainProblem() ?? identityProblem();
 }
 
 /** The timestamp line of `signtool verify /v`, or null when the file has none. */
@@ -169,22 +128,74 @@ function say(entry) {
 }
 
 /**
- * Checks one file: SignTool's Authenticode policy and Get-AuthenticodeSignature
- * must both accept it, the signer must be the MT-Media certificate and the
- * timestamp must be there. Never signs.
+ * Where a program's embedded signature (PKCS #7) is in the file, from its PE
+ * header; null for a file without one.
  */
-export function verify(file, { requireTimestamp = !ALLOW_NO_TIMESTAMP } = {}) {
+export function signatureAt(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const read = (length, at) => {
+      const b = Buffer.alloc(length);
+      return fs.readSync(fd, b, 0, length, at) === length ? b : null;
+    };
+    const dos = read(64, 0);
+    if (!dos || dos.toString('latin1', 0, 2) !== 'MZ') return null;
+    const pe = dos.readUInt32LE(0x3c);
+    const head = read(26, pe);
+    if (!head || head.toString('latin1', 0, 4) !== 'PE\0\0') return null;
+    // The security directory is the fifth; PE32+ has 16 bytes more before the directories.
+    const entry = read(8, pe + 24 + (head.readUInt16LE(24) === 0x20b ? 112 : 96) + 4 * 8);
+    const at = entry?.readUInt32LE(0);
+    if (!at || !entry.readUInt32LE(4)) return null;
+    const cert = read(8, at);
+    return cert && cert.readUInt32LE(0) > 8 ? { offset: at + 8, length: cert.readUInt32LE(0) - 8 } : null;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * What is wrong with a signature, as read by verify(), for the identity in
+ * `config`. Every check holds without exception: an empty answer is a failed
+ * check, never a pass. The identity EKU is compared whole: the general
+ * Artifact Signing EKU and every other profile's share its beginning.
+ */
+export function problemsOf(sig, config = CONFIG) {
+  const problems = [];
+  const unset = identityProblem(config);
+  if (unset) problems.push(unset);
+  if (sig.status !== 'Valid') problems.push(`Get-AuthenticodeSignature: ${sig.status || 'no status'}${sig.message ? ` (${sig.message})` : ''}`);
+  if (!sig.publisher || sig.publisher !== config.publisher) problems.push(`publisher is ${sig.publisher || 'missing'}, not ${config.publisher}`);
+  const ekus = Array.isArray(sig.ekus) ? sig.ekus : [];
+  if (!ekus.includes(CODE_SIGNING)) problems.push('the certificate is not for code signing');
+  if (unset || !ekus.includes(config.identityEku)) problems.push(`not signed by MT-Media's Azure profile (EKUs: ${ekus.join(', ') || 'none'})`);
+  if (!sig.timestamp || !sig.timestampAuthority || sig.rfc3161 !== true) problems.push('no valid RFC 3161 timestamp');
+  return problems;
+}
+
+/** Checks one file against `config`'s identity (problemsOf) and with SignTool's Authenticode policy. Never signs. */
+export function verify(file, config = CONFIG) {
   const tool = findSigntool();
   const entry = { time: new Date().toISOString(), action: 'verify', file: path.basename(file), path: path.resolve(file), sha256: sha256(file) };
   const problems = [];
   if (!tool) problems.push('SignTool not found');
   const st = tool ? spawnSync(tool, ['verify', '/pa', '/v', file], { encoding: 'utf8' }) : null;
   const stOut = st ? `${st.stdout || ''}${st.stderr || ''}` : '';
-  if (st && st.status !== 0) problems.push(`signtool verify failed: ${stOut.split(/\r?\n/).find((l) => /error/i.test(l))?.trim() || `exit ${st.status}`}`);
+  if (st && st.status !== 0) problems.push(`signtool verify failed: ${errorLine(stOut) || `exit ${st.status}`}`);
+  const quoted = `'${path.resolve(file).replace(/'/g, "''")}'`;
+  const at = signatureAt(file);
   const ps = powershell(
-    `$s = Get-AuthenticodeSignature -LiteralPath '${path.resolve(file).replace(/'/g, "''")}'; ` +
-      `[pscustomobject]@{ status = [string]$s.Status; message = $s.StatusMessage; thumbprint = $s.SignerCertificate.Thumbprint; ` +
-      `subject = $s.SignerCertificate.Subject; tsa = $s.TimeStamperCertificate.Subject } | ConvertTo-Json -Compress`,
+    `$s = Get-AuthenticodeSignature -LiteralPath ${quoted}; $c = $s.SignerCertificate; $ekus = @(); $rfc = $false; ` +
+      `if ($c) { $ekus = @($c.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.37' } | ForEach-Object { $_.EnhancedKeyUsages } | ForEach-Object { $_.Value }) }; ` +
+      (at
+        ? `Add-Type -AssemblyName System.Security; $f = [IO.File]::Open(${quoted}, 'Open', 'Read', 'Read'); ` +
+          `try { $b = New-Object byte[] ${at.length}; $null = $f.Seek(${at.offset}, 'Begin'); $null = $f.Read($b, 0, $b.Length) } finally { $f.Dispose() }; ` +
+          `$p = New-Object Security.Cryptography.Pkcs.SignedCms; $p.Decode($b); ` +
+          `$rfc = @($p.SignerInfos[0].UnsignedAttributes | Where-Object { $_.Oid.Value -eq '${RFC3161}' }).Count -gt 0; `
+        : '') +
+      `[pscustomobject]@{ status = [string]$s.Status; message = $s.StatusMessage; thumbprint = $c.Thumbprint; ` +
+      `publisher = $(if ($c) { $c.GetNameInfo('SimpleName', $false) }); issuer = $(if ($c) { $c.GetNameInfo('SimpleName', $true) }); ` +
+      `ekus = $ekus; rfc3161 = $rfc; tsa = $(if ($s.TimeStamperCertificate) { $s.TimeStamperCertificate.GetNameInfo('SimpleName', $false) }) } | ConvertTo-Json -Compress`,
   );
   let sig = {};
   try {
@@ -192,20 +203,26 @@ export function verify(file, { requireTimestamp = !ALLOW_NO_TIMESTAMP } = {}) {
   } catch {
     problems.push(`Get-AuthenticodeSignature gave no answer${ps.err ? `: ${ps.err}` : ''}`);
   }
-  entry.thumbprint = sig.thumbprint || null;
-  entry.publisher = /CN=([^,]+)/.exec(sig.subject || '')?.[1] ?? null;
-  entry.status = sig.status || null;
-  entry.timestamp = timestampOf(stOut);
-  entry.timestampAuthority = /CN=([^,]+)/.exec(sig.tsa || '')?.[1] ?? null;
-  // Every check holds without exception: an empty answer is a failed check, never a pass.
-  if (sig.status !== 'Valid') problems.push(`Get-AuthenticodeSignature: ${sig.status || 'no status'}${sig.message ? ` (${sig.message})` : ''}`);
-  if ((sig.thumbprint || '').toUpperCase() !== THUMBPRINT) problems.push(`signed by ${sig.thumbprint || 'nobody'}, not ${THUMBPRINT}`);
-  if (entry.publisher !== PUBLISHER) problems.push(`publisher is ${entry.publisher || 'missing'}, not ${PUBLISHER}`);
-  if (requireTimestamp && !entry.timestamp) problems.push('not timestamped');
+  Object.assign(entry, {
+    thumbprint: sig.thumbprint || null,
+    publisher: sig.publisher || null,
+    issuer: sig.issuer || null,
+    ekus: sig.ekus || [],
+    status: sig.status || null,
+    timestamp: timestampOf(stOut),
+    timestampAuthority: sig.tsa || null,
+  });
+  problems.push(...problemsOf({ ...entry, message: sig.message, rfc3161: sig.rfc3161 }, config));
   entry.result = problems.length ? 'failed' : 'ok';
   if (problems.length) entry.error = problems.join('; ');
   return entry;
 }
+
+const errorLine = (output) => {
+  const lines = output.split(/\r?\n/);
+  return (lines.find((l) => /SignTool Error:|Exception:/.test(l)) ?? lines.find((l) => /error/i.test(l)))?.trim().slice(0, 400);
+};
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /** Signs one file and checks the result. Returns the log entry; never throws. */
 export function sign(file) {
@@ -218,34 +235,34 @@ export function sign(file) {
   if (!isPortableExecutable(file)) return fail('not a Windows program');
   const ready = readiness();
   if (ready) return fail(ready);
-  const tool = findSigntool();
-  const base = ['sign', '/sha1', THUMBPRINT, '/s', 'My', '/fd', 'SHA256', '/d', 'Girovo', '/du', 'https://girovo.de'];
-  let timestamped = null;
-  const tried = [];
-  for (const server of TIMESTAMP_SERVERS) {
-    for (let attempt = 1; attempt <= 2 && !timestamped; attempt++) {
-      const r = spawnSync(tool, [...base, '/tr', server, '/td', 'SHA256', file], { encoding: 'utf8' });
-      if (r.status === 0) timestamped = server;
-      else tried.push(`${server}: ${`${r.stdout || ''}${r.stderr || ''}`.split(/\r?\n/).find((l) => /error/i.test(l))?.trim() || `exit ${r.status}`}`);
+  let checked = signatureAt(file) ? verify(file) : null;
+  // Signed by us before (Tauri may hand over a helper twice): once is enough.
+  if (checked?.result === 'ok') entry.already = true;
+  else {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'girovo-artifact-signing-'));
+    try {
+      const metadataFile = path.join(dir, 'metadata.json');
+      fs.writeFileSync(metadataFile, JSON.stringify(metadata()));
+      const args = signArgs({ dlib: findDlib(), metadataFile, file: path.resolve(file) });
+      let output = '';
+      let signed = false;
+      for (let attempt = 1; attempt <= ATTEMPTS && !signed; attempt++) {
+        if (attempt > 1) pause(5000 * (attempt - 1));
+        const r = spawnSync(findSigntool(), args, { encoding: 'utf8' });
+        output = `${r.stdout || ''}${r.stderr || ''}${r.error ? r.error.message : ''}`.trim();
+        signed = r.status === 0;
+      }
+      if (!signed) {
+        console.error(output.split(/\r?\n/).slice(-25).join('\n'));
+        return fail(`Azure Artifact Signing failed ${ATTEMPTS} times: ${errorLine(output) || 'no answer from SignTool'}`);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
-    if (timestamped) break;
+    checked = verify(file);
   }
-  if (!timestamped) {
-    if (!ALLOW_NO_TIMESTAMP) return fail(`timestamping failed, file not signed: ${tried.join(' | ')}`);
-    const r = spawnSync(tool, [...base, file], { encoding: 'utf8' });
-    if (r.status !== 0) return fail(`signtool sign failed: ${(r.stdout || '') + (r.stderr || '')}`.trim());
-    entry.warning = `signed WITHOUT a timestamp (GIROVO_SIGN_ALLOW_NO_TIMESTAMP): ${tried.join(' | ')}`;
-  }
-  const checked = verify(file);
-  return Object.assign(entry, {
-    sha256: checked.sha256,
-    thumbprint: checked.thumbprint,
-    publisher: checked.publisher,
-    timestamp: checked.timestamp,
-    timestampServer: timestamped,
-    result: checked.result,
-    ...(checked.error ? { error: checked.error } : {}),
-  });
+  const { time, action, ...facts } = checked;
+  return Object.assign(entry, facts);
 }
 
 /** The release files under these paths: files as given (if they are release files), folders one level deep. */
@@ -272,7 +289,7 @@ function main(argv) {
       console.error(`✗ ${ready}`);
       return 1;
     }
-    console.log(`✓ SignTool ${findSigntool()}; MT-Media certificate ${THUMBPRINT} with its key in CurrentUser\\My`);
+    console.log(`✓ SignTool ${findSigntool()}; Azure profile ${CONFIG.account}/${CONFIG.profile}, publisher ${CONFIG.publisher}`);
     return 0;
   }
   if (first === '--sign' || first === '--verify') {

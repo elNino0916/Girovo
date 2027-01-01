@@ -16,7 +16,7 @@ Owner's rules:
   Windows' UAC: the app, its **publisher read from its code-signing
   certificate**, and the permissions it asks for. The user allows or refuses.
 - **MT-Media is always trusted** and shown as MT-Media (Girovo's own
-  publisher), even where the certificate is not installed in Windows.
+  publisher), by the identity of its Azure signing profile.
 - **Revocable** in Einstellungen → Girovo API: per app, per permission.
 - **Everything is possible** through the API, including settings, so an app
   can set Girovo up. **Transfers** (and anything else that moves money or
@@ -57,8 +57,10 @@ an app says about itself is trusted for this.
    SHA-256.
 3. **Windows: its Authenticode signature** (`WinVerifyTrust`, then the
    signer certificate's organisation, else common name). Three outcomes:
-   - **MT-Media**: the signer certificate's thumbprint is Girovo's pinned
-     MT-Media certificate (src-tauri/src/api/mt_media.rs). Always trusted.
+   - **MT-Media**: Windows trusts the chain, and the certificate carries the
+     publisher and the exact identity EKU of MT-Media's Azure signing profile,
+     with a valid timestamp (src-tauri/src/api/mt_media.rs,
+     docs/mt-media-code-signing.md). Always trusted.
    - **Verified publisher**: Windows trusts the chain. Shown with its name.
    - **Unknown publisher**: unsigned, invalid, revoked or untrusted. Shown as
      Windows does it, a clear warning, the path of the file. The user may still

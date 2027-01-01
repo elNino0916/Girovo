@@ -309,45 +309,88 @@ fn windows_own_programs_are_verified_through_their_catalog() {
 
 #[cfg(windows)]
 #[test]
-fn mt_media_is_known_by_its_thumbprint_alone() {
-  use super::signature::classify;
+fn mt_media_is_known_by_its_azure_profile_alone() {
+  use super::mt_media::Identity;
+  use super::signature::{Signer, classify};
   const OK: i32 = 0;
   const UNTRUSTED_ROOT: i32 = 0x800B_0109_u32 as i32;
   const BAD_DIGEST: i32 = 0x8009_6010_u32 as i32;
   const REVOKED: i32 = 0x800B_010C_u32 as i32;
+  const EXPIRED: i32 = 0x800B_0101_u32 as i32;
   const NO_SIGNATURE: i32 = 0x800B_0100_u32 as i32;
   const OFFLINE: i32 = 0x800B_010E_u32 as i32;
-  let mt = Some(super::mt_media::THUMBPRINT);
-  let other = Some([7u8; 20]);
-  // Not installed on this machine: the chain ends in an untrusted root, still MT-Media.
-  assert_eq!(classify(UNTRUSTED_ROOT, mt), Kind::Mtmedia);
-  assert_eq!(classify(OK, mt), Kind::Mtmedia);
-  // A changed file or a revoked certificate is nobody's.
-  assert_eq!(classify(BAD_DIGEST, mt), Kind::Unknown);
-  assert_eq!(classify(REVOKED, mt), Kind::Unknown);
-  assert_eq!(classify(OK, other), Kind::Verified);
-  assert_eq!(classify(OFFLINE, other), Kind::Verified);
-  assert_eq!(classify(UNTRUSTED_ROOT, other), Kind::Unknown);
-  assert_eq!(classify(NO_SIGNATURE, None), Kind::Unknown);
+  const GENERAL: &str = "1.3.6.1.4.1.311.97.1.0";
+  // Made up, as is the publisher: neither is a real profile's.
+  let ours = Identity { publisher: "Example".into(), eku: "1.3.6.1.4.1.311.97.11.22.33.44".into() };
+  let id = Some(&ours);
+  let signer = |name: &str, ekus: &[&str], thumbprint: u8| Signer {
+    thumbprint: Some([thumbprint; 20]),
+    common_name: name.into(),
+    ekus: ekus.iter().map(|e| e.to_string()).collect(),
+    timestamped: true,
+    ..Default::default()
+  };
+  let mt = signer("Example", &[GENERAL, "1.3.6.1.5.5.7.3.3", &ours.eku], 1);
+  assert_eq!(classify(OK, &mt, id), Kind::Mtmedia);
+  assert_eq!(classify(OFFLINE, &mt, id), Kind::Mtmedia);
+  // Azure's next certificate has another thumbprint and the same identity.
+  assert_eq!(classify(OK, &signer("Example", &[GENERAL, &ours.eku], 2), id), Kind::Mtmedia);
+  // Not trusted, changed, revoked, or expired without a timestamp that covers it: nobody's.
+  for status in [UNTRUSTED_ROOT, BAD_DIGEST, REVOKED, EXPIRED] {
+    assert_eq!(classify(status, &mt, id), Kind::Unknown);
+  }
+  assert_eq!(classify(OK, &Signer { timestamped: false, ..mt.clone() }, id), Kind::Verified);
+  // Somebody else's Azure profile: the general EKU, a longer or a shorter OID are not ours.
+  for eku in [GENERAL, "1.3.6.1.4.1.311.97.11.22.33", "1.3.6.1.4.1.311.97.11.22.33.445", "1.3.6.1.4.1.311.97.11.22.33.44.5", "1.3.6.1.4.1.311.97.99.22.33.44"] {
+    assert_eq!(classify(OK, &signer("Example", &[GENERAL, eku], 1), id), Kind::Verified, "{eku}");
+  }
+  assert_eq!(classify(OK, &signer("Example GmbH", &[GENERAL, &ours.eku], 1), id), Kind::Verified);
+  // No identity known to this build: nothing is MT-Media's.
+  assert_eq!(classify(OK, &mt, None), Kind::Verified);
+  assert_eq!(classify(NO_SIGNATURE, &Signer::default(), id), Kind::Unknown);
 }
 
-/// A program Girovo's release signs with MT-Media (GIROVO_SIGNED_EXE, else an
-/// installed Girovo's girovo-update.exe). Only read, never started; skipped
-/// where there is none.
+/// Any program signed through Azure Artifact Signing (GIROVO_AZURE_SIGNED_EXE),
+/// whoever's: read, never started. Its own profile stands for MT-Media's here.
 #[cfg(windows)]
 #[test]
-fn a_program_signed_by_mt_media_is_mtmedia() {
-  let candidate = std::env::var_os("GIROVO_SIGNED_EXE")
-    .map(std::path::PathBuf::from)
-    .or_else(|| std::env::var_os("LOCALAPPDATA").map(|d| std::path::Path::new(&d).join(r"Programs\Girovo\girovo-update.exe")));
-  let Some(exe) = candidate.filter(|p| p.is_file()) else {
-    eprintln!("no MT-Media-signed program here, skipped");
+fn an_azure_signature_counts_for_its_own_profile_only() {
+  use super::mt_media::Identity;
+  use super::signature::{publisher_and_name_for, signer_of_file};
+  let Some(exe) = std::env::var_os("GIROVO_AZURE_SIGNED_EXE").map(std::path::PathBuf::from) else {
+    eprintln!("no GIROVO_AZURE_SIGNED_EXE, skipped");
     return;
   };
-  let (publisher, _) = super::signature::publisher_and_name(&exe);
-  assert_eq!(publisher.kind, Kind::Mtmedia, "{publisher:?}");
-  assert_eq!(publisher.name.as_deref(), Some("MT-Media"));
-  assert_eq!(publisher.thumbprint, Some(super::mt_media::hex(&super::mt_media::THUMBPRINT)));
+  let signer = signer_of_file(&exe).expect("a signer");
+  assert!(signer.timestamped, "{signer:?}");
+  let eku = signer.ekus.iter().find(|e| super::mt_media::is_identity_eku(e)).expect("a profile's own EKU").clone();
+  let own = Identity { publisher: signer.common_name.clone(), eku: eku.clone() };
+  assert_eq!(publisher_and_name_for(&exe, Some(&own)).0.kind, Kind::Mtmedia);
+  let other = Identity { publisher: own.publisher.clone(), eku: format!("{eku}1") };
+  assert_eq!(publisher_and_name_for(&exe, Some(&other)).0.kind, Kind::Verified);
+  // One byte of the program changed: nobody's any more.
+  let dir = std::env::temp_dir().join(format!("girovo-azure-signature-{}", std::process::id()));
+  std::fs::create_dir_all(&dir).unwrap();
+  let changed = dir.join("changed.exe");
+  let mut bytes = std::fs::read(&exe).unwrap();
+  let middle = bytes.len() / 2;
+  bytes[middle] ^= 1;
+  std::fs::write(&changed, bytes).unwrap();
+  let kind = publisher_and_name_for(&changed, Some(&own)).0.kind;
+  let _ = std::fs::remove_dir_all(&dir);
+  assert_eq!(kind, Kind::Unknown);
+}
+
+/// The certificate Girovo's programs carried up to 7.2 is no longer
+/// MT-Media's: a program signed with it (GIROVO_OLD_SIGNED_EXE) is not known.
+#[cfg(windows)]
+#[test]
+fn the_old_self_signed_certificate_is_nobodys() {
+  let Some(exe) = std::env::var_os("GIROVO_OLD_SIGNED_EXE").map(std::path::PathBuf::from) else {
+    eprintln!("no GIROVO_OLD_SIGNED_EXE, skipped");
+    return;
+  };
+  assert_ne!(super::signature::publisher_and_name(&exe).0.kind, Kind::Mtmedia);
 }
 
 #[cfg(windows)]
