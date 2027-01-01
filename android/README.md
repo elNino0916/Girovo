@@ -263,6 +263,9 @@ A release needs the official values ([docs/source-builds.md](../docs/source-buil
 a source build, `local.eigenerbuild.android`, called "Eigener Build", and
 installs beside Girovo.
 
+Stable releases are built and signed on GitHub, with a copy of this key
+(docs/release-on-github.md). What follows is the way on your own PC.
+
 A release is signed with your own upload key. Create it once and keep it
 safe — Google Play and every installed GitHub APK are tied to it:
 
