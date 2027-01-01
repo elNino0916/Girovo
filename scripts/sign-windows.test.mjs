@@ -232,9 +232,10 @@ for (const [file, signer] of [['build-development.yml', 'sign-windows'], ['night
     assert.deepEqual(flow.permissions, { contents: 'read' });
     for (const [name, job] of Object.entries(flow.jobs)) {
       assert.equal(job.permissions?.['id-token'], name === signer ? 'write' : undefined, name);
-      assert.equal(job.environment, name === signer ? 'signing' : undefined, name);
+      // Girovo's own keys are another environment's, which has no way to Azure (scripts/release.test.mjs).
+      assert.equal(job.environment, { [signer]: 'signing', 'sign-release': 'release-signing' }[name], name);
       if (name !== signer) assert.ok(!JSON.stringify(job).includes('secrets.AZURE_'), name);
-      if (job.permissions?.contents === 'write') assert.equal(name, 'publish');
+      if (job.permissions?.contents === 'write') assert.equal(name, { 'build-development.yml': 'draft-release', 'nightly.yml': 'publish' }[file]);
     }
     const job = flow.jobs[signer];
     assert.deepEqual(job.permissions, { 'id-token': 'write', contents: 'read' });
