@@ -28,7 +28,8 @@ import { Stop, good, run, say } from './stores/report.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = 'elNino0916/Girovo';
 export const ENVIRONMENT = 'release-signing';
-export const REVIEWERS = ['elNino0916', 'MORITZ0405'];
+// The repository's owner alone (owner, 2027-01-02): nobody else approves a signing.
+export const REVIEWERS = ['elNino0916'];
 export const UPDATE_SECRET = 'GIROVO_STABLE_SIGNING_KEY';
 
 /** A Java .properties file, as Gradle reads android/keystore.properties. */
