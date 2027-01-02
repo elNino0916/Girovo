@@ -162,11 +162,13 @@ test('the update key goes to GitHub as it is: the same key, and no other', async
 test('no key goes into an environment that is not protected', () => {
   const reviewers = (...logins) => [{ type: 'required_reviewers', reviewers: logins.map((login) => ({ type: 'User', reviewer: { login } })) }];
   const policy = { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } };
-  const both = reviewers('MORITZ0405', 'elNino0916');
+  const both = reviewers('elNino0916');
   const main = [{ name: 'main', type: 'branch' }];
   assert.equal(environmentProblem({ protection_rules: both, ...policy }, main), null);
   assert.match(environmentProblem({ protection_rules: [], ...policy }, main), /nobody/);
   assert.match(environmentProblem({ protection_rules: reviewers('elNino0916', 'x'), ...policy }, main), /x/);
+  // The owner alone: a second reviewer is a problem, whoever it is.
+  assert.match(environmentProblem({ protection_rules: reviewers('MORITZ0405', 'elNino0916'), ...policy }, main), /MORITZ0405/);
   assert.match(environmentProblem({ protection_rules: both, deployment_branch_policy: null }, main), /not limited/);
   assert.match(environmentProblem({ protection_rules: both, ...policy }, [...main, { name: '*', type: 'branch' }]), /\*/);
   assert.match(environmentProblem({ protection_rules: both, ...policy }, [{ name: 'main', type: 'tag' }]), /tag main/);
